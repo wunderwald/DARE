@@ -1,11 +1,8 @@
 # Requirement Analysis: Python-Based Behavioral Coding Software
-### A Modern Replacement for Solomon Coder
 
----
-
-Moritz Wunderwald, 2026
-code@moritzwunderwald.de
-(they / them)
+by Moritz Wunderwald (they/them)  
+code@moritzwunderwald.de  
+2026
 
 ---
 
