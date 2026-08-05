@@ -88,7 +88,7 @@ Existing tools assume a **closed system**: a fixed, known list of subjects (indi
 + **Session**: one observation period: sampling method, observer(s), video reference or "live," start/end time, and a log of group composition (who arrived/left during it).
 + **Event**: the actual logged behavior: which session, which behavior, timestamps, modifiers, confidence level, and a subject_ref that can point at either an Individual or a Placeholder(placeholders can later be merged into individuals).
 
-## 6. Suggested Technology Stack (for discussion, not final)
+## 6. Suggested Technology Stack
 
 ### Option A — Native Python desktop (single runtime)
 
