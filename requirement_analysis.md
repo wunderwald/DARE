@@ -26,9 +26,7 @@ Existing tools assume a **closed system**: a fixed, known list of subjects (indi
 + Observers might see animals who can **not be identified yet** (identification can only be done after initial coding).
 + Group composition itsself can be the topic of interest.
 
-## 3. Goals and Non-Goals
-
-**Goals**
+## 3. Goal
 
 - coding workflow (state/point events, modifiers, keyboard-driven coding, video sync).
 - Support for dynamic, open populations.
