@@ -314,17 +314,18 @@
     <div class="section-head">
       <h2>Current capabilities</h2>
     </div>
-    <div class="card-grid">
-      <div class="card"><div contenteditable="true"><strong>No fixed panel layout.</strong> On first start, the UI is just a video area and a coding-sheet table. In "Workspace Config" mode both can be moved/resized freely.</div></div>
-      <div class="card"><div contenteditable="true"><strong>Buttons placed by hand.</strong> Behavior buttons aren't pre-arranged into zones — you right-click empty space to create one, wherever you want it.</div></div>
-      <div class="card"><div contenteditable="true"><strong>Behaviors as buttons.</strong> Each behavior is a button with an assignable single- or double-key hotkey.</div></div>
-      <div class="card"><div contenteditable="true"><strong>Categories.</strong> Buttons are grouped into categories; behaviors that can co-occur must sit in separate categories.</div></div>
-      <div class="card"><div contenteditable="true"><strong>Coding sheet.</strong> Coded events land in a table — rows are time points, columns are categories.</div></div>
-      <div class="card"><div contenteditable="true"><strong>Subjects via coding sheets, not a roster.</strong> Multiple subjects are handled with multiple superimposed and independent coding sheets, not a single fixed subject panel.</div></div>
-      <div class="card"><div contenteditable="true"><strong>Video-driven coding.</strong> Behaviors are logged by clicking a button or pressing its hotkey while a loaded video plays.</div></div>
-      <div class="card"><div contenteditable="true"><strong>Saveable configuration.</strong> Button/category setup can be saved and reloaded as a Solomon configuration file (.bcf).</div></div>
-      <div class="card"><div contenteditable="true"><strong>Video annotation.</strong> Lines can be drawn over the video and saved — e.g. to judge boundary crossings.</div></div>
-      <div class="card"><div contenteditable="true"><strong>Latency/marker analysis.</strong> Any coded behavior can be set as a marker; Solomon calculates time-to-occurrence for other behaviors, with handling for events that never occur.</div></div>
+    <div class="card-grid" id="current-grid">
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No fixed panel layout.</strong> On first start, the UI is just a video area and a coding-sheet table. In "Workspace Config" mode both can be moved/resized freely.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Buttons placed by hand.</strong> Behavior buttons aren't pre-arranged into zones — you right-click empty space to create one, wherever you want it.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Behaviors as buttons.</strong> Each behavior is a button with an assignable single- or double-key hotkey.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Categories.</strong> Buttons are grouped into categories; behaviors that can co-occur must sit in separate categories.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Coding sheet.</strong> Coded events land in a table — rows are time points, columns are categories.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Subjects via coding sheets, not a roster.</strong> Multiple subjects are handled with multiple superimposed and independent coding sheets, not a single fixed subject panel.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Video-driven coding.</strong> Behaviors are logged by clicking a button or pressing its hotkey while a loaded video plays.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Saveable configuration.</strong> Button/category setup can be saved and reloaded as a Solomon configuration file (.bcf).</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Video annotation.</strong> Lines can be drawn over the video and saved — e.g. to judge boundary crossings.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Latency/marker analysis.</strong> Any coded behavior can be set as a marker; Solomon calculates time-to-occurrence for other behaviors, with handling for events that never occur.</div></div>
+      <button class="add-btn" onclick="addCard('current-grid','card')">+ add capability</button>
     </div>
   </section>
 
