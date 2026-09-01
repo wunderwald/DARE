@@ -309,35 +309,14 @@
     </div>
   </header>
 
-  <!-- SECTION 1: CONFIRMED CAPABILITIES -->
-  <section class="current">
-    <div class="section-head">
-      <h2>Current capabilities</h2>
-    </div>
-    <div class="card-grid" id="current-grid">
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No fixed panel layout.</strong> On first start, the UI is just a video area and a coding-sheet table. In "Workspace Config" mode both can be moved/resized freely.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Buttons placed by hand.</strong> Behavior buttons aren't pre-arranged into zones — you right-click empty space to create one, wherever you want it.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Behaviors as buttons.</strong> Each behavior is a button with an assignable single- or double-key hotkey.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Categories.</strong> Buttons are grouped into categories; behaviors that can co-occur must sit in separate categories.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Coding sheet.</strong> Coded events land in a table — rows are time points, columns are categories.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Subjects via coding sheets, not a roster.</strong> Multiple subjects are handled with multiple superimposed and independent coding sheets, not a single fixed subject panel.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Video-driven coding.</strong> Behaviors are logged by clicking a button or pressing its hotkey while a loaded video plays.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Saveable configuration.</strong> Button/category setup can be saved and reloaded as a Solomon configuration file (.bcf).</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Video annotation.</strong> Lines can be drawn over the video and saved — e.g. to judge boundary crossings.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Latency/marker analysis.</strong> Any coded behavior can be set as a marker; Solomon calculates time-to-occurrence for other behaviors, with handling for events that never occur.</div></div>
-      <button class="add-btn" onclick="addCard('current-grid','card')">+ add capability</button>
-    </div>
-  </section>
-
-  <!-- SECTION 2: USER FLOW -->
-  <section class="flow">
+<section class="flow">
     <div class="section-head">
       <h2>Session flow</h2>
     </div>
     <div class="flow-row">
       <div class="step">
         <div class="n">01</div>
-        <div class="title" contenteditable="true">Configure behaviors</div>
+        <div class="title" contenteditable="true">Configure behaviors (ethogram)</div>
         <div class="req" contenteditable="true">buttons + hotkeys, grouped into categories; savable as .bcf</div>
       </div>
       <div class="arrow">→</div>
@@ -361,20 +340,41 @@
     </div>
   </section>
 
-  <!-- SECTION 3: FRICTION -->
-  <section class="friction">
+  <section class="current">
     <div class="section-head">
-      <h2>Confirmed limitations</h2>
-      <span>verified — everything else needs checking before we rely on it</span>
+      <h2>Current capabilities</h2>
     </div>
-    <div class="card-grid" id="friction-grid">
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Windows-only.</strong> Officially supported only on Windows; other OSes need a VM with a Windows guest.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Discontinued.</strong> No longer updated, no further support from the author.</div></div>
-      <button class="add-btn" onclick="addCard('friction-grid','card')">+ add friction point</button>
+    <div class="card-grid" id="current-grid">
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No fixed panel layout.</strong> On first start, the UI is just a video area and a coding-sheet table. In "Workspace Config" mode both can be moved/resized freely.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Buttons placed by hand.</strong> Behavior buttons aren't pre-arranged into zones. You right-click empty space to create one.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Behaviors as buttons.</strong> Each behavior is a button with an assignable single- or double-key hotkey.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Categories.</strong> Buttons are grouped into categories; behaviors that can co-occur must sit in separate categories.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Coding sheet.</strong> Coded events land in a SQL table. Rows are time points, columns are categories.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Subjects via coding sheets, not a roster.</strong> Multiple subjects are handled with multiple superimposed and independent coding sheets, not a single fixed subject panel.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Video-driven coding.</strong> Behaviors are logged by clicking a button or pressing its hotkey while a loaded video plays.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Saveable configuration.</strong> Button/category setup can be saved and reloaded as a Solomon configuration file (.bcf).</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Video annotation.</strong> Lines can be drawn over the video and saved — e.g. to judge boundary crossings.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Latency/marker analysis.</strong> Any coded behavior can be set as a marker; Solomon calculates time-to-occurrence for other behaviors, with handling for events that never occur.</div></div>
+      <button class="add-btn" onclick="addCard('current-grid','card')">+ add capability</button>
     </div>
   </section>
 
-  <!-- SECTION 4: IDEAS -->
+  
+  
+
+  
+  <section class="friction">
+    <div class="section-head">
+      <h2>Limitations</h2>
+    </div>
+    <div class="card-grid" id="friction-grid">
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Windows-only.</strong> Officially supported only on Windows; other OSes need a VM.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Discontinued.</strong> No longer updated.</div></div>
+      <button class="add-btn" onclick="addCard('friction-grid','card')">+ add limitation</button>
+    </div>
+  </section>
+
+  
   <section class="ideas">
     <div class="section-head">
       <h2>INew features / ideas</h2>
@@ -382,6 +382,9 @@
     <div class="card-grid" id="ideas-grid">
       <div class="sticky"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true">Add a subject mid-session without pausing coding</div></div>
       <div class="sticky"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true">Log "unknown individual" now, resolve identity later</div></div>
+      <div class="sticky"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true">AI interface: import/export data from/to AI software</div></div>
+      <div class="sticky"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true">Interoperability: import data recorded in original Coder software</div></div>
+      <div class="sticky"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true">Multi-user support: share session data for validation</div></div>
       <button class="add-btn" onclick="addCard('ideas-grid','sticky')">+ add idea</button>
     </div>
   </section>
