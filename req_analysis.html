@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solomon Coder Requiremets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#ECE5D3;
+    --paper-card:#F6F1E4;
+    --ink:#2A271F;
+    --ink-soft:#5C574A;
+    --line:#C9BC9C;
+    --moss:#4B6A53;
+    --moss-bg:#DFE6DA;
+    --steel:#3D5A73;
+    --steel-bg:#DCE4EA;
+    --rust:#A8503A;
+    --rust-bg:#F1DFD6;
+    --ochre:#9C6E1F;
+    --ochre-bg:#F2E4C6;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Inter', system-ui, sans-serif;
+    line-height:1.5;
+    padding:32px 20px 80px;
+  }
+  .board{
+    max-width:1080px;
+    margin:0 auto;
+  }
+  /* ---------- header ---------- */
+  header{
+    border-bottom:2px solid var(--ink);
+    padding-bottom:20px;
+    margin-bottom:28px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    flex-wrap:wrap;
+    gap:16px;
+  }
+  h1{
+    font-family:'Fraunces', Georgia, serif;
+    font-optical-sizing:auto;
+    font-weight:700;
+    font-size:2.1rem;
+    margin:0 0 6px;
+    letter-spacing:-0.01em;
+  }
+  header p{
+    margin:0;
+    color:var(--ink-soft);
+    font-size:0.98rem;
+    max-width:56ch;
+  }
+  .meta{
+    text-align:right;
+    font-size:0.85rem;
+    color:var(--ink-soft);
+  }
+  .meta strong{color:var(--ink);}
+  .instructions{
+    background:var(--paper-card);
+    border:1px dashed var(--line);
+    border-radius:2px;
+    padding:10px 14px;
+    font-size:0.88rem;
+    color:var(--ink-soft);
+    margin-bottom:36px;
+  }
+  .instructions b{color:var(--ink);}
+
+  /* ---------- section shell ---------- */
+  section{
+    margin-bottom:44px;
+  }
+  .section-head{
+    display:flex;
+    align-items:baseline;
+    gap:12px;
+    margin-bottom:16px;
+    border-left:5px solid var(--tag, var(--ink));
+    padding-left:12px;
+  }
+  .section-head h2{
+    font-family:'Fraunces', Georgia, serif;
+    font-weight:600;
+    font-size:1.35rem;
+    margin:0;
+  }
+  .section-head span{
+    font-size:0.82rem;
+    color:var(--ink-soft);
+  }
+  section.current   { --tag: var(--moss); }
+  section.flow      { --tag: var(--steel); }
+  section.friction  { --tag: var(--rust); }
+  section.ideas     { --tag: var(--ochre); }
+
+  [contenteditable="true"]{
+    outline:none;
+    border-radius:2px;
+  }
+  [contenteditable="true"]:hover{
+    background:rgba(0,0,0,0.035);
+  }
+  [contenteditable="true"]:focus{
+    background:#fff;
+    box-shadow:0 0 0 2px var(--tag, var(--steel));
+  }
+
+  /* ---------- section 1: screen anatomy ---------- */
+  .schematic{
+    display:grid;
+    grid-template-columns:1.1fr 1.1fr 1.6fr;
+    grid-template-rows:auto auto;
+    gap:2px;
+    background:var(--line);
+    border:1px solid var(--line);
+  }
+  .zone{
+    background:var(--paper-card);
+    padding:14px 16px;
+    min-height:110px;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  .zone .tag{
+    font-size:0.72rem;
+    text-transform:none;
+    letter-spacing:0.02em;
+    color:var(--ink-soft);
+    font-weight:500;
+  }
+  .zone .title{
+    font-weight:600;
+    font-size:0.98rem;
+  }
+  .zone .note{
+    font-size:0.85rem;
+    color:var(--ink-soft);
+    padding:4px 6px;
+    margin-left:-6px;
+  }
+  .zone.video{grid-column:3; grid-row:1 / span 2;}
+  .zone.log{grid-column:1 / span 2; grid-row:2;}
+
+  /* ---------- section 2: flow ---------- */
+  .flow-row{
+    display:flex;
+    align-items:stretch;
+    gap:0;
+    flex-wrap:wrap;
+  }
+  .step{
+    background:var(--paper-card);
+    border:1px solid var(--line);
+    padding:14px 16px;
+    width:200px;
+    flex:1 1 200px;
+    position:relative;
+  }
+  .step .n{
+    font-family:'Fraunces', Georgia, serif;
+    font-size:0.78rem;
+    color:var(--steel);
+    font-weight:600;
+    margin-bottom:4px;
+  }
+  .step .title{
+    font-weight:600;
+    margin-bottom:8px;
+  }
+  .step .req{
+    font-size:0.82rem;
+    color:var(--ink-soft);
+    border-top:1px solid var(--line);
+    padding-top:8px;
+    margin-top:8px;
+  }
+  .step .req::before{
+    content:"requires: ";
+    color:var(--steel);
+  }
+  .arrow{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:34px;
+    flex:0 0 34px;
+    color:var(--steel);
+    font-size:1.3rem;
+  }
+  .loop-note{
+    font-size:0.78rem;
+    color:var(--steel);
+    text-align:center;
+    margin-top:6px;
+  }
+
+  /* ---------- friction / ideas cards ---------- */
+  .card-grid{
+    display:flex;
+    flex-wrap:wrap;
+    gap:14px;
+  }
+  .card{
+    background:var(--paper-card);
+    border-left:4px solid var(--tag);
+    padding:12px 14px;
+    width:260px;
+    flex:1 1 240px;
+    position:relative;
+    font-size:0.92rem;
+  }
+  .card .remove{
+    position:absolute;
+    top:6px;
+    right:8px;
+    border:none;
+    background:none;
+    color:var(--ink-soft);
+    cursor:pointer;
+    font-size:0.9rem;
+    line-height:1;
+    padding:2px;
+  }
+  .card .remove:hover{color:var(--rust);}
+
+  .sticky{
+    background:var(--ochre-bg);
+    border:1px solid #D8C58F;
+    padding:14px;
+    width:220px;
+    flex:1 1 200px;
+    font-size:0.9rem;
+    position:relative;
+    transform:rotate(var(--r, -0.6deg));
+    box-shadow:0 1px 2px rgba(0,0,0,0.08);
+  }
+  .sticky:nth-child(2n){ --r:0.7deg; }
+  .sticky:nth-child(3n){ --r:-0.9deg; }
+  .sticky .remove{
+    position:absolute;
+    top:4px;
+    right:8px;
+    border:none;
+    background:none;
+    color:#7A5A16;
+    cursor:pointer;
+    font-size:0.9rem;
+  }
+
+  .add-btn{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    background:none;
+    border:1px dashed var(--line);
+    color:var(--ink-soft);
+    font-family:'Inter', sans-serif;
+    font-size:0.85rem;
+    padding:10px 14px;
+    cursor:pointer;
+    width:220px;
+    flex:1 1 200px;
+    justify-content:center;
+    height:fit-content;
+    align-self:flex-start;
+  }
+  .add-btn:hover{
+    border-color:var(--tag);
+    color:var(--tag);
+    background:var(--paper);
+  }
+
+  footer{
+    margin-top:50px;
+    border-top:1px solid var(--line);
+    padding-top:16px;
+    font-size:0.8rem;
+    color:var(--ink-soft);
+  }
+
+  @media (max-width:640px){
+    .schematic{grid-template-columns:1fr;}
+    .zone.video{grid-column:1; grid-row:auto;}
+    .zone.log{grid-column:1; grid-row:auto;}
+    .flow-row{flex-direction:column;}
+    .arrow{transform:rotate(90deg); width:100%; padding:4px 0;}
+    h1{font-size:1.6rem;}
+  }
+</style>
+</head>
+<body>
+<div class="board">
+
+  <header>
+    <div>
+      <h1 contenteditable="true">Solomon Coder: rquirement analysis</h1>
+    </div>
+  </header>
+
+  <!-- SECTION 1: SCREEN ANATOMY -->
+  <section class="current">
+    <div class="section-head">
+      <h2>How the screen is laid out today</h2>
+    </div>
+    <div class="schematic">
+      <div class="zone">
+        <div class="tag">top-left panel</div>
+        <div class="title" contenteditable="true">Subject buttons</div>
+        <div class="note" contenteditable="true">Fixed grid, set once at project start. No way to add a subject mid-session.</div>
+      </div>
+      <div class="zone">
+        <div class="tag">top-right panel</div>
+        <div class="title" contenteditable="true">Behavior buttons</div>
+        <div class="note" contenteditable="true">One key per behavior, from the ethogram defined up front.</div>
+      </div>
+      <div class="zone video">
+        <div class="tag">main panel</div>
+        <div class="title" contenteditable="true">Video player</div>
+        <div class="note" contenteditable="true">Frame-stepping, variable speed. Everything is timestamped against this — no video, no coding.</div>
+        <div class="note" contenteditable="true">↳ ask: how often is footage unusable / unavailable in practice?</div>
+      </div>
+      <div class="zone log">
+        <div class="tag">bottom panel</div>
+        <div class="title" contenteditable="true">Event log</div>
+        <div class="note" contenteditable="true">Running list of coded events. Edits/deletes aren't tracked — last write wins.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: USER FLOW -->
+  <section class="flow">
+    <div class="section-head">
+      <h2>Session flow</h2>
+    </div>
+    <div class="flow-row">
+      <div class="step">
+        <div class="n">01</div>
+        <div class="title" contenteditable="true">Define ethogram</div>
+        <div class="req" contenteditable="true">done once, rarely revisited mid-study</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="step">
+        <div class="n">02</div>
+        <div class="title" contenteditable="true">Load video file</div>
+        <div class="req" contenteditable="true">one session = one video</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="step">
+        <div class="n">03</div>
+        <div class="title" contenteditable="true">Code events</div>
+        <div class="req" contenteditable="true">fixed subject + behavior buttons</div>
+        <div class="loop-note">↻ repeats for full video length</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="step">
+        <div class="n">04</div>
+        <div class="title" contenteditable="true">Export log</div>
+        <div class="req" contenteditable="true">manual cleanup usually needed after</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: FRICTION -->
+  <section class="friction">
+    <div class="section-head">
+      <h2>Issues</h2>
+      <span>to validate with users</span>
+    </div>
+    <div class="card-grid" id="friction-grid">
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Closed roster.</strong> New or unknown animals can't be added without stopping and reconfiguring.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No live/no-video mode.</strong> Everything assumes a video file is playing.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No identity history.</strong> Absence, reappearance, uncertain ID all have to be tracked outside the tool.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No inter-observer tools.</strong> Reliability checks are done manually after export.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Windows-only, no scripting.</strong> No automation, no plugin/API layer.</div></div>
+      <button class="add-btn" onclick="addCard('friction-grid','card')">+ add friction point</button>
+    </div>
+  </section>
+
+  <!-- SECTION 4: IDEAS -->
+  <section class="ideas">
+    <div class="section-head">
+      <h2>INew features / ideas</h2>
+    </div>
+    <div class="card-grid" id="ideas-grid">
+      <div class="sticky"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true">Add a subject mid-session without pausing coding</div></div>
+      <div class="sticky"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true">Log "unknown individual" now, resolve identity later</div></div>
+      <button class="add-btn" onclick="addCard('ideas-grid','sticky')">+ add idea</button>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  function addCard(gridId, kind){
+    const grid = document.getElementById(gridId);
+    const addButton = grid.querySelector('.add-btn');
+    const el = document.createElement('div');
+    el.className = kind;
+    const removeBtn = document.createElement('button');
+    removeBtn.className = 'remove';
+    removeBtn.textContent = '✕';
+    removeBtn.onclick = () => el.remove();
+    const content = document.createElement('div');
+    content.contentEditable = 'true';
+    content.textContent = 'New note';
+    el.appendChild(removeBtn);
+    el.appendChild(content);
+    grid.insertBefore(el, addButton);
+    content.focus();
+    document.execCommand('selectAll', false, null);
+  }
+</script>
+
+</body>
+</html>
