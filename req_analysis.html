@@ -309,33 +309,22 @@
     </div>
   </header>
 
-  <!-- SECTION 1: SCREEN ANATOMY -->
+  <!-- SECTION 1: CONFIRMED CAPABILITIES -->
   <section class="current">
     <div class="section-head">
-      <h2>Current UI Layout / Elements</h2>
+      <h2>Current capabilities</h2>
     </div>
-    <div class="schematic">
-      <div class="zone">
-        <div class="tag">top-left panel</div>
-        <div class="title" contenteditable="true">Subject buttons</div>
-        <div class="note" contenteditable="true">Fixed grid, set once at project start. No way to add a subject mid-session.</div>
-      </div>
-      <div class="zone">
-        <div class="tag">top-right panel</div>
-        <div class="title" contenteditable="true">Behavior buttons</div>
-        <div class="note" contenteditable="true">One key per behavior, from the ethogram defined up front.</div>
-      </div>
-      <div class="zone video">
-        <div class="tag">main panel</div>
-        <div class="title" contenteditable="true">Video player</div>
-        <div class="note" contenteditable="true">Frame-stepping, variable speed. Everything is timestamped against this — no video, no coding.</div>
-        <div class="note" contenteditable="true">↳ ask: how often is footage unusable / unavailable in practice?</div>
-      </div>
-      <div class="zone log">
-        <div class="tag">bottom panel</div>
-        <div class="title" contenteditable="true">Event log</div>
-        <div class="note" contenteditable="true">Running list of coded events. Edits/deletes aren't tracked — last write wins.</div>
-      </div>
+    <div class="card-grid">
+      <div class="card"><div contenteditable="true"><strong>No fixed panel layout.</strong> On first start, the UI is just a video area and a coding-sheet table. In "Workspace Config" mode both can be moved/resized freely.</div></div>
+      <div class="card"><div contenteditable="true"><strong>Buttons placed by hand.</strong> Behavior buttons aren't pre-arranged into zones — you right-click empty space to create one, wherever you want it.</div></div>
+      <div class="card"><div contenteditable="true"><strong>Behaviors as buttons.</strong> Each behavior is a button with an assignable single- or double-key hotkey.</div></div>
+      <div class="card"><div contenteditable="true"><strong>Categories.</strong> Buttons are grouped into categories; behaviors that can co-occur must sit in separate categories.</div></div>
+      <div class="card"><div contenteditable="true"><strong>Coding sheet.</strong> Coded events land in a table — rows are time points, columns are categories.</div></div>
+      <div class="card"><div contenteditable="true"><strong>Subjects via coding sheets, not a roster.</strong> Multiple subjects are handled with multiple superimposed and independent coding sheets, not a single fixed subject panel.</div></div>
+      <div class="card"><div contenteditable="true"><strong>Video-driven coding.</strong> Behaviors are logged by clicking a button or pressing its hotkey while a loaded video plays.</div></div>
+      <div class="card"><div contenteditable="true"><strong>Saveable configuration.</strong> Button/category setup can be saved and reloaded as a Solomon configuration file (.bcf).</div></div>
+      <div class="card"><div contenteditable="true"><strong>Video annotation.</strong> Lines can be drawn over the video and saved — e.g. to judge boundary crossings.</div></div>
+      <div class="card"><div contenteditable="true"><strong>Latency/marker analysis.</strong> Any coded behavior can be set as a marker; Solomon calculates time-to-occurrence for other behaviors, with handling for events that never occur.</div></div>
     </div>
   </section>
 
@@ -347,27 +336,26 @@
     <div class="flow-row">
       <div class="step">
         <div class="n">01</div>
-        <div class="title" contenteditable="true">Define ethogram</div>
-        <div class="req" contenteditable="true">done once, rarely revisited mid-study</div>
+        <div class="title" contenteditable="true">Configure behaviors</div>
+        <div class="req" contenteditable="true">buttons + hotkeys, grouped into categories; savable as .bcf</div>
       </div>
       <div class="arrow">→</div>
       <div class="step">
         <div class="n">02</div>
         <div class="title" contenteditable="true">Load video file</div>
-        <div class="req" contenteditable="true">one session = one video</div>
+        <div class="req" contenteditable="true">File → Open Video</div>
       </div>
       <div class="arrow">→</div>
       <div class="step">
         <div class="n">03</div>
         <div class="title" contenteditable="true">Code events</div>
-        <div class="req" contenteditable="true">fixed subject + behavior buttons</div>
-        <div class="loop-note">↻ repeats for full video length</div>
+        <div class="req" contenteditable="true">click button / press hotkey while video plays</div>
       </div>
       <div class="arrow">→</div>
       <div class="step">
         <div class="n">04</div>
         <div class="title" contenteditable="true">Export log</div>
-        <div class="req" contenteditable="true">manual cleanup usually needed after</div>
+        <div class="req" contenteditable="true">Save Output As → txt, csv, or clipboard</div>
       </div>
     </div>
   </section>
@@ -375,15 +363,12 @@
   <!-- SECTION 3: FRICTION -->
   <section class="friction">
     <div class="section-head">
-      <h2>Issues</h2>
-      <span>to validate with users</span>
+      <h2>Confirmed limitations</h2>
+      <span>verified — everything else needs checking before we rely on it</span>
     </div>
     <div class="card-grid" id="friction-grid">
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Closed roster.</strong> New or unknown animals can't be added without stopping and reconfiguring.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No live/no-video mode.</strong> Everything assumes a video file is playing.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No identity history.</strong> Absence, reappearance, uncertain ID all have to be tracked outside the tool.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>No inter-observer tools.</strong> Reliability checks are done manually after export.</div></div>
-      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Windows-only, no scripting.</strong> No automation, no plugin/API layer.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Windows-only.</strong> Officially supported only on Windows; other OSes need a VM with a Windows guest.</div></div>
+      <div class="card"><button class="remove" onclick="this.parentElement.remove()">✕</button><div contenteditable="true"><strong>Discontinued.</strong> No longer updated, no further support from the author.</div></div>
       <button class="add-btn" onclick="addCard('friction-grid','card')">+ add friction point</button>
     </div>
   </section>
