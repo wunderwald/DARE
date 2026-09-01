@@ -301,7 +301,7 @@
 </style>
 </head>
 <body>
-<div class="board">
+<div class="board" id="board">
 
   <header>
     <div>
@@ -400,9 +400,42 @@
     </div>
   </section>
 
+  <footer>
+    <button class="add-btn" id="reset-btn" type="button">↺ reset to defaults</button>
+  </footer>
+
 </div>
 
 <script>
+  const STORAGE_KEY = 'req-analysis-board-html';
+  const board = document.getElementById('board');
+
+  (function restore(){
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) board.innerHTML = saved;
+  })();
+
+  let saveTimer = null;
+  function saveBoard(){
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      localStorage.setItem(STORAGE_KEY, board.innerHTML);
+    }, 150);
+  }
+
+  new MutationObserver(saveBoard).observe(board, {
+    childList: true,
+    subtree: true,
+    characterData: true
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    if (confirm('Reset all content to the original defaults? This cannot be undone.')) {
+      localStorage.removeItem(STORAGE_KEY);
+      location.reload();
+    }
+  });
+
   function addCard(gridId, kind){
     const grid = document.getElementById(gridId);
     const addButton = grid.querySelector('.add-btn');
