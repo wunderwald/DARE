@@ -69,7 +69,7 @@ function useElementWidth<T extends HTMLElement>() {
 export function TimelinePane() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [scrollRefCallback, viewportWidth, scrollRef] = useElementWidth<HTMLDivElement>()
-  const tracksRef = useRef<HTMLDivElement>(null)
+  const rulerRef = useRef<HTMLDivElement>(null)
   const isScrubbing = useRef(false)
 
   const [zoom, setZoom] = useState(1)
@@ -163,9 +163,11 @@ export function TimelinePane() {
     return () => scrollEl.removeEventListener('wheel', handleWheel)
   }, [scrollRef, applyZoom])
 
+  // Scrubbing is confined to the ruler, not the whole tracks column, so
+  // dragging inside a category row can't move the playhead.
   const timeFromClientX = useCallback(
     (clientX: number) => {
-      const element = tracksRef.current
+      const element = rulerRef.current
       if (!element || duration <= 0) return 0
       const rect = element.getBoundingClientRect()
       const ratio = (clientX - rect.left) / rect.width
@@ -237,15 +239,14 @@ export function TimelinePane() {
             ))}
           </div>
           <div ref={scrollRefCallback} className="timeline-pane__tracks-scroll">
-            <div
-              ref={tracksRef}
-              className="timeline-pane__tracks"
-              style={{ width: contentWidth }}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-            >
-              <div className="timeline-pane__ruler">
+            <div className="timeline-pane__tracks" style={{ width: contentWidth }}>
+              <div
+                ref={rulerRef}
+                className="timeline-pane__ruler"
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+              >
                 {ticks.map((tick) => (
                   <span
                     key={tick}
@@ -288,6 +289,7 @@ export function TimelinePane() {
               ))}
               <div className="timeline-pane__playhead" style={{ left: `${playheadLeft}px` }} />
             </div>
+
           </div>
         </div>
       ) : (
