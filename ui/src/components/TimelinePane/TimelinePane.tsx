@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
-import { PALETTE, useTimelineStore } from '../../store/timelineStore'
-import type { TimelineCategory, TimelineEvent, TimelineEventType } from '../../store/timelineStore'
+import { useTimelineStore } from '../../store/timelineStore'
+import type { TimelineEvent } from '../../store/timelineStore'
 import { CategoryRow } from './CategoryRow'
-import { parseTimelineCsv } from './csv'
+import { parseTimelineCsv, buildTimelineImport } from './csv'
 import './TimelinePane.css'
+
+const MIN_ZOOM = 1
+const MAX_ZOOM = 60
+const ZOOM_STEP = 1.5
+const MIN_TICK_SPACING_PX = 70
+const NICE_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
+
+function clampZoom(zoom: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
+}
 
 function formatTick(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
@@ -14,15 +24,17 @@ function formatTick(seconds: number): string {
 }
 
 function eventTooltip(categoryName: string, event: TimelineEvent): string {
-  const range = event.end !== null ? `${formatTick(event.start)}–${formatTick(event.end)}` : formatTick(event.start)
+  const range =
+    event.end !== null ? `${formatTick(event.start)}–${formatTick(event.end)}` : formatTick(event.start)
   return `${categoryName}  ${range}`
 }
 
-function pickTickStep(duration: number): number {
-  if (duration <= 60) return 5
-  if (duration <= 300) return 15
-  if (duration <= 900) return 30
-  return 60
+/** Picks the smallest "nice" step whose on-screen spacing clears the minimum, so ticks never crowd. */
+function pickTickStep(pixelsPerSecond: number): number {
+  for (const step of NICE_STEPS) {
+    if (step * pixelsPerSecond >= MIN_TICK_SPACING_PX) return step
+  }
+  return NICE_STEPS[NICE_STEPS.length - 1]
 }
 
 function useElementWidth<T extends HTMLElement>() {
@@ -43,8 +55,15 @@ function useElementWidth<T extends HTMLElement>() {
 
 export function TimelinePane() {
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [tracksRef, tracksWidth] = useElementWidth<HTMLDivElement>()
+  const [scrollRef, viewportWidth] = useElementWidth<HTMLDivElement>()
+  const tracksRef = useRef<HTMLDivElement>(null)
   const isScrubbing = useRef(false)
+
+  const [zoom, setZoom] = useState(1)
+  const zoomRef = useRef(zoom)
+  useEffect(() => {
+    zoomRef.current = zoom
+  }, [zoom])
 
   const videoDuration = usePlaybackStore((state) => state.duration)
   const currentTime = usePlaybackStore((state) => state.currentTime)
@@ -54,7 +73,6 @@ export function TimelinePane() {
   const categories = useTimelineStore((state) => state.categories)
   const events = useTimelineStore((state) => state.events)
   const loadFromCsv = useTimelineStore((state) => state.loadFromCsv)
-  const addCategory = useTimelineStore((state) => state.addCategory)
 
   const maxEventEnd = useMemo(
     () => events.reduce((max, event) => Math.max(max, event.end ?? event.start), 0),
@@ -63,6 +81,9 @@ export function TimelinePane() {
   // The timeline tracks the video's duration once one is loaded; before
   // that, fall back to the CSV's own extent so events can still be previewed.
   const duration = videoDuration > 0 ? videoDuration : maxEventEnd
+
+  const contentWidth = viewportWidth * zoom
+  const pixelsPerSecond = duration > 0 ? contentWidth / duration : 0
 
   const handlePickCsv = () => fileInputRef.current?.click()
 
@@ -73,37 +94,60 @@ export function TimelinePane() {
 
     const text = await file.text()
     const rows = parseTimelineCsv(text)
-
-    const categoryOrder: string[] = []
-    const categoryTypeByName = new Map<string, TimelineEventType>()
-    for (const row of rows) {
-      if (!categoryTypeByName.has(row.category)) {
-        categoryOrder.push(row.category)
-        categoryTypeByName.set(row.category, row.type)
-      }
-    }
-
-    const idByName = new Map<string, string>()
-    const parsedCategories: TimelineCategory[] = categoryOrder.map((name, index) => {
-      const id = crypto.randomUUID()
-      idByName.set(name, id)
-      return {
-        id,
-        name,
-        color: PALETTE[index % PALETTE.length],
-        type: categoryTypeByName.get(name)!,
-      }
-    })
-
-    const parsedEvents = rows.map((row) => ({
-      id: crypto.randomUUID(),
-      categoryId: idByName.get(row.category)!,
-      start: row.start,
-      end: row.end,
-    }))
-
+    const { categories: parsedCategories, events: parsedEvents } = buildTimelineImport(rows)
     loadFromCsv(file.name, parsedCategories, parsedEvents)
   }
+
+  // Zoom around a fixed screen position (the cursor, or the viewport centre
+  // for the toolbar buttons) so the timeline content under it doesn't jump.
+  const zoomAround = useCallback(
+    (factor: number, clientX: number) => {
+      const scrollEl = scrollRef.current
+      const nextZoom = clampZoom(zoomRef.current * factor)
+      if (!scrollEl || duration <= 0 || viewportWidth <= 0) {
+        setZoom(nextZoom)
+        return
+      }
+
+      const rect = scrollEl.getBoundingClientRect()
+      const pointerX = clientX - rect.left
+      const oldContentWidth = viewportWidth * zoomRef.current
+      const timeAtPointer = oldContentWidth > 0 ? ((scrollEl.scrollLeft + pointerX) / oldContentWidth) * duration : 0
+
+      setZoom(nextZoom)
+      requestAnimationFrame(() => {
+        const newContentWidth = viewportWidth * nextZoom
+        scrollEl.scrollLeft = Math.max(0, (timeAtPointer / duration) * newContentWidth - pointerX)
+      })
+    },
+    [duration, scrollRef, viewportWidth],
+  )
+
+  const handleZoomIn = () => {
+    const rect = scrollRef.current?.getBoundingClientRect()
+    zoomAround(ZOOM_STEP, rect ? rect.left + rect.width / 2 : 0)
+  }
+  const handleZoomOut = () => {
+    const rect = scrollRef.current?.getBoundingClientRect()
+    zoomAround(1 / ZOOM_STEP, rect ? rect.left + rect.width / 2 : 0)
+  }
+  const handleZoomReset = () => setZoom(1)
+
+  // Two-finger trackpad pinch surfaces as a ctrl-modified wheel event.
+  // Non-passive so we can preventDefault and stop the page from zooming.
+  useEffect(() => {
+    const scrollEl = scrollRef.current
+    if (!scrollEl) return
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      zoomAround(Math.exp(-event.deltaY * 0.01), event.clientX)
+    }
+
+    scrollEl.addEventListener('wheel', handleWheel, { passive: false })
+    return () => scrollEl.removeEventListener('wheel', handleWheel)
+  }, [scrollRef, zoomAround])
 
   const timeFromClientX = useCallback(
     (clientX: number) => {
@@ -113,7 +157,7 @@ export function TimelinePane() {
       const ratio = (clientX - rect.left) / rect.width
       return Math.min(Math.max(ratio, 0), 1) * duration
     },
-    [duration, tracksRef],
+    [duration],
   )
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -134,14 +178,14 @@ export function TimelinePane() {
   }
 
   const ticks = useMemo(() => {
-    if (duration <= 0) return []
-    const step = pickTickStep(duration)
+    if (duration <= 0 || pixelsPerSecond <= 0) return []
+    const step = pickTickStep(pixelsPerSecond)
     const values: number[] = []
     for (let t = 0; t <= duration; t += step) values.push(t)
     return values
-  }, [duration])
+  }, [duration, pixelsPerSecond])
 
-  const playheadLeft = duration > 0 ? (currentTime / duration) * tracksWidth : 0
+  const playheadLeft = duration > 0 ? (currentTime / duration) * contentWidth : 0
 
   return (
     <div className="timeline-pane">
@@ -157,9 +201,17 @@ export function TimelinePane() {
           hidden
           onChange={handleCsvChange}
         />
-        <button type="button" className="timeline-pane__add-category" onClick={addCategory}>
-          + Category
-        </button>
+        <div className="timeline-pane__zoom">
+          <button type="button" onClick={handleZoomOut} title="Zoom out">
+            −
+          </button>
+          <button type="button" onClick={handleZoomReset} title="Reset zoom">
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" onClick={handleZoomIn} title="Zoom in">
+            +
+          </button>
+        </div>
       </div>
 
       {duration > 0 ? (
@@ -170,55 +222,58 @@ export function TimelinePane() {
               <CategoryRow key={category.id} category={category} />
             ))}
           </div>
-          <div
-            ref={tracksRef}
-            className="timeline-pane__tracks"
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-          >
-            <div className="timeline-pane__ruler">
-              {ticks.map((tick) => (
-                <span
-                  key={tick}
-                  className="timeline-pane__tick"
-                  style={{ left: `${(tick / duration) * 100}%` }}
-                >
-                  {formatTick(tick)}
-                </span>
-              ))}
-            </div>
-            {categories.map((category) => (
-              <div className="timeline-pane__track" key={category.id}>
-                {events
-                  .filter((event) => event.categoryId === category.id)
-                  .map((event) =>
-                    event.end !== null ? (
-                      <div
-                        key={event.id}
-                        className="timeline-pane__bar"
-                        title={eventTooltip(category.name, event)}
-                        style={{
-                          left: `${(event.start / duration) * 100}%`,
-                          width: `${((event.end - event.start) / duration) * 100}%`,
-                          background: category.color,
-                        }}
-                      />
-                    ) : (
-                      <div
-                        key={event.id}
-                        className="timeline-pane__marker"
-                        title={eventTooltip(category.name, event)}
-                        style={{
-                          left: `${(event.start / duration) * 100}%`,
-                          background: category.color,
-                        }}
-                      />
-                    ),
-                  )}
+          <div ref={scrollRef} className="timeline-pane__tracks-scroll">
+            <div
+              ref={tracksRef}
+              className="timeline-pane__tracks"
+              style={{ width: contentWidth }}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+            >
+              <div className="timeline-pane__ruler">
+                {ticks.map((tick) => (
+                  <span
+                    key={tick}
+                    className="timeline-pane__tick"
+                    style={{ left: `${(tick / duration) * 100}%` }}
+                  >
+                    {formatTick(tick)}
+                  </span>
+                ))}
               </div>
-            ))}
-            <div className="timeline-pane__playhead" style={{ left: `${playheadLeft}px` }} />
+              {categories.map((category) => (
+                <div className="timeline-pane__track" key={category.id}>
+                  {events
+                    .filter((event) => event.categoryId === category.id)
+                    .map((event) =>
+                      event.end !== null ? (
+                        <div
+                          key={event.id}
+                          className="timeline-pane__bar"
+                          title={eventTooltip(category.name, event)}
+                          style={{
+                            left: `${(event.start / duration) * 100}%`,
+                            width: `${((event.end - event.start) / duration) * 100}%`,
+                            background: category.color,
+                          }}
+                        />
+                      ) : (
+                        <div
+                          key={event.id}
+                          className="timeline-pane__marker"
+                          title={eventTooltip(category.name, event)}
+                          style={{
+                            left: `${(event.start / duration) * 100}%`,
+                            background: category.color,
+                          }}
+                        />
+                      ),
+                    )}
+                </div>
+              ))}
+              <div className="timeline-pane__playhead" style={{ left: `${playheadLeft}px` }} />
+            </div>
           </div>
         </div>
       ) : (

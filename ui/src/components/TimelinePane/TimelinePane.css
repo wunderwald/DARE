@@ -29,8 +29,15 @@
   background: #383838;
 }
 
-.timeline-pane__add-category {
+.timeline-pane__zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   margin-left: auto;
+}
+
+.timeline-pane__zoom button {
+  min-width: 26px;
 }
 
 .timeline-pane__filename {
@@ -115,26 +122,16 @@
   max-width: 74px;
 }
 
-.category-row__remove {
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  border: none;
-  background: transparent;
-  color: #6a6a6a;
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
-}
-
-.category-row__remove:hover {
-  color: #d8d8d8;
+.timeline-pane__tracks-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .timeline-pane__tracks {
   position: relative;
-  flex: 1 1 auto;
-  min-width: 0;
+  min-width: 100%;
   cursor: pointer;
 }
 
