@@ -61,7 +61,11 @@ export function SpectrogramPane() {
     // only triggers one rebuild once it settles, not once per resize frame.
     let currentPlugin: SpectrogramPlugin | null = null
     let debounceId: number | undefined
-    let lastHeight = 0
+    let lastObservedHeight = 0
+    // Separate from lastObservedHeight: the height actually last built at,
+    // so a debounced check can tell "genuinely resized" apart from
+    // "settled back to what's already rendered".
+    let builtHeight = 0
 
     const buildSpectrogram = (height: number, isRebuild: boolean) => {
       // Rebuilding tears down the old canvas before the new one has
@@ -94,17 +98,29 @@ export function SpectrogramPane() {
       plugin.once('error', () => setSnapshotUrl(null))
       wavesurfer.registerPlugin(plugin)
       currentPlugin = plugin
+      builtHeight = height
     }
 
-    lastHeight = container.clientHeight || 300
-    buildSpectrogram(lastHeight, false)
+    lastObservedHeight = container.clientHeight || 300
+    buildSpectrogram(lastObservedHeight, false)
 
+    // Dockview's default 'onlyWhenVisible' panel renderer detaches an
+    // inactive tab's DOM from the document, which reports a bogus 0-height
+    // resize on hide and the real height again on reveal — neither is an
+    // actual resize. Ignore collapsed-to-zero observations outright, and
+    // once the debounce settles, skip the rebuild if the height matches
+    // what's already built (covers the "reveal" bounce landing back on the
+    // same height, and any drag that ends up back where it started).
     const resizeObserver = new ResizeObserver(([entry]) => {
       const height = Math.round(entry.contentRect.height)
-      if (Math.abs(height - lastHeight) < 2) return
-      lastHeight = height
+      if (height <= 0) return
+      if (Math.abs(height - lastObservedHeight) < 2) return
+      lastObservedHeight = height
       window.clearTimeout(debounceId)
-      debounceId = window.setTimeout(() => buildSpectrogram(height, true), 250)
+      debounceId = window.setTimeout(() => {
+        if (Math.abs(height - builtHeight) < 2) return
+        buildSpectrogram(height, true)
+      }, 250)
     })
     resizeObserver.observe(container)
 
