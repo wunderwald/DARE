@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-import type { ChangeEvent } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import type { VideoController } from '../../store/playbackStore'
 import './VideoPane.css'
@@ -49,6 +49,8 @@ function StepForwardIcon() {
 export function VideoPane() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const scrubberRef = useRef<HTMLDivElement>(null)
+  const isScrubbing = useRef(false)
 
   const videoUrl = usePlaybackStore((state) => state.videoUrl)
   const videoFileName = usePlaybackStore((state) => state.videoFileName)
@@ -150,6 +152,38 @@ export function VideoPane() {
     if (Number.isFinite(value)) usePlaybackStore.getState().setFps(value)
   }
 
+  // Scrubber: a draggable dot on a progress bar, seeking the same shared
+  // controller the timeline uses, so both playheads move together.
+  const timeFromClientX = useCallback(
+    (clientX: number) => {
+      const element = scrubberRef.current
+      if (!element || duration <= 0) return 0
+      const rect = element.getBoundingClientRect()
+      const ratio = (clientX - rect.left) / rect.width
+      return Math.min(Math.max(ratio, 0), 1) * duration
+    },
+    [duration],
+  )
+
+  const handleScrubberPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!controller || duration <= 0) return
+    isScrubbing.current = true
+    event.currentTarget.setPointerCapture(event.pointerId)
+    controller.seek(timeFromClientX(event.clientX))
+  }
+
+  const handleScrubberPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!isScrubbing.current || !controller) return
+    controller.seek(timeFromClientX(event.clientX))
+  }
+
+  const handleScrubberPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    isScrubbing.current = false
+    event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+
+  const playedRatio = duration > 0 ? currentTime / duration : 0
+
   return (
     <div className="video-pane">
       <div className="video-pane__toolbar">
@@ -166,6 +200,18 @@ export function VideoPane() {
         ) : (
           <div className="video-pane__placeholder">Open a video file to begin</div>
         )}
+      </div>
+
+      <div
+        ref={scrubberRef}
+        className="video-pane__scrubber"
+        onPointerDown={handleScrubberPointerDown}
+        onPointerMove={handleScrubberPointerMove}
+        onPointerUp={handleScrubberPointerUp}
+      >
+        <div className="video-pane__scrubber-track" />
+        <div className="video-pane__scrubber-fill" style={{ width: `${playedRatio * 100}%` }} />
+        <div className="video-pane__scrubber-dot" style={{ left: `${playedRatio * 100}%` }} />
       </div>
 
       <div className="video-pane__transport">
