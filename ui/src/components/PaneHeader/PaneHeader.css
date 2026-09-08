@@ -1,0 +1,27 @@
+.pane-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  flex: 0 0 auto;
+  background: #2a2a2a;
+  border-bottom: 1px solid #1b1b1b;
+  color: #d8d8d8;
+}
+
+.pane-header__icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  color: #9a9a9a;
+}
+
+.pane-header__title {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
