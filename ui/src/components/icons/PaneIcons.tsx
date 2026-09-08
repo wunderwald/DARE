@@ -1,0 +1,62 @@
+import type { SVGProps } from 'react'
+
+export type PaneIconKind = 'grid' | 'notes' | 'terminal' | 'chart'
+
+type IconProps = SVGProps<SVGSVGElement>
+
+const base: IconProps = {
+  viewBox: '0 0 20 20',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.4,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+}
+
+function GridIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="3" y="3" width="6" height="6" rx="1" />
+      <rect x="11" y="3" width="6" height="6" rx="1" />
+      <rect x="3" y="11" width="6" height="6" rx="1" />
+      <rect x="11" y="11" width="6" height="6" rx="1" />
+    </svg>
+  )
+}
+
+function NotesIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M5 3h7l3 3v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
+      <path d="M12 3v3h3" />
+      <path d="M6.5 10.5h7M6.5 13.5h7M6.5 16h4" />
+    </svg>
+  )
+}
+
+function TerminalIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+      <path d="M5.5 8l2.5 2.5-2.5 2.5M10.5 13h4" />
+    </svg>
+  )
+}
+
+function ChartIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M3.5 16.5h13" />
+      <rect x="5" y="10" width="2.6" height="6" rx="0.5" />
+      <rect x="8.7" y="6.5" width="2.6" height="9.5" rx="0.5" />
+      <rect x="12.4" y="3.5" width="2.6" height="12.5" rx="0.5" />
+    </svg>
+  )
+}
+
+export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Element> = {
+  grid: GridIcon,
+  notes: NotesIcon,
+  terminal: TerminalIcon,
+  chart: ChartIcon,
+}
