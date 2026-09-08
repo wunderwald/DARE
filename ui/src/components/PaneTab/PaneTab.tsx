@@ -1,9 +1,16 @@
 import type { IDockviewPanelHeaderProps } from 'dockview-react'
-import type { TextPaneParams } from '../TextPane/TextPane'
+import type { PaneIconKind } from '../icons/PaneIcons'
 import { paneIcons } from '../icons/PaneIcons'
 import './PaneTab.css'
 
-export function PaneTab({ params }: IDockviewPanelHeaderProps<TextPaneParams>) {
+// Minimal shape every pane needs for its tab. Individual panes may accept
+// additional params of their own on top of this.
+export interface PaneParams {
+  title: string
+  icon: PaneIconKind
+}
+
+export function PaneTab({ params }: IDockviewPanelHeaderProps<PaneParams>) {
   const Icon = paneIcons[params.icon]
 
   return (
