@@ -1,4 +1,5 @@
-import type { TimelineEventType } from '../../store/timelineStore'
+import { PALETTE } from '../../store/timelineStore'
+import type { TimelineCategory, TimelineEvent, TimelineEventType } from '../../store/timelineStore'
 
 export interface ParsedCsvRow {
   category: string
@@ -97,4 +98,40 @@ export function parseTimelineCsv(text: string): ParsedCsvRow[] {
         Number.isFinite(row.start) &&
         (row.type === 'momentary' || Number.isFinite(row.end)),
     )
+}
+
+/** Turns parsed rows into categories (in first-seen order, palette-colored) and events. */
+export function buildTimelineImport(rows: ParsedCsvRow[]): {
+  categories: TimelineCategory[]
+  events: TimelineEvent[]
+} {
+  const categoryOrder: string[] = []
+  const categoryTypeByName = new Map<string, TimelineEventType>()
+  for (const row of rows) {
+    if (!categoryTypeByName.has(row.category)) {
+      categoryOrder.push(row.category)
+      categoryTypeByName.set(row.category, row.type)
+    }
+  }
+
+  const idByName = new Map<string, string>()
+  const categories: TimelineCategory[] = categoryOrder.map((name, index) => {
+    const id = crypto.randomUUID()
+    idByName.set(name, id)
+    return {
+      id,
+      name,
+      color: PALETTE[index % PALETTE.length],
+      type: categoryTypeByName.get(name)!,
+    }
+  })
+
+  const events: TimelineEvent[] = rows.map((row) => ({
+    id: crypto.randomUUID(),
+    categoryId: idByName.get(row.category)!,
+    start: row.start,
+    end: row.end,
+  }))
+
+  return { categories, events }
 }
