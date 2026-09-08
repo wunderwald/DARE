@@ -1,0 +1,41 @@
+.oscillogram-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #000;
+  color: #d8d8d8;
+}
+
+.oscillogram-pane__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+
+.oscillogram-pane__canvas-host {
+  width: 100%;
+  cursor: pointer;
+}
+
+.oscillogram-pane__playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ff5c5c;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.oscillogram-pane__placeholder {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6a6a6a;
+  font-size: 13px;
+  text-align: center;
+  padding: 12px;
+}
