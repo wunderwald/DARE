@@ -5,6 +5,8 @@ import 'dockview/dist/styles/dockview.css'
 import { TextPane, type TextPaneParams } from '../TextPane/TextPane'
 import { VideoPane } from '../VideoPane/VideoPane'
 import { TimelinePane } from '../TimelinePane/TimelinePane'
+import { SpectrogramPane } from '../SpectrogramPane/SpectrogramPane'
+import { OscillogramPane } from '../OscillogramPane/OscillogramPane'
 import { PaneHeaderActions } from '../PaneHeaderActions/PaneHeaderActions'
 import { PaneTab, type PaneParams } from '../PaneTab/PaneTab'
 import { usePaneStore } from '../../store/paneStore'
@@ -14,6 +16,8 @@ const components: Record<string, (props: IDockviewPanelProps<PaneParams>) => Rea
   textPane: TextPane,
   videoPlayer: VideoPane,
   timeline: TimelinePane,
+  spectrogram: SpectrogramPane,
+  oscillogram: OscillogramPane,
 }
 
 function rightHeaderActionsComponent(props: IDockviewHeaderActionsProps) {
@@ -51,14 +55,14 @@ const initialPanes: InitialPane[] = [
   },
   {
     id: 'pane-spectrogram',
-    component: 'textPane',
-    params: { title: 'Spectrogram', icon: 'chart', placeholder: '<todo>' },
+    component: 'spectrogram',
+    params: { title: 'Spectrogram', icon: 'spectrogram' },
     position: { direction: 'right', referencePanel: 'pane-video' },
   },
   {
     id: 'pane-oscillogram',
-    component: 'textPane',
-    params: { title: 'Oscillogram', icon: 'chart', placeholder: '<todo>' },
+    component: 'oscillogram',
+    params: { title: 'Oscillogram', icon: 'oscillogram' },
     position: { direction: 'below', referencePanel: 'pane-spectrogram' },
   },
 ]
