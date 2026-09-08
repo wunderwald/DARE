@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react'
 
-export type PaneIconKind = 'grid' | 'notes' | 'terminal' | 'chart'
+export type PaneIconKind = 'grid' | 'notes' | 'terminal' | 'chart' | 'video' | 'timeline'
 
 type IconProps = SVGProps<SVGSVGElement>
 
@@ -54,9 +54,31 @@ function ChartIcon(props: IconProps) {
   )
 }
 
+function VideoIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+      <path d="M8.2 7.3v5.4l4.6-2.7Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+function TimelineIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M2.5 15.5h15" />
+      <path d="M6 15.5v-3M10 15.5v-3M14 15.5v-3" />
+      <path d="M10 5.5v7" />
+      <path d="M8.4 3.5h3.2l-1.6 2.4Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Element> = {
   grid: GridIcon,
   notes: NotesIcon,
   terminal: TerminalIcon,
   chart: ChartIcon,
+  video: VideoIcon,
+  timeline: TimelineIcon,
 }

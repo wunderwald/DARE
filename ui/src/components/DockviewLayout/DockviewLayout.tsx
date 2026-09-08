@@ -26,21 +26,24 @@ interface InitialPane {
 // of the other row, so dragging a column divider in one row never resizes
 // the other row's columns.
 const initialPanes: InitialPane[] = [
-  { id: 'pane-notes', params: { title: 'Notes', icon: 'notes', placeholder: 'Jot down notes…' } },
   {
-    id: 'pane-overview',
-    params: { title: 'Overview', icon: 'grid', placeholder: 'Describe the overview…' },
-    position: { direction: 'below', referencePanel: 'pane-notes' },
+    id: 'pane-video',
+    params: { title: 'Video Player', icon: 'video', placeholder: '<todo>' },
+  },
+  { 
+    id: 'pane-notes', 
+    params: { title: 'Notes', icon: 'notes', placeholder: 'Take notes…' },
+    position: { direction: 'right', referencePanel: 'pane-video' }, 
   },
   {
-    id: 'pane-terminal',
-    params: { title: 'Terminal', icon: 'terminal', placeholder: 'Type a command…' },
-    position: { direction: 'right', referencePanel: 'pane-notes' },
+    id: 'pane-timeline',
+    params: { title: 'Timeline', icon: 'timeline', placeholder: '<todo>' },
+    position: { direction: 'below', referencePanel: 'pane-video' },
   },
   {
     id: 'pane-metrics',
-    params: { title: 'Metrics', icon: 'chart', placeholder: 'Track metrics…' },
-    position: { direction: 'right', referencePanel: 'pane-overview' },
+    params: { title: 'Metrics', icon: 'chart', placeholder: '<todo>' },
+    position: { direction: 'below', referencePanel: 'pane-notes' },
   },
 ]
 
