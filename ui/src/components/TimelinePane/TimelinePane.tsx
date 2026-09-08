@@ -9,7 +9,7 @@ import './TimelinePane.css'
 
 const MIN_ZOOM = 1
 const MAX_ZOOM = 60
-const ZOOM_STEP = 1.5
+const ZOOM_BUTTON_STEP = 0.1
 const MIN_TICK_SPACING_PX = 70
 const NICE_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
 
@@ -37,25 +37,38 @@ function pickTickStep(pixelsPerSecond: number): number {
   return NICE_STEPS[NICE_STEPS.length - 1]
 }
 
+/**
+ * Measures an element's width and keeps it live via ResizeObserver. Uses a
+ * callback ref rather than `useRef` + a mount-only effect: the tracked
+ * element here is conditionally rendered (behind a `duration > 0` check),
+ * so it may not exist yet on first mount — a one-shot effect would observe
+ * `null` and never retry once the real element shows up. A callback ref
+ * fires again every time the element is attached or swapped out.
+ */
 function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
+  const elementRef = useRef<T | null>(null)
+  const observerRef = useRef<ResizeObserver | null>(null)
   const [width, setWidth] = useState(0)
 
-  useEffect(() => {
-    const element = ref.current
+  const refCallback = useCallback((element: T | null) => {
+    elementRef.current = element
+    observerRef.current?.disconnect()
+    observerRef.current = null
+
     if (!element) return
+
+    setWidth(element.getBoundingClientRect().width)
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
     observer.observe(element)
-    setWidth(element.getBoundingClientRect().width)
-    return () => observer.disconnect()
+    observerRef.current = observer
   }, [])
 
-  return [ref, width] as const
+  return [refCallback, width, elementRef] as const
 }
 
 export function TimelinePane() {
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [scrollRef, viewportWidth] = useElementWidth<HTMLDivElement>()
+  const [scrollRefCallback, viewportWidth, scrollRef] = useElementWidth<HTMLDivElement>()
   const tracksRef = useRef<HTMLDivElement>(null)
   const isScrubbing = useRef(false)
 
@@ -98,12 +111,13 @@ export function TimelinePane() {
     loadFromCsv(file.name, parsedCategories, parsedEvents)
   }
 
-  // Zoom around a fixed screen position (the cursor, or the viewport centre
-  // for the toolbar buttons) so the timeline content under it doesn't jump.
-  const zoomAround = useCallback(
-    (factor: number, clientX: number) => {
+  // Zoom to an explicit level around a fixed screen position (the cursor,
+  // or the viewport centre for the toolbar buttons) so the timeline
+  // content under it doesn't jump.
+  const applyZoom = useCallback(
+    (nextZoomRaw: number, clientX: number) => {
+      const nextZoom = clampZoom(nextZoomRaw)
       const scrollEl = scrollRef.current
-      const nextZoom = clampZoom(zoomRef.current * factor)
       if (!scrollEl || duration <= 0 || viewportWidth <= 0) {
         setZoom(nextZoom)
         return
@@ -125,11 +139,11 @@ export function TimelinePane() {
 
   const handleZoomIn = () => {
     const rect = scrollRef.current?.getBoundingClientRect()
-    zoomAround(ZOOM_STEP, rect ? rect.left + rect.width / 2 : 0)
+    applyZoom(zoom + ZOOM_BUTTON_STEP, rect ? rect.left + rect.width / 2 : 0)
   }
   const handleZoomOut = () => {
     const rect = scrollRef.current?.getBoundingClientRect()
-    zoomAround(1 / ZOOM_STEP, rect ? rect.left + rect.width / 2 : 0)
+    applyZoom(zoom - ZOOM_BUTTON_STEP, rect ? rect.left + rect.width / 2 : 0)
   }
   const handleZoomReset = () => setZoom(1)
 
@@ -142,12 +156,12 @@ export function TimelinePane() {
     const handleWheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return
       event.preventDefault()
-      zoomAround(Math.exp(-event.deltaY * 0.01), event.clientX)
+      applyZoom(zoomRef.current * Math.exp(-event.deltaY * 0.01), event.clientX)
     }
 
     scrollEl.addEventListener('wheel', handleWheel, { passive: false })
     return () => scrollEl.removeEventListener('wheel', handleWheel)
-  }, [scrollRef, zoomAround])
+  }, [scrollRef, applyZoom])
 
   const timeFromClientX = useCallback(
     (clientX: number) => {
@@ -222,7 +236,7 @@ export function TimelinePane() {
               <CategoryRow key={category.id} category={category} />
             ))}
           </div>
-          <div ref={scrollRef} className="timeline-pane__tracks-scroll">
+          <div ref={scrollRefCallback} className="timeline-pane__tracks-scroll">
             <div
               ref={tracksRef}
               className="timeline-pane__tracks"
