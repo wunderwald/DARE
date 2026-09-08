@@ -132,13 +132,14 @@
 .timeline-pane__tracks {
   position: relative;
   min-width: 100%;
-  cursor: pointer;
 }
 
 .timeline-pane__ruler {
   position: relative;
   height: 28px;
   border-bottom: 1px solid #141414;
+  cursor: pointer;
+  user-select: none;
 }
 
 .timeline-pane__tick {
