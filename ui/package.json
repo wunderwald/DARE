@@ -14,6 +14,7 @@
     "dockview-react": "^8.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "wavesurfer.js": "^7.12.11",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
