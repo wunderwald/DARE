@@ -50,10 +50,16 @@ const initialPanes: InitialPane[] = [
     position: { direction: 'below', referencePanel: 'pane-video' },
   },
   {
-    id: 'pane-audio',
+    id: 'pane-spectrogram',
     component: 'textPane',
     params: { title: 'Spectrogram', icon: 'chart', placeholder: '<todo>' },
     position: { direction: 'right', referencePanel: 'pane-video' },
+  },
+  {
+    id: 'pane-oscillogram',
+    component: 'textPane',
+    params: { title: 'Oscillogram', icon: 'chart', placeholder: '<todo>' },
+    position: { direction: 'below', referencePanel: 'pane-spectrogram' },
   },
 ]
 
