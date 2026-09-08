@@ -1,5 +1,5 @@
 import type { ChangeEvent } from 'react'
-import type { TimelineCategory, TimelineEventType } from '../../store/timelineStore'
+import type { TimelineCategory } from '../../store/timelineStore'
 import { useTimelineStore } from '../../store/timelineStore'
 
 interface CategoryRowProps {
@@ -8,16 +8,12 @@ interface CategoryRowProps {
 
 export function CategoryRow({ category }: CategoryRowProps) {
   const updateCategory = useTimelineStore((state) => state.updateCategory)
-  const removeCategory = useTimelineStore((state) => state.removeCategory)
 
   const handleNameChange = (event: ChangeEvent<HTMLInputElement>) =>
     updateCategory(category.id, { name: event.target.value })
 
   const handleColorChange = (event: ChangeEvent<HTMLInputElement>) =>
     updateCategory(category.id, { color: event.target.value })
-
-  const handleTypeChange = (event: ChangeEvent<HTMLSelectElement>) =>
-    updateCategory(category.id, { type: event.target.value as TimelineEventType })
 
   return (
     <div className="category-row">
@@ -34,18 +30,9 @@ export function CategoryRow({ category }: CategoryRowProps) {
         value={category.name}
         onChange={handleNameChange}
       />
-      <select className="category-row__type" value={category.type} onChange={handleTypeChange}>
-        <option value="durational">Durational</option>
-        <option value="momentary">Momentary</option>
-      </select>
-      <button
-        type="button"
-        className="category-row__remove"
-        aria-label={`Remove ${category.name}`}
-        onClick={() => removeCategory(category.id)}
-      >
-        ×
-      </button>
+      <span className="category-row__type">
+        {category.type === 'durational' ? 'Durational' : 'Momentary'}
+      </span>
     </div>
   )
 }
