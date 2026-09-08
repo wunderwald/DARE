@@ -56,9 +56,9 @@ const initialPanes: InitialPane[] = [
     position: { direction: 'below', referencePanel: 'pane-video' },
   },
   {
-    id: 'pane-metrics',
+    id: 'pane-details',
     component: 'textPane',
-    params: { title: 'Metrics', icon: 'chart', placeholder: '<todo>' },
+    params: { title: 'Event Details', icon: 'chart', placeholder: '<todo>' },
     position: { direction: 'below', referencePanel: 'pane-notes' },
   },
 ]
