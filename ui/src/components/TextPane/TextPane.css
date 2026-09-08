@@ -13,7 +13,7 @@
   padding: 12px;
   background: transparent;
   color: #e4e4e4;
-  font: 13px/1.6 ui-monospace, 'SF Mono', Menlo, monospace;
+  font: 13px/1.6 ui-monospace, Menlo, monospace;
 }
 
 .text-pane__content::placeholder {
