@@ -38,19 +38,51 @@ export function SpectrogramPane() {
       normalize: true,
     })
 
-    wavesurfer.registerPlugin(
-      SpectrogramPlugin.create({
-        height: container.clientHeight || 300,
+    // Width changes are already handled for free: wavesurfer watches its
+    // own container with a (debounced) ResizeObserver and redraws on any
+    // change, and the plugin resamples its cached FFT frequencies to the
+    // new width rather than recomputing them. Height isn't covered by
+    // that — the plugin's canvas height is fixed at creation — so we
+    // rebuild the plugin ourselves when height changes. That does force a
+    // fresh FFT pass (a new plugin instance has no cache), but it always
+    // runs in the worker, and the observer below is debounced so a pane
+    // being actively dragged only triggers one rebuild once it settles,
+    // not once per resize frame.
+    let currentPlugin: SpectrogramPlugin | null = null
+    let debounceId: number | undefined
+    let lastHeight = 0
+
+    const buildSpectrogram = (height: number) => {
+      if (currentPlugin) wavesurfer.unregisterPlugin(currentPlugin)
+      currentPlugin = SpectrogramPlugin.create({
+        height,
         scale: 'mel',
         colorMap: 'roseus',
         useWebWorker: true,
         labels: true,
         labelsBackground: 'rgba(0, 0, 0, 0.55)',
         labelsColor: '#c8c8c8',
-      }),
-    )
+      })
+      wavesurfer.registerPlugin(currentPlugin)
+    }
 
-    return () => wavesurfer.destroy()
+    lastHeight = container.clientHeight || 300
+    buildSpectrogram(lastHeight)
+
+    const resizeObserver = new ResizeObserver(([entry]) => {
+      const height = Math.round(entry.contentRect.height)
+      if (Math.abs(height - lastHeight) < 2) return
+      lastHeight = height
+      window.clearTimeout(debounceId)
+      debounceId = window.setTimeout(() => buildSpectrogram(height), 250)
+    })
+    resizeObserver.observe(container)
+
+    return () => {
+      window.clearTimeout(debounceId)
+      resizeObserver.disconnect()
+      wavesurfer.destroy()
+    }
   }, [channelData, audioDuration])
 
   const playheadLeft = duration > 0 ? (currentTime / duration) * 100 : 0
