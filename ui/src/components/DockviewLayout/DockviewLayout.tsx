@@ -3,13 +3,17 @@ import { DockviewReact } from 'dockview-react'
 import type { DockviewReadyEvent, IDockviewPanelProps, IDockviewHeaderActionsProps, IDockviewPanelHeaderProps } from 'dockview-react'
 import 'dockview/dist/styles/dockview.css'
 import { TextPane, type TextPaneParams } from '../TextPane/TextPane'
+import { VideoPane } from '../VideoPane/VideoPane'
+import { TimelinePane } from '../TimelinePane/TimelinePane'
 import { PaneHeaderActions } from '../PaneHeaderActions/PaneHeaderActions'
-import { PaneTab } from '../PaneTab/PaneTab'
+import { PaneTab, type PaneParams } from '../PaneTab/PaneTab'
 import { usePaneStore } from '../../store/paneStore'
 import './DockviewLayout.css'
 
-const components: Record<string, (props: IDockviewPanelProps<TextPaneParams>) => React.JSX.Element> = {
+const components: Record<string, (props: IDockviewPanelProps<PaneParams>) => React.JSX.Element> = {
   textPane: TextPane,
+  videoPlayer: VideoPane,
+  timeline: TimelinePane,
 }
 
 function rightHeaderActionsComponent(props: IDockviewHeaderActionsProps) {
@@ -18,12 +22,13 @@ function rightHeaderActionsComponent(props: IDockviewHeaderActionsProps) {
 
 // The tab is the pane's only title bar (icon + title); the pane content
 // itself no longer repeats it. Panes cannot be closed, so no close button.
-function tabComponent(props: IDockviewPanelHeaderProps<TextPaneParams>) {
+function tabComponent(props: IDockviewPanelHeaderProps<PaneParams>) {
   return <PaneTab {...props} />
 }
 
 interface InitialPane {
   id: string
+  component: string
   params: TextPaneParams
   position?: { direction: 'right' | 'below'; referencePanel: string }
 }
@@ -35,20 +40,24 @@ interface InitialPane {
 const initialPanes: InitialPane[] = [
   {
     id: 'pane-video',
-    params: { title: 'Video Player', icon: 'video', placeholder: '<todo>' },
+    component: 'videoPlayer',
+    params: { title: 'Video Player', icon: 'video' },
   },
-  { 
-    id: 'pane-notes', 
+  {
+    id: 'pane-notes',
+    component: 'textPane',
     params: { title: 'Notes', icon: 'notes', placeholder: 'Take notes…' },
-    position: { direction: 'right', referencePanel: 'pane-video' }, 
+    position: { direction: 'right', referencePanel: 'pane-video' },
   },
   {
     id: 'pane-timeline',
-    params: { title: 'Timeline', icon: 'timeline', placeholder: '<todo>' },
+    component: 'timeline',
+    params: { title: 'Timeline', icon: 'timeline' },
     position: { direction: 'below', referencePanel: 'pane-video' },
   },
   {
     id: 'pane-metrics',
+    component: 'textPane',
     params: { title: 'Metrics', icon: 'chart', placeholder: '<todo>' },
     position: { direction: 'below', referencePanel: 'pane-notes' },
   },
@@ -64,7 +73,7 @@ export function DockviewLayout() {
       for (const pane of initialPanes) {
         api.addPanel<TextPaneParams>({
           id: pane.id,
-          component: 'textPane',
+          component: pane.component,
           title: pane.params.title,
           params: pane.params,
           position: pane.position,
