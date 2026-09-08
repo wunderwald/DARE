@@ -1,0 +1,24 @@
+.pane-header-actions__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 6px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #9a9a9a;
+  cursor: pointer;
+}
+
+.pane-header-actions__button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e4e4e4;
+}
+
+.pane-header-actions__button svg {
+  width: 13px;
+  height: 13px;
+}
