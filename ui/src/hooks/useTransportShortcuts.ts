@@ -9,8 +9,9 @@ function isTypingTarget(target: EventTarget | null): boolean {
 /**
  * App-wide transport shortcuts, shared by the video player and the
  * timeline: space toggles play/pause, left/right arrows step one frame
- * at a time while paused. Ignored while the user is typing into a field
- * so pane text content stays editable as normal.
+ * at a time while paused, shift+left/right jumps 10 seconds. Ignored
+ * while the user is typing into a field so pane text content stays
+ * editable as normal.
  */
 export function useTransportShortcuts() {
   useEffect(() => {
@@ -23,6 +24,12 @@ export function useTransportShortcuts() {
       if (event.code === 'Space') {
         event.preventDefault()
         controller.togglePlay()
+      } else if (event.code === 'ArrowLeft' && event.shiftKey) {
+        event.preventDefault()
+        controller.skip(-10)
+      } else if (event.code === 'ArrowRight' && event.shiftKey) {
+        event.preventDefault()
+        controller.skip(10)
       } else if (event.code === 'ArrowLeft' && !isPlaying) {
         event.preventDefault()
         controller.stepFrame(-1)
