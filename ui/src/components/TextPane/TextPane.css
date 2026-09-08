@@ -1,0 +1,21 @@
+.text-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #1e1e1e;
+}
+
+.text-pane__content {
+  flex: 1 1 auto;
+  resize: none;
+  border: none;
+  outline: none;
+  padding: 12px;
+  background: transparent;
+  color: #e4e4e4;
+  font: 13px/1.6 ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+.text-pane__content::placeholder {
+  color: #6a6a6a;
+}
