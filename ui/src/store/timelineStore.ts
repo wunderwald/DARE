@@ -34,9 +34,8 @@ interface TimelineState {
   events: TimelineEvent[]
 
   loadFromCsv: (fileName: string, categories: TimelineCategory[], events: TimelineEvent[]) => void
-  addCategory: () => void
-  updateCategory: (id: string, patch: Partial<Pick<TimelineCategory, 'name' | 'color' | 'type'>>) => void
-  removeCategory: (id: string) => void
+  /** Type is set on import and read-only in the UI; only name/color can be edited. */
+  updateCategory: (id: string, patch: Partial<Pick<TimelineCategory, 'name' | 'color'>>) => void
 }
 
 export const useTimelineStore = create<TimelineState>((set) => ({
@@ -46,29 +45,10 @@ export const useTimelineStore = create<TimelineState>((set) => ({
 
   loadFromCsv: (fileName, categories, events) => set({ csvFileName: fileName, categories, events }),
 
-  addCategory: () =>
-    set((state) => ({
-      categories: [
-        ...state.categories,
-        {
-          id: crypto.randomUUID(),
-          name: 'New Category',
-          color: PALETTE[state.categories.length % PALETTE.length],
-          type: 'durational',
-        },
-      ],
-    })),
-
   updateCategory: (id, patch) =>
     set((state) => ({
       categories: state.categories.map((category) =>
         category.id === id ? { ...category, ...patch } : category,
       ),
-    })),
-
-  removeCategory: (id) =>
-    set((state) => ({
-      categories: state.categories.filter((category) => category.id !== id),
-      events: state.events.filter((event) => event.categoryId !== id),
     })),
 }))
