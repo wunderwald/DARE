@@ -44,22 +44,16 @@ const initialPanes: InitialPane[] = [
     params: { title: 'Video Player', icon: 'video' },
   },
   {
-    id: 'pane-notes',
-    component: 'textPane',
-    params: { title: 'Notes', icon: 'notes', placeholder: 'Take notes…' },
-    position: { direction: 'right', referencePanel: 'pane-video' },
-  },
-  {
     id: 'pane-timeline',
     component: 'timeline',
     params: { title: 'Timeline', icon: 'timeline' },
     position: { direction: 'below', referencePanel: 'pane-video' },
   },
   {
-    id: 'pane-details',
+    id: 'pane-audio',
     component: 'textPane',
-    params: { title: 'Event Details', icon: 'chart', placeholder: '<todo>' },
-    position: { direction: 'below', referencePanel: 'pane-notes' },
+    params: { title: 'Spectrogram', icon: 'chart', placeholder: '<todo>' },
+    position: { direction: 'right', referencePanel: 'pane-video' },
   },
 ]
 
