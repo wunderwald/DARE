@@ -1,9 +1,10 @@
 import { useCallback } from 'react'
 import { DockviewReact } from 'dockview-react'
-import type { DockviewReadyEvent, IDockviewPanelProps, IDockviewHeaderActionsProps } from 'dockview-react'
+import type { DockviewReadyEvent, IDockviewPanelProps, IDockviewHeaderActionsProps, IDockviewPanelHeaderProps } from 'dockview-react'
 import 'dockview/dist/styles/dockview.css'
 import { TextPane, type TextPaneParams } from '../TextPane/TextPane'
 import { PaneHeaderActions } from '../PaneHeaderActions/PaneHeaderActions'
+import { PaneTab } from '../PaneTab/PaneTab'
 import { usePaneStore } from '../../store/paneStore'
 import './DockviewLayout.css'
 
@@ -13,6 +14,12 @@ const components: Record<string, (props: IDockviewPanelProps<TextPaneParams>) =>
 
 function rightHeaderActionsComponent(props: IDockviewHeaderActionsProps) {
   return <PaneHeaderActions {...props} />
+}
+
+// The tab is the pane's only title bar (icon + title); the pane content
+// itself no longer repeats it. Panes cannot be closed, so no close button.
+function tabComponent(props: IDockviewPanelHeaderProps<TextPaneParams>) {
+  return <PaneTab {...props} />
 }
 
 interface InitialPane {
@@ -75,13 +82,15 @@ export function DockviewLayout() {
     <DockviewReact
       className="dockview-theme-dark"
       components={components}
+      defaultTabComponent={tabComponent}
       rightHeaderActionsComponent={rightHeaderActionsComponent}
       getTabContextMenuItems={({ group }) =>
         // Undocking is only offered from the main page; a group already
         // popped out into its own window can only be dragged back in.
+        // Panes cannot be closed, so no close-related items are offered.
         group.api.location.type === 'popout'
-          ? ['float', 'separator', 'maximize', 'close']
-          : ['popout', 'float', 'separator', 'maximize', 'close']
+          ? ['float', 'separator', 'maximize']
+          : ['popout', 'float', 'separator', 'maximize']
       }
       onReady={onReady}
     />

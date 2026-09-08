@@ -1,7 +1,6 @@
 import type { ChangeEvent } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import type { PaneIconKind } from '../icons/PaneIcons'
-import { PaneHeader } from '../PaneHeader/PaneHeader'
 import { usePaneStore } from '../../store/paneStore'
 import './TextPane.css'
 
@@ -20,15 +19,12 @@ export function TextPane({ api, params }: IDockviewPanelProps<TextPaneParams>) {
   }
 
   return (
-    <div className="text-pane">
-      <PaneHeader title={params.title} icon={params.icon} />
-      <textarea
-        className="text-pane__content"
-        value={content}
-        onChange={handleChange}
-        placeholder={params.placeholder ?? 'Type something…'}
-        spellCheck={false}
-      />
-    </div>
+    <textarea
+      className="text-pane__content"
+      value={content}
+      onChange={handleChange}
+      placeholder={params.placeholder ?? 'Type something…'}
+      spellCheck={false}
+    />
   )
 }

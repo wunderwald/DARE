@@ -1,17 +1,13 @@
-.text-pane {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background: #1e1e1e;
-}
-
 .text-pane__content {
-  flex: 1 1 auto;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   resize: none;
   border: none;
   outline: none;
   padding: 12px;
-  background: transparent;
+  background: #1e1e1e;
   color: #e4e4e4;
   font: 13px/1.6 ui-monospace, Menlo, monospace;
 }
