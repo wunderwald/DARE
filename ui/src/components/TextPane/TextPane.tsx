@@ -1,12 +1,10 @@
 import type { ChangeEvent } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
-import type { PaneIconKind } from '../icons/PaneIcons'
+import type { PaneParams } from '../PaneTab/PaneTab'
 import { usePaneStore } from '../../store/paneStore'
 import './TextPane.css'
 
-export interface TextPaneParams {
-  title: string
-  icon: PaneIconKind
+export interface TextPaneParams extends PaneParams {
   placeholder?: string
 }
 
