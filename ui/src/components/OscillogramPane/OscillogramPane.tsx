@@ -31,8 +31,8 @@ export function OscillogramPane() {
       duration: audioDuration,
       interact: false,
       normalize: true,
-      waveColor: '#4fd1ff',
-      progressColor: '#4fd1ff',
+      waveColor: '#ffffff',
+      progressColor: '#ffffff',
       cursorWidth: 0,
     })
 

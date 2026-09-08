@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
 import SpectrogramPlugin from 'wavesurfer.js/plugins/spectrogram'
 import { usePlaybackStore } from '../../store/playbackStore'
@@ -6,8 +6,19 @@ import { useAudioAnalysisStore } from '../../store/audioAnalysisStore'
 import { useScrubOverlay } from '../../hooks/useScrubOverlay'
 import './SpectrogramPane.css'
 
+/** The plugin doesn't expose its canvas, so we find it the same way devtools would. */
+function findSpectrogramCanvas(container: HTMLElement): HTMLCanvasElement | null {
+  const shadow = container.children[0]?.shadowRoot
+  if (!shadow) return null
+  const candidates = Array.from(shadow.querySelectorAll('canvas')).filter(
+    (canvas) => canvas.width > 100 && canvas.height > 0,
+  )
+  return candidates[candidates.length - 1] ?? null
+}
+
 export function SpectrogramPane() {
   const containerRef = useRef<HTMLDivElement>(null)
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null)
 
   const status = useAudioAnalysisStore((state) => state.status)
   const errorMessage = useAudioAnalysisStore((state) => state.errorMessage)
@@ -44,17 +55,33 @@ export function SpectrogramPane() {
     // new width rather than recomputing them. Height isn't covered by
     // that — the plugin's canvas height is fixed at creation — so we
     // rebuild the plugin ourselves when height changes. That does force a
-    // fresh FFT pass (a new plugin instance has no cache), but it always
-    // runs in the worker, and the observer below is debounced so a pane
-    // being actively dragged only triggers one rebuild once it settles,
-    // not once per resize frame.
+    // fresh FFT pass (a new plugin instance has no cache, and it takes a
+    // couple of seconds on a long file), but it always runs in the worker,
+    // and the observer below is debounced so a pane being actively dragged
+    // only triggers one rebuild once it settles, not once per resize frame.
     let currentPlugin: SpectrogramPlugin | null = null
     let debounceId: number | undefined
     let lastHeight = 0
 
-    const buildSpectrogram = (height: number) => {
+    const buildSpectrogram = (height: number, isRebuild: boolean) => {
+      // Rebuilding tears down the old canvas before the new one has
+      // anything to draw. Rather than flash to black for the couple of
+      // seconds the worker needs, freeze the outgoing render as a blurred,
+      // stretched-to-fit placeholder and swap it out once the new one is
+      // actually ready.
+      if (isRebuild) {
+        const outgoingCanvas = findSpectrogramCanvas(container)
+        if (outgoingCanvas) {
+          try {
+            setSnapshotUrl(outgoingCanvas.toDataURL())
+          } catch {
+            // Ignore (e.g. an unexpectedly tainted canvas) — worst case we fall back to a blank stage.
+          }
+        }
+      }
+
       if (currentPlugin) wavesurfer.unregisterPlugin(currentPlugin)
-      currentPlugin = SpectrogramPlugin.create({
+      const plugin = SpectrogramPlugin.create({
         height,
         scale: 'mel',
         colorMap: 'roseus',
@@ -63,18 +90,21 @@ export function SpectrogramPane() {
         labelsBackground: 'rgba(0, 0, 0, 0.55)',
         labelsColor: '#c8c8c8',
       })
-      wavesurfer.registerPlugin(currentPlugin)
+      plugin.once('ready', () => setSnapshotUrl(null))
+      plugin.once('error', () => setSnapshotUrl(null))
+      wavesurfer.registerPlugin(plugin)
+      currentPlugin = plugin
     }
 
     lastHeight = container.clientHeight || 300
-    buildSpectrogram(lastHeight)
+    buildSpectrogram(lastHeight, false)
 
     const resizeObserver = new ResizeObserver(([entry]) => {
       const height = Math.round(entry.contentRect.height)
       if (Math.abs(height - lastHeight) < 2) return
       lastHeight = height
       window.clearTimeout(debounceId)
-      debounceId = window.setTimeout(() => buildSpectrogram(height), 250)
+      debounceId = window.setTimeout(() => buildSpectrogram(height, true), 250)
     })
     resizeObserver.observe(container)
 
@@ -82,6 +112,7 @@ export function SpectrogramPane() {
       window.clearTimeout(debounceId)
       resizeObserver.disconnect()
       wavesurfer.destroy()
+      setSnapshotUrl(null)
     }
   }, [channelData, audioDuration])
 
@@ -91,6 +122,14 @@ export function SpectrogramPane() {
     <div className="spectrogram-pane">
       {status === 'ready' ? (
         <div className="spectrogram-pane__stage">
+          {snapshotUrl && (
+            <img
+              src={snapshotUrl}
+              alt=""
+              aria-hidden="true"
+              className="spectrogram-pane__snapshot"
+            />
+          )}
           <div
             ref={containerRef}
             className="spectrogram-pane__canvas-host"
