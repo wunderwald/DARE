@@ -3,6 +3,9 @@ import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
+import { useLayoutStore } from '../../store/layoutStore'
+import { useEventDetailsStore } from '../../store/eventDetailsStore'
+import type { EventLane } from '../../store/eventDetailsStore'
 import { parseAnnotationCsv } from './annotationCsv'
 import { behaviourColor, buildBehaviourColorMap, trackingColor } from './eventColors'
 import './TimelinePane.css'
@@ -98,6 +101,10 @@ export function TimelinePane() {
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
   const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
   const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
+
+  const layoutApi = useLayoutStore((state) => state.api)
+  const laneByPaneId = useEventDetailsStore((state) => state.laneByPaneId)
+  const setEventDetailsLane = useEventDetailsStore((state) => state.setLane)
 
   // Behaviour labels get a distinct color each, assigned in first-seen order.
   const behaviourColors = useMemo(() => buildBehaviourColorMap(behaviourEvents), [behaviourEvents])
@@ -209,6 +216,28 @@ export function TimelinePane() {
     event.currentTarget.releasePointerCapture(event.pointerId)
   }
 
+  // Clicking an event bar jumps playback to its start and, if it's not
+  // already visible somewhere, brings it into view in an Event Details pane:
+  // the only one if there's just one open, otherwise the first one — but
+  // only when none of them are already showing this lane.
+  const handleEventClick = (lane: EventLane, start: number) => {
+    controller?.seek(start)
+
+    if (!layoutApi) return
+    const eventDetailsPanels = layoutApi.panels.filter((panel) => panel.view.contentComponent === 'eventDetails')
+    if (eventDetailsPanels.length === 0) return
+
+    if (eventDetailsPanels.length === 1) {
+      setEventDetailsLane(eventDetailsPanels[0].id, lane)
+      return
+    }
+
+    const alreadyShowing = eventDetailsPanels.some((panel) => (laneByPaneId[panel.id] ?? 'tracking') === lane)
+    if (!alreadyShowing) {
+      setEventDetailsLane(eventDetailsPanels[0].id, lane)
+    }
+  }
+
   const ticks = useMemo(() => {
     if (duration <= 0 || pixelsPerSecond <= 0) return []
     const step = pickTickStep(pixelsPerSecond)
@@ -283,6 +312,7 @@ export function TimelinePane() {
                         : 'timeline-pane__bar'
                     }
                     title={trackingTooltip(event)}
+                    onClick={() => handleEventClick('tracking', event.start)}
                     style={{
                       left: `${(event.start / duration) * 100}%`,
                       width: `${((event.end - event.start) / duration) * 100}%`,
@@ -302,6 +332,7 @@ export function TimelinePane() {
                         : 'timeline-pane__bar'
                     }
                     title={behaviourTooltip(event)}
+                    onClick={() => handleEventClick('behaviour', event.start)}
                     style={{
                       left: `${(event.start / duration) * 100}%`,
                       width: `${((event.end - event.start) / duration) * 100}%`,
