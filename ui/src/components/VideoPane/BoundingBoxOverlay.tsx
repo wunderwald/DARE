@@ -142,9 +142,12 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
   const cardLeft = flipLeft ? Math.max(0, boxLeftPx - 8 - CARD_WIDTH) : boxRightPx + 8
   const cardTop = Math.min(Math.max(0, boxTopPx), Math.max(0, rect.height - CARD_HEIGHT_ESTIMATE))
 
-  const badges = [event.unusable && 'Unusable', event.unclear && 'Unclear', event.isTest && 'Test'].filter(
-    (label): label is string => Boolean(label),
-  )
+  const badges = [
+    event.unusable && 'Unusable',
+    event.unclear && 'Unclear',
+    event.isTest && 'Test',
+    event.edited && 'Edited',
+  ].filter((label): label is string => Boolean(label))
 
   return (
     <div className="bbox-overlay" style={rect}>
