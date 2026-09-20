@@ -1,54 +1,93 @@
 import { create } from 'zustand'
 
-export type TimelineEventType = 'durational' | 'momentary'
-
-export interface TimelineCategory {
-  id: string
-  name: string
-  color: string
-  type: TimelineEventType
+/** One row of the per-frame AI-generated spec CSV. The durable source of
+ * truth for both timeline lanes below and, later, the bounding-box overlay
+ * in the video pane (looked up by the current playhead frame). */
+export interface AnnotationFrame {
+  frameIdx: number
+  timeS: number
+  /** null when no bounding box is available for this frame. */
+  bbox: [number, number, number, number] | null
+  state: string
+  category: string
+  flags: string[]
+  nTraj: number
+  presenceAgreement: number | null
+  agreementMedian: number | null
+  /** null when no behaviour is tagged for this frame. */
+  behaviour: string | null
+  analysisClass: string | null
+  unusable: boolean
+  unclear: boolean
+  isTest: boolean
+  testId: string | null
+  testStratum: string | null
 }
 
-export interface TimelineEvent {
+export interface TrackingEvent {
   id: string
-  categoryId: string
   start: number
-  /** null marks a momentary (point-in-time) event. */
-  end: number | null
+  end: number
+  frameStart: number
+  frameEnd: number
+  /** Tracking-quality label from the CSV's `category` column (e.g. single/high/conflict). */
+  category: string
+  unusable: boolean
+  unclear: boolean
+  isTest: boolean
 }
 
+export interface BehaviourEvent {
+  id: string
+  start: number
+  end: number
+  frameStart: number
+  frameEnd: number
+  behaviour: string
+  analysisClass: string | null
+  unusable: boolean
+  unclear: boolean
+  isTest: boolean
+}
+
+/** Assigned to behaviour labels in first-seen order; tracking events use fixed semantic colors instead. */
 export const PALETTE = [
   '#4f8fef',
   '#e8710a',
   '#1aa260',
-  '#d93025',
   '#a142f4',
   '#00b8d9',
   '#f2c744',
   '#ee6fa5',
+  '#8f8f8f',
 ]
 
 interface TimelineState {
   csvFileName: string | null
-  categories: TimelineCategory[]
-  events: TimelineEvent[]
+  session: string | null
+  frames: AnnotationFrame[]
+  trackingEvents: TrackingEvent[]
+  behaviourEvents: BehaviourEvent[]
 
-  loadFromCsv: (fileName: string, categories: TimelineCategory[], events: TimelineEvent[]) => void
-  /** Type is set on import and read-only in the UI; only name/color can be edited. */
-  updateCategory: (id: string, patch: Partial<Pick<TimelineCategory, 'name' | 'color'>>) => void
+  loadAnnotations: (
+    fileName: string,
+    data: { session: string | null; frames: AnnotationFrame[]; trackingEvents: TrackingEvent[]; behaviourEvents: BehaviourEvent[] },
+  ) => void
 }
 
 export const useTimelineStore = create<TimelineState>((set) => ({
   csvFileName: null,
-  categories: [],
-  events: [],
+  session: null,
+  frames: [],
+  trackingEvents: [],
+  behaviourEvents: [],
 
-  loadFromCsv: (fileName, categories, events) => set({ csvFileName: fileName, categories, events }),
-
-  updateCategory: (id, patch) =>
-    set((state) => ({
-      categories: state.categories.map((category) =>
-        category.id === id ? { ...category, ...patch } : category,
-      ),
-    })),
+  loadAnnotations: (fileName, data) =>
+    set({
+      csvFileName: fileName,
+      session: data.session,
+      frames: data.frames,
+      trackingEvents: data.trackingEvents,
+      behaviourEvents: data.behaviourEvents,
+    }),
 }))

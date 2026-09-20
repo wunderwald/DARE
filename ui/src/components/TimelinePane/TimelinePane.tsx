@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
-import { useTimelineStore } from '../../store/timelineStore'
-import type { TimelineEvent } from '../../store/timelineStore'
-import { CategoryRow } from './CategoryRow'
-import { parseTimelineCsv, buildTimelineImport } from './csv'
+import { useTimelineStore, PALETTE } from '../../store/timelineStore'
+import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
+import { parseAnnotationCsv } from './annotationCsv'
 import './TimelinePane.css'
 
 const MIN_ZOOM = 1
@@ -12,6 +11,15 @@ const MAX_ZOOM = 60
 const ZOOM_BUTTON_STEP = 0.1
 const MIN_TICK_SPACING_PX = 70
 const NICE_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
+
+/** Fixed semantic colors for tracking quality, since single/high/conflict have an
+ * intrinsic meaning (agreement between trajectories), unlike behaviour labels. */
+const TRACKING_CATEGORY_COLORS: Record<string, string> = {
+  single: '#00b8d9',
+  high: '#1aa260',
+  conflict: '#d93025',
+}
+const DEFAULT_TRACKING_COLOR = '#5a5a5a'
 
 function clampZoom(zoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
@@ -23,10 +31,21 @@ function formatTick(seconds: number): string {
   return `${minutes}:${String(secs).padStart(2, '0')}`
 }
 
-function eventTooltip(categoryName: string, event: TimelineEvent): string {
-  const range =
-    event.end !== null ? `${formatTick(event.start)}–${formatTick(event.end)}` : formatTick(event.start)
-  return `${categoryName}  ${range}`
+function trackingTooltip(event: TrackingEvent): string {
+  const range = `${formatTick(event.start)}–${formatTick(event.end)}`
+  const flags = [event.unusable && 'unusable', event.unclear && 'unclear', event.isTest && 'test']
+    .filter(Boolean)
+    .join(', ')
+  return `${event.category}  ${range}${flags ? `  (${flags})` : ''}`
+}
+
+function behaviourTooltip(event: BehaviourEvent): string {
+  const range = `${formatTick(event.start)}–${formatTick(event.end)}`
+  const flags = [event.unusable && 'unusable', event.unclear && 'unclear', event.isTest && 'test']
+    .filter(Boolean)
+    .join(', ')
+  const analysisClass = event.analysisClass ? ` (${event.analysisClass})` : ''
+  return `${event.behaviour}${analysisClass}  ${range}${flags ? `  [${flags}]` : ''}`
 }
 
 /** Picks the smallest "nice" step whose on-screen spacing clears the minimum, so ticks never crowd. */
@@ -83,17 +102,24 @@ export function TimelinePane() {
   const controller = usePlaybackStore((state) => state.controller)
 
   const csvFileName = useTimelineStore((state) => state.csvFileName)
-  const categories = useTimelineStore((state) => state.categories)
-  const events = useTimelineStore((state) => state.events)
-  const loadFromCsv = useTimelineStore((state) => state.loadFromCsv)
+  const frames = useTimelineStore((state) => state.frames)
+  const trackingEvents = useTimelineStore((state) => state.trackingEvents)
+  const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
+  const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
 
-  const maxEventEnd = useMemo(
-    () => events.reduce((max, event) => Math.max(max, event.end ?? event.start), 0),
-    [events],
-  )
+  // Behaviour labels get a distinct color each, assigned in first-seen order.
+  const behaviourColors = useMemo(() => {
+    const colors = new Map<string, string>()
+    for (const event of behaviourEvents) {
+      if (!colors.has(event.behaviour)) colors.set(event.behaviour, PALETTE[colors.size % PALETTE.length])
+    }
+    return colors
+  }, [behaviourEvents])
+
+  const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
   // The timeline tracks the video's duration once one is loaded; before
   // that, fall back to the CSV's own extent so events can still be previewed.
-  const duration = videoDuration > 0 ? videoDuration : maxEventEnd
+  const duration = videoDuration > 0 ? videoDuration : csvExtent
 
   const contentWidth = viewportWidth * zoom
   const pixelsPerSecond = duration > 0 ? contentWidth / duration : 0
@@ -106,9 +132,13 @@ export function TimelinePane() {
     if (!file) return
 
     const text = await file.text()
-    const rows = parseTimelineCsv(text)
-    const { categories: parsedCategories, events: parsedEvents } = buildTimelineImport(rows)
-    loadFromCsv(file.name, parsedCategories, parsedEvents)
+    try {
+      const parsed = parseAnnotationCsv(text)
+      loadAnnotations(file.name, parsed)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      window.alert(`Could not load "${file.name}": ${message}`)
+    }
   }
 
   // Zoom to an explicit level around a fixed screen position (the cursor,
@@ -234,9 +264,8 @@ export function TimelinePane() {
         <div className="timeline-pane__body">
           <div className="timeline-pane__legend">
             <div className="timeline-pane__legend-spacer" />
-            {categories.map((category) => (
-              <CategoryRow key={category.id} category={category} />
-            ))}
+            <div className="timeline-pane__lane-label">Tracking</div>
+            <div className="timeline-pane__lane-label">Behaviour</div>
           </div>
           <div ref={scrollRefCallback} className="timeline-pane__tracks-scroll">
             <div className="timeline-pane__tracks" style={{ width: contentWidth }}>
@@ -257,36 +286,45 @@ export function TimelinePane() {
                   </span>
                 ))}
               </div>
-              {categories.map((category) => (
-                <div className="timeline-pane__track" key={category.id}>
-                  {events
-                    .filter((event) => event.categoryId === category.id)
-                    .map((event) =>
-                      event.end !== null ? (
-                        <div
-                          key={event.id}
-                          className="timeline-pane__bar"
-                          title={eventTooltip(category.name, event)}
-                          style={{
-                            left: `${(event.start / duration) * 100}%`,
-                            width: `${((event.end - event.start) / duration) * 100}%`,
-                            background: category.color,
-                          }}
-                        />
-                      ) : (
-                        <div
-                          key={event.id}
-                          className="timeline-pane__marker"
-                          title={eventTooltip(category.name, event)}
-                          style={{
-                            left: `${(event.start / duration) * 100}%`,
-                            background: category.color,
-                          }}
-                        />
-                      ),
-                    )}
-                </div>
-              ))}
+
+              <div className="timeline-pane__track">
+                {trackingEvents.map((event) => (
+                  <div
+                    key={event.id}
+                    className={
+                      event.unusable || event.unclear
+                        ? 'timeline-pane__bar timeline-pane__bar--flagged'
+                        : 'timeline-pane__bar'
+                    }
+                    title={trackingTooltip(event)}
+                    style={{
+                      left: `${(event.start / duration) * 100}%`,
+                      width: `${((event.end - event.start) / duration) * 100}%`,
+                      background: TRACKING_CATEGORY_COLORS[event.category] ?? DEFAULT_TRACKING_COLOR,
+                    }}
+                  />
+                ))}
+              </div>
+
+              <div className="timeline-pane__track">
+                {behaviourEvents.map((event) => (
+                  <div
+                    key={event.id}
+                    className={
+                      event.unusable || event.unclear
+                        ? 'timeline-pane__bar timeline-pane__bar--flagged'
+                        : 'timeline-pane__bar'
+                    }
+                    title={behaviourTooltip(event)}
+                    style={{
+                      left: `${(event.start / duration) * 100}%`,
+                      width: `${((event.end - event.start) / duration) * 100}%`,
+                      background: behaviourColors.get(event.behaviour) ?? DEFAULT_TRACKING_COLOR,
+                    }}
+                  />
+                ))}
+              </div>
+
               <div className="timeline-pane__playhead" style={{ left: `${playheadLeft}px` }} />
             </div>
 
