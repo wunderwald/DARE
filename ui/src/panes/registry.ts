@@ -7,6 +7,7 @@ import { SpectrogramPane } from '../components/SpectrogramPane/SpectrogramPane'
 import { OscillogramPane } from '../components/OscillogramPane/OscillogramPane'
 import { TextPane } from '../components/TextPane/TextPane'
 import { EventDetailsPane } from '../components/EventDetailsPane/EventDetailsPane'
+import { DataSheetPane } from '../components/DataSheetPane/DataSheetPane'
 
 /** MIME type used to identify an "add pane" drag started from the View menu. */
 export const PANE_DRAG_MIME_TYPE = 'application/x-dare-pane'
@@ -18,11 +19,13 @@ export interface PaneDefinition {
   paneId: string
   title: string
   icon: PaneIconKind
-  /** Mandatory panes (Video Player, Timeline): no remove button, so never re-addable since they're never removed. */
+  /** Mandatory panes (just Video Player, for now): no remove button, so never re-addable since they're never removed. */
   removable: boolean
   /** At most one instance may be docked at a time. */
   singleton: boolean
-  /** Read-write panes hold user-entered data (typed text, loaded/edited CSV data), so closing one asks for confirmation first. */
+  /** Read-write panes hold data that's only ever stored on the pane itself (e.g. typed text), so
+   * closing one asks for confirmation first. Panes that only display/edit shared store state (e.g.
+   * Timeline, Data Sheet) don't lose anything by closing, since the data lives on regardless. */
   readOnly: boolean
   /** Extra params merged in at creation, for pane types that need more than { title, icon, removable, readOnly }. */
   extraParams?: Record<string, unknown>
@@ -46,8 +49,8 @@ export const paneRegistry: PaneDefinition[] = [
     title: 'Timeline',
     icon: 'timeline',
     removable: true,
-    singleton: true,
-    readOnly: false,
+    singleton: false,
+    readOnly: true,
     render: TimelinePane,
   },
   {
@@ -90,6 +93,16 @@ export const paneRegistry: PaneDefinition[] = [
     singleton: false,
     readOnly: false,
     render: EventDetailsPane,
+  },
+  {
+    component: 'dataSheet',
+    paneId: 'pane-data-sheet',
+    title: 'Data Sheet',
+    icon: 'grid',
+    removable: true,
+    singleton: false,
+    readOnly: true,
+    render: DataSheetPane,
   },
 ]
 
