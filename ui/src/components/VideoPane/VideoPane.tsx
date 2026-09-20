@@ -11,10 +11,15 @@ function formatTime(seconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${secs.toFixed(3).padStart(6, '0')}`
 }
 
-// Whole-number rates (25, 30, 60…) show as-is; fractional ones (29.97, 23.976…) keep precision.
+// 0 means detection hasn't resolved yet (or failed). Whole-number rates (25, 30, 60…)
+// show as-is; fractional ones (29.97, 23.976…) keep precision.
 function formatFps(fps: number): string {
+  if (fps <= 0) return '–'
   return Number.isInteger(fps) ? String(fps) : fps.toFixed(2)
 }
+
+// Used only to keep frame-stepping usable before the real rate is known; never shown.
+const FALLBACK_STEP_FPS = 30
 
 function PlayIcon() {
   return (
@@ -89,7 +94,8 @@ export function VideoPane() {
       },
       stepFrame: (direction) => {
         video.pause()
-        video.currentTime = clamp(video.currentTime + direction / usePlaybackStore.getState().fps)
+        const fps = usePlaybackStore.getState().fps || FALLBACK_STEP_FPS
+        video.currentTime = clamp(video.currentTime + direction / fps)
       },
       skip: (deltaSeconds) => {
         video.currentTime = clamp(video.currentTime + deltaSeconds)
@@ -262,10 +268,10 @@ export function VideoPane() {
           {formatTime(currentTime)} / {formatTime(duration)}
         </span>
 
-        <label className="video-pane__fps">
+        <div className="video-pane__fps">
           FPS
-          <input type="number" min={1} max={240} value={fps} onChange={handleFpsChange} />
-        </label>
+          <span className="video-pane__fps-value">{formatFps(fps)}</span>
+        </div>
       </div>
     </div>
   )

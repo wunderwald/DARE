@@ -23,6 +23,7 @@ interface PlaybackState {
   duration: number
   currentTime: number
   isPlaying: boolean
+  /** 0 means "not yet known" — detection hasn't resolved (or failed) for the current video. */
   fps: number
   controller: VideoController | null
 
@@ -46,7 +47,7 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   duration: 0,
   currentTime: 0,
   isPlaying: false,
-  fps: 30,
+  fps: 0,
   controller: null,
 
   setVideoFile: (file) => {
@@ -62,6 +63,10 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
       duration: 0,
       currentTime: 0,
       isPlaying: false,
+      // Cleared rather than left at the previous video's value, which would
+      // otherwise be shown (and used for frame-stepping) as if it were
+      // already confirmed for this new file.
+      fps: 0,
     })
 
     // The <video> element's own duration/dimensions are available as soon as
