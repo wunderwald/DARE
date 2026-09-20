@@ -13,7 +13,7 @@ export function TitleBar() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const api = useLayoutStore((state) => state.api)
-  const dockedComponents = useLayoutStore((state) => state.dockedComponents)
+  const dockedCounts = useLayoutStore((state) => state.dockedCounts)
 
   useEffect(() => {
     if (!menuOpen) return
@@ -105,7 +105,7 @@ export function TitleBar() {
             <div className="title-bar__section-label">Add Panes</div>
             {addablePanes.map((definition) => {
               const Icon = paneIcons[definition.icon]
-              const disabled = dockedComponents.has(definition.component)
+              const disabled = definition.singleton && (dockedCounts[definition.component] ?? 0) > 0
               return (
                 <div
                   key={definition.component}
