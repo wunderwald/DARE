@@ -50,6 +50,12 @@ export function TitleBar() {
       setTimeout(() => clone.remove(), 0)
     }
 
+    // Don't close the menu here: that would unmount the very element the
+    // browser just started dragging, which cancels the drag outright in
+    // most browsers. Close once the drag actually concludes instead.
+  }
+
+  const handlePaneDragEnd = () => {
     setMenuOpen(false)
   }
 
@@ -107,6 +113,7 @@ export function TitleBar() {
                   draggable={!disabled}
                   aria-disabled={disabled}
                   onDragStart={(event) => handlePaneDragStart(event, definition.component)}
+                  onDragEnd={handlePaneDragEnd}
                 >
                   <span className="title-bar__pane-chip">
                     <Icon className="title-bar__pane-chip-icon" />
