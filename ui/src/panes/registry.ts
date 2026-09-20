@@ -44,7 +44,7 @@ export const paneRegistry: PaneDefinition[] = [
     paneId: 'pane-timeline',
     title: 'Timeline',
     icon: 'timeline',
-    removable: false,
+    removable: true,
     singleton: true,
     readOnly: false,
     render: TimelinePane,
