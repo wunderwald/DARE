@@ -167,7 +167,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
         <div className="bbox-overlay__card" style={{ left: cardLeft, top: cardTop, width: CARD_WIDTH }}>
           <div className="bbox-overlay__card-row">
             <span className="bbox-overlay__card-chip" style={{ background: categoryColor }} />
-            <strong>{event.category}</strong>
+            <strong>{frame.state}</strong>
             {badges.map((label) => (
               <span key={label} className="bbox-overlay__card-badge">
                 {label}
@@ -178,13 +178,6 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
             <span>Range</span>
             <span>
               {formatTime(event.start)}–{formatTime(event.end)}
-            </span>
-          </div>
-          <div className="bbox-overlay__card-field">
-            <span>State</span>
-            <span className="bbox-overlay__card-state">
-              <span className="bbox-overlay__card-chip" style={{ background: boxColor }} />
-              {frame.state || '—'}
             </span>
           </div>
           <div className="bbox-overlay__card-field">

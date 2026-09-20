@@ -74,9 +74,3 @@
   color: #8a8a8a;
   flex: 0 0 auto;
 }
-
-.bbox-overlay__card-state {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
