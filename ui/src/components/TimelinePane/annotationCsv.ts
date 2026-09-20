@@ -212,6 +212,7 @@ function buildTrackingEvents(frames: AnnotationFrame[]): TrackingEvent[] {
       frameStart: group.frameStart,
       frameEnd: group.frameEnd,
       category: first.category,
+      state: first.state,
       unusable: first.unusable,
       unclear: first.unclear,
       isTest: first.isTest,
