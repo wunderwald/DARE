@@ -215,6 +215,8 @@ function buildTrackingEvents(frames: AnnotationFrame[]): TrackingEvent[] {
       unusable: first.unusable,
       unclear: first.unclear,
       isTest: first.isTest,
+      testId: first.testId,
+      testStratum: first.testStratum,
     }
   })
 }
@@ -240,6 +242,8 @@ function buildBehaviourEvents(frames: AnnotationFrame[]): BehaviourEvent[] {
       unusable: first.unusable,
       unclear: first.unclear,
       isTest: first.isTest,
+      testId: first.testId,
+      testStratum: first.testStratum,
     }
   })
 }
