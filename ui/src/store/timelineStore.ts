@@ -30,8 +30,12 @@ export interface TrackingEvent {
   end: number
   frameStart: number
   frameEnd: number
-  /** Tracking-quality label from the CSV's `category` column (e.g. single/high/conflict). */
+  /** Tracking-quality label from the CSV's `category` column (e.g. single/high/conflict); drives coloring. */
   category: string
+  /** `state` from the event's first frame; the displayed event name (state is per-frame and
+   * doesn't cause event splits, so frames within one event could technically disagree — this
+   * is a representative snapshot, not a guarantee). */
+  state: string
   unusable: boolean
   unclear: boolean
   isTest: boolean
