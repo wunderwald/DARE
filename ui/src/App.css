@@ -1,4 +1,11 @@
 .app {
+  display: flex;
+  flex-direction: column;
   width: 100vw;
   height: 100vh;
+}
+
+.app__layout {
+  flex: 1 1 auto;
+  min-height: 0;
 }
