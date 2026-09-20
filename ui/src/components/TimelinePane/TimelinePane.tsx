@@ -266,26 +266,11 @@ export function TimelinePane() {
     event.currentTarget.releasePointerCapture(event.pointerId)
   }
 
-  // Clicking an event bar jumps playback to its start and, if it's not
-  // already visible somewhere, brings it into view in an Event Details pane:
-  // the only one if there's just one open, otherwise the first one — but
-  // only when none of them are already showing this lane.
+  // Clicking an event bar jumps playback to its start and brings the lane
+  // into view in an Event Details pane (see useFocusEventDetails).
   const handleEventClick = (lane: EventLane, start: number) => {
     controller?.seek(start)
-
-    if (!layoutApi) return
-    const eventDetailsPanels = layoutApi.panels.filter((panel) => panel.view.contentComponent === 'eventDetails')
-    if (eventDetailsPanels.length === 0) return
-
-    if (eventDetailsPanels.length === 1) {
-      setEventDetailsLane(eventDetailsPanels[0].id, lane)
-      return
-    }
-
-    const alreadyShowing = eventDetailsPanels.some((panel) => (laneByPaneId[panel.id] ?? 'behaviour') === lane)
-    if (!alreadyShowing) {
-      setEventDetailsLane(eventDetailsPanels[0].id, lane)
-    }
+    focusEventDetails(lane)
   }
 
   // A bar's click behaves differently per tool: pointer jumps/focuses (above),
