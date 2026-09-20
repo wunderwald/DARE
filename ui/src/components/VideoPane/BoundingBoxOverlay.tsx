@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime } from '../../store/timelineSelectors'
-import { stateColor, trackingColor } from '../TimelinePane/eventColors'
+import { DEFAULT_TRACKING_COLOR, stateColor, trackingColor } from '../TimelinePane/eventColors'
 import './BoundingBoxOverlay.css'
 
 interface Rect {
@@ -128,8 +128,10 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
   // The box itself is colored by the per-frame `state` (this frame's detection
   // reliability); the card's header chip below uses the event's `category`
   // instead (the whole event's trajectory agreement), matching how category
-  // is colored everywhere else (Timeline, Event Details).
-  const boxColor = stateColor(frame.state)
+  // is colored everywhere else (Timeline, Event Details). Unusable/unclear
+  // events override that with the same neutral grey used elsewhere for
+  // "don't read anything into this" data, regardless of state.
+  const boxColor = event.unusable || event.unclear ? DEFAULT_TRACKING_COLOR : stateColor(frame.state)
   const categoryColor = trackingColor(event.category)
   const showCard = isHovering || isPinned
 
