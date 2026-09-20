@@ -5,23 +5,26 @@ interface LayoutState {
   api: DockviewApi | null
   setApi: (api: DockviewApi | null) => void
 
-  /** Which registry `component` ids are currently docked, so the Add Panes menu can disable already-open ones. */
-  dockedComponents: Set<string>
-  addDockedComponent: (component: string) => void
-  removeDockedComponent: (component: string) => void
+  /** How many panels of each registry `component` are currently docked (can be >1 for non-singleton panes). */
+  dockedCounts: Record<string, number>
+  incrementDocked: (component: string) => void
+  decrementDocked: (component: string) => void
 }
 
 export const useLayoutStore = create<LayoutState>((set) => ({
   api: null,
   setApi: (api) => set({ api }),
 
-  dockedComponents: new Set(),
-  addDockedComponent: (component) =>
-    set((state) => ({ dockedComponents: new Set(state.dockedComponents).add(component) })),
-  removeDockedComponent: (component) =>
-    set((state) => {
-      const next = new Set(state.dockedComponents)
-      next.delete(component)
-      return { dockedComponents: next }
-    }),
+  dockedCounts: {},
+  incrementDocked: (component) =>
+    set((state) => ({
+      dockedCounts: { ...state.dockedCounts, [component]: (state.dockedCounts[component] ?? 0) + 1 },
+    })),
+  decrementDocked: (component) =>
+    set((state) => ({
+      dockedCounts: {
+        ...state.dockedCounts,
+        [component]: Math.max(0, (state.dockedCounts[component] ?? 0) - 1),
+      },
+    })),
 }))
