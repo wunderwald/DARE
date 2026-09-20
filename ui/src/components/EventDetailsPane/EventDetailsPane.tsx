@@ -107,6 +107,7 @@ function TrackingDetails({ frame, currentIndex, frames }: { frame: AnnotationFra
           {event.unusable && <Badge label="Unusable" tone="warning" />}
           {event.unclear && <Badge label="Unclear" tone="warning" />}
           {event.isTest && <Badge label="Test" />}
+          {event.edited && <Badge label="Edited" />}
         </div>
         <div className="event-details__field">
           <span className="event-details__label">Range</span>
@@ -169,6 +170,7 @@ function BehaviourDetails() {
           {event.unusable && <Badge label="Unusable" tone="warning" />}
           {event.unclear && <Badge label="Unclear" tone="warning" />}
           {event.isTest && <Badge label="Test" />}
+          {event.edited && <Badge label="Edited" />}
         </div>
         <div className="event-details__field">
           <span className="event-details__label">Analysis class</span>
