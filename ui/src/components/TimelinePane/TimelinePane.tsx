@@ -7,7 +7,7 @@ import { useLayoutStore } from '../../store/layoutStore'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { parseAnnotationCsv } from './annotationCsv'
-import { behaviourColor, buildBehaviourColorMap, trackingColor } from './eventColors'
+import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from './eventColors'
 import './TimelinePane.css'
 
 const MIN_ZOOM = 1
@@ -106,8 +106,8 @@ export function TimelinePane() {
   const laneByPaneId = useEventDetailsStore((state) => state.laneByPaneId)
   const setEventDetailsLane = useEventDetailsStore((state) => state.setLane)
 
-  // Behaviour labels get a distinct color each, assigned in first-seen order.
-  const behaviourColors = useMemo(() => buildBehaviourColorMap(behaviourEvents), [behaviourEvents])
+  // Behaviour events are colored by analysis class, assigned in first-seen order.
+  const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
 
   const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
   // The timeline tracks the video's duration once one is loaded; before
@@ -336,7 +336,7 @@ export function TimelinePane() {
                     style={{
                       left: `${(event.start / duration) * 100}%`,
                       width: `${((event.end - event.start) / duration) * 100}%`,
-                      background: behaviourColor(behaviourColors, event.behaviour),
+                      background: analysisClassColor(analysisClassColors, event.analysisClass),
                     }}
                   />
                 ))}

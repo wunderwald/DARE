@@ -5,7 +5,7 @@ import { useTimelineStore } from '../../store/timelineStore'
 import type { AnnotationFrame } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
-import { behaviourColor, buildBehaviourColorMap, trackingColor } from '../TimelinePane/eventColors'
+import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from '../TimelinePane/eventColors'
 import type { PaneParams } from '../PaneTab/PaneTab'
 import './EventDetailsPane.css'
 
@@ -156,7 +156,7 @@ function TrackingDetails({ frame, currentIndex, frames }: { frame: AnnotationFra
 function BehaviourDetails() {
   const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
   const currentTime = usePlaybackStore((state) => state.currentTime)
-  const colors = useMemo(() => buildBehaviourColorMap(behaviourEvents), [behaviourEvents])
+  const colors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
   const event = useMemo(() => findActiveEvent(behaviourEvents, currentTime), [behaviourEvents, currentTime])
 
   if (!event) {
