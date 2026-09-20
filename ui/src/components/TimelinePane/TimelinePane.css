@@ -188,6 +188,29 @@
   opacity: 0.8;
 }
 
+/* Human review verdict: a small mark in the opposite corner from the edited
+ * notch above, so both can show at once without overlapping. */
+.timeline-pane__bar--valid::before,
+.timeline-pane__bar--invalid::before {
+  position: absolute;
+  bottom: -1px;
+  right: 1px;
+  font-size: 9px;
+  font-weight: bold;
+  line-height: 1;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+}
+
+.timeline-pane__bar--valid::before {
+  content: '✓';
+  color: #2fd480;
+}
+
+.timeline-pane__bar--invalid::before {
+  content: '✗';
+  color: #ff5c5c;
+}
+
 .timeline-pane__tracks--scissors .timeline-pane__bar {
   cursor: crosshair;
 }

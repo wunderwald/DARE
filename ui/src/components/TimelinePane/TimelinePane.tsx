@@ -43,10 +43,17 @@ function behaviourTooltip(event: BehaviourEvent): string {
   return `${event.behaviour}${analysisClass}  ${range}${flags ? `  [${flags}]` : ''}`
 }
 
-function eventBarClassName(event: { unusable: boolean; unclear: boolean; edited: boolean }): string {
+function eventBarClassName(event: {
+  unusable: boolean
+  unclear: boolean
+  edited: boolean
+  validated: boolean
+  valid: boolean
+}): string {
   const classes = ['timeline-pane__bar']
   if (event.unusable || event.unclear) classes.push('timeline-pane__bar--flagged')
   if (event.edited) classes.push('timeline-pane__bar--edited')
+  if (event.validated) classes.push(event.valid ? 'timeline-pane__bar--valid' : 'timeline-pane__bar--invalid')
   return classes.join(' ')
 }
 
