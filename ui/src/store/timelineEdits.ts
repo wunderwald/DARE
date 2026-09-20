@@ -85,3 +85,27 @@ export function resizeEventEdge<T extends EditableRangedEvent>(
 
   return updated
 }
+
+interface ValidatableEvent {
+  id: string
+  validated: boolean
+  valid: boolean
+}
+
+/** Sets validated=true with the given verdict, or clears validated if that same verdict was already selected (toggle off). */
+export function setEventValidation<T extends ValidatableEvent>(events: T[], eventId: string, valid: boolean): T[] {
+  return events.map((event) => {
+    if (event.id !== eventId) return event
+    if (event.validated && event.valid === valid) return { ...event, validated: false }
+    return { ...event, validated: true, valid }
+  })
+}
+
+interface NotableEvent {
+  id: string
+  validationNote: string
+}
+
+export function setEventNote<T extends NotableEvent>(events: T[], eventId: string, note: string): T[] {
+  return events.map((event) => (event.id === eventId ? { ...event, validationNote: note } : event))
+}
