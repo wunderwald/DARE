@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { resizeEventEdge, splitEventAt } from './timelineEdits'
+import { resizeEventEdge, setEventNote, setEventValidation, splitEventAt } from './timelineEdits'
 
 
 export interface AnnotationFrame {
@@ -42,6 +42,12 @@ export interface TrackingEvent {
   testStratum: string | null
   /** True once this event has been cut or had an edge dragged, as opposed to coming straight from the CSV. */
   edited: boolean
+  /** True once a human has reviewed this event (clicked Valid or Invalid) — separate from `valid` itself. */
+  validated: boolean
+  /** Only meaningful when `validated` is true. */
+  valid: boolean
+  /** Free-text reviewer note. Exported only against the event's first frame later, to avoid repeating it on every row. */
+  validationNote: string
 }
 
 export interface BehaviourEvent {
@@ -59,6 +65,12 @@ export interface BehaviourEvent {
   testStratum: string | null
   /** True once this event has been cut or had an edge dragged, as opposed to coming straight from the CSV. */
   edited: boolean
+  /** True once a human has reviewed this event (clicked Valid or Invalid) — separate from `valid` itself. */
+  validated: boolean
+  /** Only meaningful when `validated` is true. */
+  valid: boolean
+  /** Free-text reviewer note. Exported only against the event's first frame later, to avoid repeating it on every row. */
+  validationNote: string
 }
 
 interface TimelineState {
@@ -79,6 +91,11 @@ interface TimelineState {
    * event in the lane, which has no neighbor on that side to clamp against instead. */
   resizeTrackingEventEdge: (eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
   resizeBehaviourEventEdge: (eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
+  /** Sets validated=true and valid=<valid>, or clears validated if that same choice was already selected (toggle off). */
+  setTrackingEventValidation: (eventId: string, valid: boolean) => void
+  setBehaviourEventValidation: (eventId: string, valid: boolean) => void
+  setTrackingEventNote: (eventId: string, note: string) => void
+  setBehaviourEventNote: (eventId: string, note: string) => void
 }
 
 export const useTimelineStore = create<TimelineState>((set) => ({
@@ -132,6 +149,18 @@ export const useTimelineStore = create<TimelineState>((set) => ({
         maxTime,
       ),
     })),
+
+  setTrackingEventValidation: (eventId, valid) =>
+    set((state) => ({ trackingEvents: setEventValidation(state.trackingEvents, eventId, valid) })),
+
+  setBehaviourEventValidation: (eventId, valid) =>
+    set((state) => ({ behaviourEvents: setEventValidation(state.behaviourEvents, eventId, valid) })),
+
+  setTrackingEventNote: (eventId, note) =>
+    set((state) => ({ trackingEvents: setEventNote(state.trackingEvents, eventId, note) })),
+
+  setBehaviourEventNote: (eventId, note) =>
+    set((state) => ({ behaviourEvents: setEventNote(state.behaviourEvents, eventId, note) })),
 }))
 
 function frameDurationOf(frames: AnnotationFrame[]): number {
