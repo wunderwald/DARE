@@ -1,8 +1,7 @@
 import { create } from 'zustand'
+import { resizeEventEdge, splitEventAt } from './timelineEdits'
 
-/** One row of the per-frame AI-generated spec CSV. The durable source of
- * truth for both timeline lanes below and, later, the bounding-box overlay
- * in the video pane (looked up by the current playhead frame). */
+
 export interface AnnotationFrame {
   frameIdx: number
   timeS: number
@@ -41,6 +40,8 @@ export interface TrackingEvent {
   isTest: boolean
   testId: string | null
   testStratum: string | null
+  /** True once this event has been cut or had an edge dragged, as opposed to coming straight from the CSV. */
+  edited: boolean
 }
 
 export interface BehaviourEvent {
@@ -56,6 +57,8 @@ export interface BehaviourEvent {
   isTest: boolean
   testId: string | null
   testStratum: string | null
+  /** True once this event has been cut or had an edge dragged, as opposed to coming straight from the CSV. */
+  edited: boolean
 }
 
 interface TimelineState {
@@ -69,6 +72,13 @@ interface TimelineState {
     fileName: string,
     data: { session: string | null; frames: AnnotationFrame[]; trackingEvents: TrackingEvent[]; behaviourEvents: BehaviourEvent[] },
   ) => void
+  /** Splits the event at `atTime` into two, unless that's within one frame of either edge. */
+  splitTrackingEvent: (eventId: string, atTime: number) => void
+  splitBehaviourEvent: (eventId: string, atTime: number) => void
+  /** Drags one edge of an event to `time`; `minTime`/`maxTime` bound the very first/last
+   * event in the lane, which has no neighbor on that side to clamp against instead. */
+  resizeTrackingEventEdge: (eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
+  resizeBehaviourEventEdge: (eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
 }
 
 export const useTimelineStore = create<TimelineState>((set) => ({
@@ -86,4 +96,44 @@ export const useTimelineStore = create<TimelineState>((set) => ({
       trackingEvents: data.trackingEvents,
       behaviourEvents: data.behaviourEvents,
     }),
+
+  splitTrackingEvent: (eventId, atTime) =>
+    set((state) => ({
+      trackingEvents: splitEventAt(state.trackingEvents, eventId, atTime, frameDurationOf(state.frames)),
+    })),
+
+  splitBehaviourEvent: (eventId, atTime) =>
+    set((state) => ({
+      behaviourEvents: splitEventAt(state.behaviourEvents, eventId, atTime, frameDurationOf(state.frames)),
+    })),
+
+  resizeTrackingEventEdge: (eventId, edge, time, minTime, maxTime) =>
+    set((state) => ({
+      trackingEvents: resizeEventEdge(
+        state.trackingEvents,
+        eventId,
+        edge,
+        time,
+        frameDurationOf(state.frames),
+        minTime,
+        maxTime,
+      ),
+    })),
+
+  resizeBehaviourEventEdge: (eventId, edge, time, minTime, maxTime) =>
+    set((state) => ({
+      behaviourEvents: resizeEventEdge(
+        state.behaviourEvents,
+        eventId,
+        edge,
+        time,
+        frameDurationOf(state.frames),
+        minTime,
+        maxTime,
+      ),
+    })),
 }))
+
+function frameDurationOf(frames: AnnotationFrame[]): number {
+  return frames.length > 1 ? frames[1].timeS - frames[0].timeS : 0.04
+}
