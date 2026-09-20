@@ -3,8 +3,7 @@ import type { ChangeEvent, PointerEvent as ReactPointerEvent, SVGProps } from 'r
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
-import { useLayoutStore } from '../../store/layoutStore'
-import { useEventDetailsStore } from '../../store/eventDetailsStore'
+import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { parseAnnotationCsv } from './annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from './eventColors'
@@ -155,9 +154,7 @@ export function TimelinePane() {
   const resizeTrackingEventEdge = useTimelineStore((state) => state.resizeTrackingEventEdge)
   const resizeBehaviourEventEdge = useTimelineStore((state) => state.resizeBehaviourEventEdge)
 
-  const layoutApi = useLayoutStore((state) => state.api)
-  const laneByPaneId = useEventDetailsStore((state) => state.laneByPaneId)
-  const setEventDetailsLane = useEventDetailsStore((state) => state.setLane)
+  const focusEventDetails = useFocusEventDetails()
 
   // Behaviour events are colored by analysis class, assigned in first-seen order.
   const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
