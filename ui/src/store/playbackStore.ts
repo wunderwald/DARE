@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { detectVideoFrameRate } from './videoFrameRate'
 
 /**
  * Imperative handle onto the actual <video> element, registered by
@@ -34,6 +35,11 @@ interface PlaybackState {
   unregisterController: () => void
 }
 
+// Not part of the store's own state: a plain closure variable is enough to let an
+// in-flight frame-rate detection recognise it's been superseded by a newer video
+// and discard its result, without exposing this bookkeeping as public state.
+let videoLoadId = 0
+
 export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   videoUrl: null,
   videoFileName: null,
@@ -46,12 +52,24 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   setVideoFile: (file) => {
     const previousUrl = get().videoUrl
     if (previousUrl) URL.revokeObjectURL(previousUrl)
+
+    videoLoadId += 1
+    const loadId = videoLoadId
+
     set({
       videoUrl: URL.createObjectURL(file),
       videoFileName: file.name,
       duration: 0,
       currentTime: 0,
       isPlaying: false,
+    })
+
+    // The <video> element's own duration/dimensions are available as soon as
+    // metadata loads, but the real frame rate isn't exposed by any HTML
+    // media API — it has to be read out of the file's container metadata
+    // directly, which takes a moment, hence applying it asynchronously here.
+    void detectVideoFrameRate(file).then((detectedFps) => {
+      if (detectedFps && loadId === videoLoadId) get().setFps(detectedFps)
     })
   },
 

@@ -11,6 +11,11 @@ function formatTime(seconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${secs.toFixed(3).padStart(6, '0')}`
 }
 
+// Whole-number rates (25, 30, 60…) show as-is; fractional ones (29.97, 23.976…) keep precision.
+function formatFps(fps: number): string {
+  return Number.isInteger(fps) ? String(fps) : fps.toFixed(2)
+}
+
 function PlayIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="currentColor">
@@ -145,11 +150,6 @@ export function VideoPane() {
     const file = event.target.files?.[0]
     if (file) usePlaybackStore.getState().setVideoFile(file)
     event.target.value = ''
-  }
-
-  const handleFpsChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const value = Number(event.target.value)
-    if (Number.isFinite(value)) usePlaybackStore.getState().setFps(value)
   }
 
   // Scrubber: a draggable dot on a progress bar, seeking the same shared
