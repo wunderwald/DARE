@@ -218,6 +218,7 @@ function buildTrackingEvents(frames: AnnotationFrame[]): TrackingEvent[] {
       isTest: first.isTest,
       testId: first.testId,
       testStratum: first.testStratum,
+      edited: false,
     }
   })
 }
@@ -245,6 +246,7 @@ function buildBehaviourEvents(frames: AnnotationFrame[]): BehaviourEvent[] {
       isTest: first.isTest,
       testId: first.testId,
       testStratum: first.testStratum,
+      edited: false,
     }
   })
 }
