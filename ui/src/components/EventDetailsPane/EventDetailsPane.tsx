@@ -168,7 +168,7 @@ function BehaviourDetails() {
       <div className="event-details__group">
         <div className="event-details__group-title">Event</div>
         <div className="event-details__row">
-          <span className="event-details__chip" style={{ background: behaviourColor(colors, event.behaviour) }} />
+          <span className="event-details__chip" style={{ background: analysisClassColor(colors, event.analysisClass) }} />
           <span className="event-details__value">{event.behaviour}</span>
           {event.unusable && <Badge label="Unusable" tone="warning" />}
           {event.unclear && <Badge label="Unclear" tone="warning" />}
