@@ -29,6 +29,35 @@
   background: #383838;
 }
 
+.timeline-pane__tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.timeline-pane__tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+.timeline-pane__tool svg {
+  width: 15px;
+  height: 15px;
+}
+
+.timeline-pane__tool--active {
+  background: #3a5a8a;
+  color: #ffffff;
+}
+
+.timeline-pane__tool--active:hover {
+  background: #3a5a8a;
+}
+
 .timeline-pane__zoom {
   display: flex;
   align-items: center;
@@ -142,6 +171,29 @@
 .timeline-pane__bar--flagged {
   filter: grayscale(0.85) brightness(0.65);
   opacity: 0.55;
+}
+
+/* Manually cut or resized (not from the original CSV): a small notch in the
+ * top-right corner, unobtrusive but visible on hover or at a glance. */
+.timeline-pane__bar--edited::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 6px 6px 0;
+  border-color: transparent #ffffff transparent transparent;
+  opacity: 0.8;
+}
+
+.timeline-pane__tracks--scissors .timeline-pane__bar {
+  cursor: crosshair;
+}
+
+.timeline-pane__tracks--slide-edge .timeline-pane__bar {
+  cursor: ew-resize;
 }
 
 .timeline-pane__playhead {

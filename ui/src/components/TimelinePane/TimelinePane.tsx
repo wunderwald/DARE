@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { ChangeEvent, PointerEvent as ReactPointerEvent, SVGProps } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
@@ -41,6 +41,42 @@ function behaviourTooltip(event: BehaviourEvent): string {
     .join(', ')
   const analysisClass = event.analysisClass ? ` (${event.analysisClass})` : ''
   return `${event.behaviour}${analysisClass}  ${range}${flags ? `  [${flags}]` : ''}`
+}
+
+function eventBarClassName(event: { unusable: boolean; unclear: boolean; edited: boolean }): string {
+  const classes = ['timeline-pane__bar']
+  if (event.unusable || event.unclear) classes.push('timeline-pane__bar--flagged')
+  if (event.edited) classes.push('timeline-pane__bar--edited')
+  return classes.join(' ')
+}
+
+type EditTool = 'pointer' | 'scissors' | 'slide-edge'
+
+function PointerIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" {...props}>
+      <path d="M5 3l10 7-4.2 1 2.3 4.6-2 1-2.3-4.6L5 15V3Z" />
+    </svg>
+  )
+}
+
+function ScissorsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <circle cx="5.5" cy="5.5" r="2" />
+      <circle cx="5.5" cy="14.5" r="2" />
+      <path d="M7 6.8L16 15M7 13.2L16 5" />
+    </svg>
+  )
+}
+
+function SlideEdgeIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M7 4v12M13 4v12" />
+      <path d="M4.5 8l-1.5 2 1.5 2M15.5 8l1.5 2-1.5 2" />
+    </svg>
+  )
 }
 
 /** Picks the smallest "nice" step whose on-screen spacing clears the minimum, so ticks never crowd. */
@@ -92,6 +128,12 @@ export function TimelinePane() {
     zoomRef.current = zoom
   }, [zoom])
 
+  const [tool, setTool] = useState<EditTool>('pointer')
+  // Which edge of which event a slide-edge drag is currently moving, kept in
+  // a ref (not state) since it's only read from pointer-move handlers, not
+  // rendered — turning it into state would re-render on every drag pixel.
+  const edgeDrag = useRef<{ lane: EventLane; eventId: string; edge: 'start' | 'end' } | null>(null)
+
   const videoDuration = usePlaybackStore((state) => state.duration)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const controller = usePlaybackStore((state) => state.controller)
@@ -101,6 +143,10 @@ export function TimelinePane() {
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
   const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
   const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
+  const splitTrackingEvent = useTimelineStore((state) => state.splitTrackingEvent)
+  const splitBehaviourEvent = useTimelineStore((state) => state.splitBehaviourEvent)
+  const resizeTrackingEventEdge = useTimelineStore((state) => state.resizeTrackingEventEdge)
+  const resizeBehaviourEventEdge = useTimelineStore((state) => state.resizeBehaviourEventEdge)
 
   const layoutApi = useLayoutStore((state) => state.api)
   const laneByPaneId = useEventDetailsStore((state) => state.laneByPaneId)
@@ -238,6 +284,57 @@ export function TimelinePane() {
     }
   }
 
+  // A bar's click behaves differently per tool: pointer jumps/focuses (above),
+  // scissors cuts it at the clicked position, slide-edge does nothing here
+  // (it acts on pointer down/move/up instead, to support dragging).
+  const handleBarClick = (lane: EventLane, eventId: string, start: number, clientX: number) => {
+    if (tool === 'pointer') {
+      handleEventClick(lane, start)
+    } else if (tool === 'scissors') {
+      const atTime = timeFromClientX(clientX)
+      if (lane === 'tracking') splitTrackingEvent(eventId, atTime)
+      else splitBehaviourEvent(eventId, atTime)
+    }
+  }
+
+  // Slide-edge: grabs whichever edge of the clicked bar is nearer to the
+  // pointer, then drags it along the same time scale as the ruler scrubber
+  // (reusing timeFromClientX) until pointer-up. Pointer capture keeps the
+  // move/up events targeting this element even once the cursor leaves it.
+  const handleEdgeDragStart = (
+    lane: EventLane,
+    eventId: string,
+    pointerEvent: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (tool !== 'slide-edge') return
+    pointerEvent.stopPropagation()
+
+    const rect = pointerEvent.currentTarget.getBoundingClientRect()
+    const midpoint = rect.left + rect.width / 2
+    const edge: 'start' | 'end' = pointerEvent.clientX < midpoint ? 'start' : 'end'
+
+    edgeDrag.current = { lane, eventId, edge }
+    pointerEvent.currentTarget.setPointerCapture(pointerEvent.pointerId)
+  }
+
+  const handleEdgeDragMove = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = edgeDrag.current
+    if (!drag) return
+
+    const time = timeFromClientX(pointerEvent.clientX)
+    if (drag.lane === 'tracking') {
+      resizeTrackingEventEdge(drag.eventId, drag.edge, time, 0, duration)
+    } else {
+      resizeBehaviourEventEdge(drag.eventId, drag.edge, time, 0, duration)
+    }
+  }
+
+  const handleEdgeDragEnd = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
+    if (!edgeDrag.current) return
+    edgeDrag.current = null
+    pointerEvent.currentTarget.releasePointerCapture(pointerEvent.pointerId)
+  }
+
   const ticks = useMemo(() => {
     if (duration <= 0 || pixelsPerSecond <= 0) return []
     const step = pickTickStep(pixelsPerSecond)
@@ -262,6 +359,32 @@ export function TimelinePane() {
           hidden
           onChange={handleCsvChange}
         />
+        <div className="timeline-pane__tools">
+          <button
+            type="button"
+            className={tool === 'pointer' ? 'timeline-pane__tool timeline-pane__tool--active' : 'timeline-pane__tool'}
+            onClick={() => setTool('pointer')}
+            title="Pointer — click an event to jump to it"
+          >
+            <PointerIcon />
+          </button>
+          <button
+            type="button"
+            className={tool === 'scissors' ? 'timeline-pane__tool timeline-pane__tool--active' : 'timeline-pane__tool'}
+            onClick={() => setTool('scissors')}
+            title="Cut — click an event to split it in two"
+          >
+            <ScissorsIcon />
+          </button>
+          <button
+            type="button"
+            className={tool === 'slide-edge' ? 'timeline-pane__tool timeline-pane__tool--active' : 'timeline-pane__tool'}
+            onClick={() => setTool('slide-edge')}
+            title="Slide edge — drag an event's start/end"
+          >
+            <SlideEdgeIcon />
+          </button>
+        </div>
         <div className="timeline-pane__zoom">
           <button type="button" onClick={handleZoomOut} title="Zoom out">
             −
@@ -283,7 +406,7 @@ export function TimelinePane() {
             <div className="timeline-pane__lane-label">Tracking</div>
           </div>
           <div ref={scrollRefCallback} className="timeline-pane__tracks-scroll">
-            <div className="timeline-pane__tracks" style={{ width: contentWidth }}>
+            <div className={`timeline-pane__tracks timeline-pane__tracks--${tool}`} style={{ width: contentWidth }}>
               <div
                 ref={rulerRef}
                 className="timeline-pane__ruler"
@@ -306,13 +429,12 @@ export function TimelinePane() {
                 {behaviourEvents.map((event) => (
                   <div
                     key={event.id}
-                    className={
-                      event.unusable || event.unclear
-                        ? 'timeline-pane__bar timeline-pane__bar--flagged'
-                        : 'timeline-pane__bar'
-                    }
+                    className={eventBarClassName(event)}
                     title={behaviourTooltip(event)}
-                    onClick={() => handleEventClick('behaviour', event.start)}
+                    onClick={(e) => handleBarClick('behaviour', event.id, event.start, e.clientX)}
+                    onPointerDown={(e) => handleEdgeDragStart('behaviour', event.id, e)}
+                    onPointerMove={handleEdgeDragMove}
+                    onPointerUp={handleEdgeDragEnd}
                     style={{
                       left: `${(event.start / duration) * 100}%`,
                       width: `${((event.end - event.start) / duration) * 100}%`,
@@ -326,13 +448,12 @@ export function TimelinePane() {
                 {trackingEvents.map((event) => (
                   <div
                     key={event.id}
-                    className={
-                      event.unusable || event.unclear
-                        ? 'timeline-pane__bar timeline-pane__bar--flagged'
-                        : 'timeline-pane__bar'
-                    }
+                    className={eventBarClassName(event)}
                     title={trackingTooltip(event)}
-                    onClick={() => handleEventClick('tracking', event.start)}
+                    onClick={(e) => handleBarClick('tracking', event.id, event.start, e.clientX)}
+                    onPointerDown={(e) => handleEdgeDragStart('tracking', event.id, e)}
+                    onPointerMove={handleEdgeDragMove}
+                    onPointerUp={handleEdgeDragEnd}
                     style={{
                       left: `${(event.start / duration) * 100}%`,
                       width: `${((event.end - event.start) / duration) * 100}%`,
