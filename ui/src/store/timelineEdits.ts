@@ -36,13 +36,15 @@ export function splitEventAt<T extends EditableRangedEvent>(
 }
 
 /**
- * Moves one edge of an event to `time`, clamped so the event never drops
- * below `minDuration` and never crosses past its neighbor's own opposite
- * edge (in the same array, assumed sorted by start). If the dragged edge is
- * currently touching that neighbor, the neighbor's matching edge moves along
- * with it, keeping them contiguous — but a drag starting from a genuine gap
- * only closes that gap up to the neighbor's boundary, without also dragging
- * the neighbor along on the same gesture (that only starts once they touch).
+ * Moves one edge of an event to `time` (in the same array, assumed sorted by
+ * start). Direction decides what happens at a neighbor: dragging *into* the
+ * neighbor pushes its matching edge along (clamped so the neighbor never
+ * drops below `minDuration` itself), while dragging *away* from it leaves
+ * the neighbor exactly where it was, opening or growing a gap. This is a
+ * plain comparison against the neighbor's current boundary each call, not a
+ * sticky "these two are linked" state — so a single continuous drag can
+ * close a gap and then keep going, pushing the neighbor, without needing a
+ * separate gesture, while the reverse drag can freely pull back away again.
  * `minTime`/`maxTime` bound the very first/last event, which have no
  * neighbor on that side to clamp against.
  */
@@ -63,22 +65,20 @@ export function resizeEventEdge<T extends EditableRangedEvent>(
 
   if (edge === 'end') {
     const next = events[index + 1]
-    const wasTouchingNext = next !== undefined && event.end === next.start
-    const upperBound = next ? (wasTouchingNext ? next.end - minDuration : next.start) : maxTime
+    const upperBound = next ? next.end - minDuration : maxTime
     const newEnd = Math.min(Math.max(time, event.start + minDuration), upperBound)
 
     updated[index] = { ...event, end: newEnd, edited: true }
-    if (next && wasTouchingNext) {
+    if (next && newEnd > next.start) {
       updated[index + 1] = { ...next, start: newEnd, edited: true }
     }
   } else {
     const prev = events[index - 1]
-    const wasTouchingPrev = prev !== undefined && event.start === prev.end
-    const lowerBound = prev ? (wasTouchingPrev ? prev.start + minDuration : prev.end) : minTime
+    const lowerBound = prev ? prev.start + minDuration : minTime
     const newStart = Math.max(Math.min(time, event.end - minDuration), lowerBound)
 
     updated[index] = { ...event, start: newStart, edited: true }
-    if (prev && wasTouchingPrev) {
+    if (prev && newStart < prev.end) {
       updated[index - 1] = { ...prev, end: newStart, edited: true }
     }
   }
