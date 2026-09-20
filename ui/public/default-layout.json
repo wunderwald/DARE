@@ -7,12 +7,27 @@
           "type": "branch",
           "data": [
             {
-              "type": "leaf",
-              "data": {
-                "views": ["pane-video"],
-                "activeView": "pane-video",
-                "id": "1"
-              },
+              "type": "branch",
+              "data": [
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": ["pane-video"],
+                    "activeView": "pane-video",
+                    "id": "1"
+                  },
+                  "size": 1280
+                },
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": ["pane-data-sheet"],
+                    "activeView": "pane-data-sheet",
+                    "id": "4"
+                  },
+                  "size": 320
+                }
+              ],
               "size": 683
             },
             {
@@ -70,9 +85,21 @@
         "title": "Timeline",
         "icon": "timeline",
         "removable": true,
-        "readOnly": false
+        "readOnly": true
       },
       "title": "Timeline"
+    },
+    "pane-data-sheet": {
+      "id": "pane-data-sheet",
+      "contentComponent": "dataSheet",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Data Sheet",
+        "icon": "grid",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Data Sheet"
     },
     "pane-event-details": {
       "id": "pane-event-details",
