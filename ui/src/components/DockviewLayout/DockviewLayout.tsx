@@ -47,6 +47,7 @@ function paneParamsFor(definition: PaneDefinition): PaneParams {
     title: definition.title,
     icon: definition.icon,
     removable: definition.removable,
+    readOnly: definition.readOnly,
   }
 }
 
