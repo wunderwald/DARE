@@ -16,12 +16,27 @@
               "size": 683
             },
             {
-              "type": "leaf",
-              "data": {
-                "views": ["pane-timeline"],
-                "activeView": "pane-timeline",
-                "id": "2"
-              },
+              "type": "branch",
+              "data": [
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": ["pane-timeline"],
+                    "activeView": "pane-timeline",
+                    "id": "2"
+                  },
+                  "size": 1067
+                },
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": ["pane-event-details"],
+                    "activeView": "pane-event-details",
+                    "id": "3"
+                  },
+                  "size": 533
+                }
+              ],
               "size": 284
             }
           ],
@@ -58,6 +73,18 @@
         "readOnly": false
       },
       "title": "Timeline"
+    },
+    "pane-event-details": {
+      "id": "pane-event-details",
+      "contentComponent": "eventDetails",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Event Details",
+        "icon": "chart",
+        "removable": true,
+        "readOnly": false
+      },
+      "title": "Event Details"
     }
   },
   "activeGroup": "2"
