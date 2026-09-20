@@ -1,0 +1,64 @@
+{
+  "grid": {
+    "root": {
+      "type": "branch",
+      "data": [
+        {
+          "type": "branch",
+          "data": [
+            {
+              "type": "leaf",
+              "data": {
+                "views": ["pane-video"],
+                "activeView": "pane-video",
+                "id": "1"
+              },
+              "size": 483
+            },
+            {
+              "type": "leaf",
+              "data": {
+                "views": ["pane-timeline"],
+                "activeView": "pane-timeline",
+                "id": "2"
+              },
+              "size": 484
+            }
+          ],
+          "size": 1600
+        }
+      ],
+      "size": 967
+    },
+    "width": 1600,
+    "height": 967,
+    "orientation": "HORIZONTAL"
+  },
+  "panels": {
+    "pane-video": {
+      "id": "pane-video",
+      "contentComponent": "videoPlayer",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Video Player",
+        "icon": "video",
+        "removable": false,
+        "readOnly": true
+      },
+      "title": "Video Player"
+    },
+    "pane-timeline": {
+      "id": "pane-timeline",
+      "contentComponent": "timeline",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Timeline",
+        "icon": "timeline",
+        "removable": true,
+        "readOnly": false
+      },
+      "title": "Timeline"
+    }
+  },
+  "activeGroup": "2"
+}

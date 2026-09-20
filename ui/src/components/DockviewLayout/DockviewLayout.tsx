@@ -30,16 +30,10 @@ function tabComponent(props: IDockviewPanelHeaderProps<PaneParams>) {
   return <PaneTab {...props} />
 }
 
-// The startup layout is just the two mandatory panes; everything else is
-// added later via the View menu. Keyed by paneId, not part of the pane
-// registry itself since this is specific to the *initial* arrangement, not
-// the pane type.
-const initialPaneComponents = ['videoPlayer', 'timeline']
-
-const initialPositions: Record<string, { direction: 'right' | 'below'; referencePanel: string } | undefined> = {
-  'pane-video': undefined,
-  'pane-timeline': { direction: 'below', referencePanel: 'pane-video' },
-}
+// Same shape a layout export produces (see TitleBar's Export Layout), loaded
+// via fromJSON on startup instead of building the initial arrangement by
+// hand with addPanel calls.
+const DEFAULT_LAYOUT_URL = '/default-layout.json'
 
 function paneParamsFor(definition: PaneDefinition): PaneParams {
   return {
@@ -103,17 +97,22 @@ export function DockviewLayout() {
         if (definition) decrementDocked(definition.component)
       })
 
-      for (const component of initialPaneComponents) {
-        const definition = getPaneDefinition(component)
-        if (!definition) continue
-        api.addPanel<PaneParams>({
-          id: createPanelId(definition),
-          component: definition.component,
-          title: definition.title,
-          params: paneParamsFor(definition),
-          position: initialPositions[definition.paneId],
+      void fetch(DEFAULT_LAYOUT_URL)
+        .then((response) => (response.ok ? response.json() : Promise.reject(new Error(response.statusText))))
+        .then((layout) => api.fromJSON(layout))
+        .catch((error: unknown) => {
+          console.error('Failed to load the default layout, falling back to just the video player.', error)
+          // Video Player is the one mandatory pane, so the app is never left
+          // completely empty even if the layout file is missing or invalid.
+          const definition = getPaneDefinition('videoPlayer')
+          if (!definition) return
+          api.addPanel<PaneParams>({
+            id: createPanelId(definition),
+            component: definition.component,
+            title: definition.title,
+            params: paneParamsFor(definition),
+          })
         })
-      }
 
       api.onDidActivePanelChange((changeEvent) => {
         setActivePaneId(changeEvent.panel?.id ?? null)
