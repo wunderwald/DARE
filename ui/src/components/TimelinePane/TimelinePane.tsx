@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
-import { useTimelineStore, PALETTE } from '../../store/timelineStore'
+import { useTimelineStore } from '../../store/timelineStore'
 import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
 import { parseAnnotationCsv } from './annotationCsv'
+import { behaviourColor, buildBehaviourColorMap, trackingColor } from './eventColors'
 import './TimelinePane.css'
 
 const MIN_ZOOM = 1
@@ -11,15 +12,6 @@ const MAX_ZOOM = 60
 const ZOOM_BUTTON_STEP = 0.1
 const MIN_TICK_SPACING_PX = 70
 const NICE_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
-
-/** Fixed semantic colors for tracking quality, since single/high/conflict have an
- * intrinsic meaning (agreement between trajectories), unlike behaviour labels. */
-const TRACKING_CATEGORY_COLORS: Record<string, string> = {
-  single: '#00b8d9',
-  high: '#1aa260',
-  conflict: '#d93025',
-}
-const DEFAULT_TRACKING_COLOR = '#5a5a5a'
 
 function clampZoom(zoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
@@ -108,13 +100,7 @@ export function TimelinePane() {
   const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
 
   // Behaviour labels get a distinct color each, assigned in first-seen order.
-  const behaviourColors = useMemo(() => {
-    const colors = new Map<string, string>()
-    for (const event of behaviourEvents) {
-      if (!colors.has(event.behaviour)) colors.set(event.behaviour, PALETTE[colors.size % PALETTE.length])
-    }
-    return colors
-  }, [behaviourEvents])
+  const behaviourColors = useMemo(() => buildBehaviourColorMap(behaviourEvents), [behaviourEvents])
 
   const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
   // The timeline tracks the video's duration once one is loaded; before
@@ -300,7 +286,7 @@ export function TimelinePane() {
                     style={{
                       left: `${(event.start / duration) * 100}%`,
                       width: `${((event.end - event.start) / duration) * 100}%`,
-                      background: TRACKING_CATEGORY_COLORS[event.category] ?? DEFAULT_TRACKING_COLOR,
+                      background: trackingColor(event.category),
                     }}
                   />
                 ))}
@@ -319,7 +305,7 @@ export function TimelinePane() {
                     style={{
                       left: `${(event.start / duration) * 100}%`,
                       width: `${((event.end - event.start) / duration) * 100}%`,
-                      background: behaviourColors.get(event.behaviour) ?? DEFAULT_TRACKING_COLOR,
+                      background: behaviourColor(behaviourColors, event.behaviour),
                     }}
                   />
                 ))}
