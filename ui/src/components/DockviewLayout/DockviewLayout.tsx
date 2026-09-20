@@ -75,8 +75,8 @@ interface PendingDrop {
 export function DockviewLayout() {
   const setActivePaneId = usePaneStore((state) => state.setActivePaneId)
   const setApi = useLayoutStore((state) => state.setApi)
-  const addDockedComponent = useLayoutStore((state) => state.addDockedComponent)
-  const removeDockedComponent = useLayoutStore((state) => state.removeDockedComponent)
+  const incrementDocked = useLayoutStore((state) => state.incrementDocked)
+  const decrementDocked = useLayoutStore((state) => state.decrementDocked)
 
   // Last known drop location from onUnhandledDragOver, used once the native
   // 'drop' event actually fires (see the effect below) to know where to dock
@@ -90,19 +90,23 @@ export function DockviewLayout() {
 
       // Registered before the initial addPanel loop below so it also
       // catches the startup panes, not just ones added/removed afterwards.
+      // Looked up by the panel's registered component id (not panel.id,
+      // which for non-singleton panes is a freshly generated id each time).
       api.onDidAddPanel((panel) => {
-        const definition = getPaneDefinitionByPaneId(panel.id)
-        if (definition) addDockedComponent(definition.component)
+        const definition = getPaneDefinition(panel.view.contentComponent)
+        if (definition) incrementDocked(definition.component)
       })
 
       api.onDidRemovePanel((panel) => {
-        const definition = getPaneDefinitionByPaneId(panel.id)
-        if (definition) removeDockedComponent(definition.component)
+        const definition = getPaneDefinition(panel.view.contentComponent)
+        if (definition) decrementDocked(definition.component)
       })
 
-      for (const definition of paneRegistry) {
+      for (const component of initialPaneComponents) {
+        const definition = getPaneDefinition(component)
+        if (!definition) continue
         api.addPanel<PaneParams>({
-          id: definition.paneId,
+          id: createPanelId(definition),
           component: definition.component,
           title: definition.title,
           params: paneParamsFor(definition),
@@ -126,7 +130,7 @@ export function DockviewLayout() {
         dragEvent.accept()
       })
     },
-    [setApi, addDockedComponent, removeDockedComponent, setActivePaneId],
+    [setApi, incrementDocked, decrementDocked, setActivePaneId],
   )
 
   // Dockview only exposes a hook for the *hover* phase of an unrecognised
@@ -146,7 +150,8 @@ export function DockviewLayout() {
 
       nativeEvent.preventDefault()
 
-      if (useLayoutStore.getState().dockedComponents.has(definition.component)) return
+      const alreadyDocked = (useLayoutStore.getState().dockedCounts[definition.component] ?? 0) > 0
+      if (definition.singleton && alreadyDocked) return
 
       const direction = drop ? positionToDirection(drop.position) : undefined
       const position = drop?.group
@@ -156,7 +161,7 @@ export function DockviewLayout() {
           : undefined
 
       api.addPanel<PaneParams>({
-        id: definition.paneId,
+        id: createPanelId(definition),
         component: definition.component,
         title: definition.title,
         params: paneParamsFor(definition),
