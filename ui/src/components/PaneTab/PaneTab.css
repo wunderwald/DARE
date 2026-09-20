@@ -19,3 +19,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.pane-tab__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.pane-tab__action svg {
+  width: 11px;
+  height: 11px;
+}
+
+button.pane-tab__action:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pane-tab__action--locked {
+  cursor: default;
+}
