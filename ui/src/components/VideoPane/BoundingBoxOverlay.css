@@ -1,0 +1,82 @@
+.bbox-overlay {
+  position: absolute;
+  pointer-events: none;
+}
+
+.bbox-overlay__box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid;
+  background: rgba(255, 255, 255, 0.04);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.bbox-overlay__box:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.bbox-overlay__badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #ccc;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.bbox-overlay__card {
+  position: absolute;
+  background: rgba(20, 20, 20, 0.92);
+  border: 1px solid #333;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: #d8d8d8;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.bbox-overlay__card-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.bbox-overlay__card-chip {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+.bbox-overlay__card-badge {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #5a3a1a;
+  color: #f2b866;
+}
+
+.bbox-overlay__card-field {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.bbox-overlay__card-field > span:first-child {
+  color: #8a8a8a;
+  flex: 0 0 auto;
+}
+
+.bbox-overlay__card-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
