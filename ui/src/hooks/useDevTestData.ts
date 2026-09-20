@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
 import { usePlaybackStore } from '../store/playbackStore'
 import { useTimelineStore } from '../store/timelineStore'
-import { buildTimelineImport, parseTimelineCsv } from '../components/TimelinePane/csv'
+import { parseAnnotationCsv } from '../components/TimelinePane/annotationCsv'
 
 const TEST_VIDEO_URL = '/test-data/1I7A2261.mov'
-const TEST_CSV_URL = '/test-data/timeline-events.csv'
+const TEST_CSV_URL = '/test-data/1I7A2261.csv'
 
 /**
  * TEMPORARY dev convenience: auto-loads the local test video and CSV on
@@ -30,8 +30,7 @@ export function useDevTestData() {
       .then((response) => (response.ok ? response.text() : null))
       .then((text) => {
         if (!text) return
-        const { categories, events } = buildTimelineImport(parseTimelineCsv(text))
-        useTimelineStore.getState().loadFromCsv(TEST_CSV_URL.split('/').pop()!, categories, events)
+        useTimelineStore.getState().loadAnnotations(TEST_CSV_URL.split('/').pop()!, parseAnnotationCsv(text))
       })
       .catch(() => {})
   }, [])
