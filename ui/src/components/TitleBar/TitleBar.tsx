@@ -51,7 +51,7 @@ export function TitleBar() {
     }
 
     // Don't close the menu here: that would unmount the very element the
-    // browser just started dragging, which cancels the drag outright in
+    // browser just started dragging, which cancels the drag in
     // most browsers. Close once the drag actually concludes instead.
   }
 
