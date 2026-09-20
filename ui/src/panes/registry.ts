@@ -5,6 +5,7 @@ import { VideoPane } from '../components/VideoPane/VideoPane'
 import { TimelinePane } from '../components/TimelinePane/TimelinePane'
 import { SpectrogramPane } from '../components/SpectrogramPane/SpectrogramPane'
 import { OscillogramPane } from '../components/OscillogramPane/OscillogramPane'
+import { TextPane } from '../components/TextPane/TextPane'
 
 /** MIME type used to identify an "add pane" drag started from the View menu. */
 export const PANE_DRAG_MIME_TYPE = 'application/x-dare-pane'
@@ -12,12 +13,16 @@ export const PANE_DRAG_MIME_TYPE = 'application/x-dare-pane'
 export interface PaneDefinition {
   /** Matches the `component` id registered with dockview. */
   component: string
-  /** Stable panel id — every pane type is a singleton for now (at most one instance). */
+  /** Singleton panes: the fixed panel id. Non-singleton panes: a prefix, suffixed with a fresh id per instance. */
   paneId: string
   title: string
   icon: PaneIconKind
-  /** Mandatory panes (Video Player, Timeline): no remove button, and so never re-addable since they're never removed. */
+  /** Mandatory panes (Video Player, Timeline): no remove button, so never re-addable since they're never removed. */
   removable: boolean
+  /** At most one instance may be docked at a time. */
+  singleton: boolean
+  /** Extra params merged in at creation, for pane types that need more than { title, icon, removable }. */
+  extraParams?: Record<string, unknown>
   render: (props: IDockviewPanelProps<PaneParams>) => React.JSX.Element
 }
 
@@ -28,6 +33,7 @@ export const paneRegistry: PaneDefinition[] = [
     title: 'Video Player',
     icon: 'video',
     removable: false,
+    singleton: true,
     render: VideoPane,
   },
   {
@@ -36,6 +42,7 @@ export const paneRegistry: PaneDefinition[] = [
     title: 'Timeline',
     icon: 'timeline',
     removable: false,
+    singleton: true,
     render: TimelinePane,
   },
   {
@@ -44,6 +51,7 @@ export const paneRegistry: PaneDefinition[] = [
     title: 'Spectrogram',
     icon: 'spectrogram',
     removable: true,
+    singleton: true,
     render: SpectrogramPane,
   },
   {
@@ -52,7 +60,18 @@ export const paneRegistry: PaneDefinition[] = [
     title: 'Oscillogram',
     icon: 'oscillogram',
     removable: true,
+    singleton: true,
     render: OscillogramPane,
+  },
+  {
+    component: 'textPane',
+    paneId: 'pane-notes',
+    title: 'Notes',
+    icon: 'notes',
+    removable: true,
+    singleton: false,
+    extraParams: { placeholder: 'Take notes…' },
+    render: TextPane,
   },
 ]
 
@@ -60,6 +79,7 @@ export function getPaneDefinition(component: string): PaneDefinition | undefined
   return paneRegistry.find((definition) => definition.component === component)
 }
 
-export function getPaneDefinitionByPaneId(paneId: string): PaneDefinition | undefined {
-  return paneRegistry.find((definition) => definition.paneId === paneId)
+/** A fixed id for singleton panes; a fresh id per call for non-singleton panes. */
+export function createPanelId(definition: PaneDefinition): string {
+  return definition.singleton ? definition.paneId : `${definition.paneId}-${crypto.randomUUID()}`
 }
