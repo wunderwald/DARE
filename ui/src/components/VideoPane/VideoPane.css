@@ -37,7 +37,24 @@
   white-space: nowrap;
 }
 
+.video-pane__bbox-toggle {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #b8b8b8;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.video-pane__bbox-toggle:has(input:disabled) {
+  color: #6a6a6a;
+  cursor: default;
+}
+
 .video-pane__stage {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;

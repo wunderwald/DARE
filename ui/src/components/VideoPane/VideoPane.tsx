@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import type { VideoController } from '../../store/playbackStore'
+import { useTimelineStore } from '../../store/timelineStore'
+import { BoundingBoxOverlay } from './BoundingBoxOverlay'
 import './VideoPane.css'
 
 function formatTime(seconds: number): string {
@@ -58,9 +60,13 @@ function StepForwardIcon() {
 
 export function VideoPane() {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const scrubberRef = useRef<HTMLDivElement>(null)
   const isScrubbing = useRef(false)
+
+  const [showBoundingBoxes, setShowBoundingBoxes] = useState(true)
+  const annotationFrameCount = useTimelineStore((state) => state.frames.length)
 
   const videoUrl = usePlaybackStore((state) => state.videoUrl)
   const videoFileName = usePlaybackStore((state) => state.videoFileName)
@@ -198,14 +204,28 @@ export function VideoPane() {
         </button>
         <span className="video-pane__filename">{videoFileName ?? 'No video loaded'}</span>
         <input ref={fileInputRef} type="file" accept="video/*" hidden onChange={handleFileChange} />
+
+        <label
+          className="video-pane__bbox-toggle"
+          title={annotationFrameCount === 0 ? 'No annotation data loaded' : undefined}
+        >
+          <input
+            type="checkbox"
+            checked={showBoundingBoxes}
+            disabled={annotationFrameCount === 0}
+            onChange={(event) => setShowBoundingBoxes(event.target.checked)}
+          />
+          Show bounding boxes
+        </label>
       </div>
 
-      <div className="video-pane__stage">
+      <div ref={stageRef} className="video-pane__stage">
         {videoUrl ? (
           <video ref={videoRef} src={videoUrl} className="video-pane__video" playsInline />
         ) : (
           <div className="video-pane__placeholder">Open a video file to begin</div>
         )}
+        <BoundingBoxOverlay videoRef={videoRef} stageRef={stageRef} show={showBoundingBoxes} videoUrl={videoUrl} />
       </div>
 
       <div
