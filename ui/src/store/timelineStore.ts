@@ -35,6 +35,8 @@ export interface TrackingEvent {
   unusable: boolean
   unclear: boolean
   isTest: boolean
+  testId: string | null
+  testStratum: string | null
 }
 
 export interface BehaviourEvent {
@@ -48,6 +50,8 @@ export interface BehaviourEvent {
   unusable: boolean
   unclear: boolean
   isTest: boolean
+  testId: string | null
+  testStratum: string | null
 }
 
 /** Assigned to behaviour labels in first-seen order; tracking events use fixed semantic colors instead. */
