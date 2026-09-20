@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import type { AnnotationFrame } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameWindow } from '../../store/timelineSelectors'
+import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import { behaviourColor, buildBehaviourColorMap, trackingColor } from '../TimelinePane/eventColors'
+import type { PaneParams } from '../PaneTab/PaneTab'
 import './EventDetailsPane.css'
-
-type Lane = 'tracking' | 'behaviour'
 
 const GRAPH_WINDOW_SIZE = 1000
 
@@ -192,8 +193,9 @@ function BehaviourDetails() {
   )
 }
 
-export function EventDetailsPane() {
-  const [lane, setLane] = useState<Lane>('tracking')
+export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
+  const lane = useEventDetailsStore((state) => state.laneByPaneId[api.id] ?? 'tracking')
+  const setLane = useEventDetailsStore((state) => state.setLane)
   const frames = useTimelineStore((state) => state.frames)
   const currentTime = usePlaybackStore((state) => state.currentTime)
 
@@ -206,14 +208,14 @@ export function EventDetailsPane() {
         <button
           type="button"
           className={lane === 'tracking' ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
-          onClick={() => setLane('tracking')}
+          onClick={() => setLane(api.id, 'tracking')}
         >
           Tracking
         </button>
         <button
           type="button"
           className={lane === 'behaviour' ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
-          onClick={() => setLane('behaviour')}
+          onClick={() => setLane(api.id, 'behaviour')}
         >
           Behaviour
         </button>
