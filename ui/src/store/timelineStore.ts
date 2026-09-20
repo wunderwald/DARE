@@ -54,18 +54,6 @@ export interface BehaviourEvent {
   testStratum: string | null
 }
 
-/** Assigned to behaviour labels in first-seen order; tracking events use fixed semantic colors instead. */
-export const PALETTE = [
-  '#4f8fef',
-  '#e8710a',
-  '#1aa260',
-  '#a142f4',
-  '#00b8d9',
-  '#f2c744',
-  '#ee6fa5',
-  '#8f8f8f',
-]
-
 interface TimelineState {
   csvFileName: string | null
   session: string | null
