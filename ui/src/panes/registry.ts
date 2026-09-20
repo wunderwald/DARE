@@ -6,6 +6,7 @@ import { TimelinePane } from '../components/TimelinePane/TimelinePane'
 import { SpectrogramPane } from '../components/SpectrogramPane/SpectrogramPane'
 import { OscillogramPane } from '../components/OscillogramPane/OscillogramPane'
 import { TextPane } from '../components/TextPane/TextPane'
+import { EventDetailsPane } from '../components/EventDetailsPane/EventDetailsPane'
 
 /** MIME type used to identify an "add pane" drag started from the View menu. */
 export const PANE_DRAG_MIME_TYPE = 'application/x-dare-pane'
@@ -79,6 +80,16 @@ export const paneRegistry: PaneDefinition[] = [
     readOnly: false,
     extraParams: { placeholder: 'Take notes…' },
     render: TextPane,
+  },
+  {
+    component: 'eventDetails',
+    paneId: 'pane-event-details',
+    title: 'Event Details',
+    icon: 'chart',
+    removable: true,
+    singleton: false,
+    readOnly: false,
+    render: EventDetailsPane,
   },
 ]
 
