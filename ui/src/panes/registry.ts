@@ -21,7 +21,9 @@ export interface PaneDefinition {
   removable: boolean
   /** At most one instance may be docked at a time. */
   singleton: boolean
-  /** Extra params merged in at creation, for pane types that need more than { title, icon, removable }. */
+  /** Read-write panes hold user-entered data (typed text, loaded/edited CSV data), so closing one asks for confirmation first. */
+  readOnly: boolean
+  /** Extra params merged in at creation, for pane types that need more than { title, icon, removable, readOnly }. */
   extraParams?: Record<string, unknown>
   render: (props: IDockviewPanelProps<PaneParams>) => React.JSX.Element
 }
@@ -34,6 +36,7 @@ export const paneRegistry: PaneDefinition[] = [
     icon: 'video',
     removable: false,
     singleton: true,
+    readOnly: true,
     render: VideoPane,
   },
   {
@@ -43,6 +46,7 @@ export const paneRegistry: PaneDefinition[] = [
     icon: 'timeline',
     removable: false,
     singleton: true,
+    readOnly: false,
     render: TimelinePane,
   },
   {
@@ -52,6 +56,7 @@ export const paneRegistry: PaneDefinition[] = [
     icon: 'spectrogram',
     removable: true,
     singleton: true,
+    readOnly: true,
     render: SpectrogramPane,
   },
   {
@@ -61,6 +66,7 @@ export const paneRegistry: PaneDefinition[] = [
     icon: 'oscillogram',
     removable: true,
     singleton: true,
+    readOnly: true,
     render: OscillogramPane,
   },
   {
@@ -70,6 +76,7 @@ export const paneRegistry: PaneDefinition[] = [
     icon: 'notes',
     removable: true,
     singleton: false,
+    readOnly: false,
     extraParams: { placeholder: 'Take notes…' },
     render: TextPane,
   },
