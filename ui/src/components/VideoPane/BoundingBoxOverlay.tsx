@@ -147,6 +147,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
     event.unclear && 'Unclear',
     event.isTest && 'Test',
     event.edited && 'Edited',
+    event.valid !== null && 'Validated',
   ].filter((label): label is string => Boolean(label))
 
   return (

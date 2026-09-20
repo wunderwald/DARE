@@ -219,8 +219,7 @@ function buildTrackingEvents(frames: AnnotationFrame[]): TrackingEvent[] {
       testId: first.testId,
       testStratum: first.testStratum,
       edited: false,
-      validated: false,
-      valid: false,
+      valid: null,
       validationNote: '',
     }
   })
@@ -250,8 +249,7 @@ function buildBehaviourEvents(frames: AnnotationFrame[]): BehaviourEvent[] {
       testId: first.testId,
       testStratum: first.testStratum,
       edited: false,
-      validated: false,
-      valid: false,
+      valid: null,
       validationNote: '',
     }
   })

@@ -46,13 +46,12 @@ function eventBarClassName(event: {
   unusable: boolean
   unclear: boolean
   edited: boolean
-  validated: boolean
-  valid: boolean
+  valid: boolean | null
 }): string {
   const classes = ['timeline-pane__bar']
   if (event.unusable || event.unclear) classes.push('timeline-pane__bar--flagged')
   if (event.edited) classes.push('timeline-pane__bar--edited')
-  if (event.validated) classes.push(event.valid ? 'timeline-pane__bar--valid' : 'timeline-pane__bar--invalid')
+  if (event.valid !== null) classes.push(event.valid ? 'timeline-pane__bar--valid' : 'timeline-pane__bar--invalid')
   return classes.join(' ')
 }
 

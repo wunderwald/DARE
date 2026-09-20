@@ -42,10 +42,8 @@ export interface TrackingEvent {
   testStratum: string | null
   /** True once this event has been cut or had an edge dragged, as opposed to coming straight from the CSV. */
   edited: boolean
-  /** True once a human has reviewed this event (clicked Valid or Invalid) — separate from `valid` itself. */
-  validated: boolean
-  /** Only meaningful when `validated` is true. */
-  valid: boolean
+  /** null = not yet reviewed by a human; true/false = the reviewer's verdict (clicked Valid/Invalid). */
+  valid: boolean | null
   /** Free-text reviewer note. Exported only against the event's first frame later, to avoid repeating it on every row. */
   validationNote: string
 }
@@ -65,10 +63,8 @@ export interface BehaviourEvent {
   testStratum: string | null
   /** True once this event has been cut or had an edge dragged, as opposed to coming straight from the CSV. */
   edited: boolean
-  /** True once a human has reviewed this event (clicked Valid or Invalid) — separate from `valid` itself. */
-  validated: boolean
-  /** Only meaningful when `validated` is true. */
-  valid: boolean
+  /** null = not yet reviewed by a human; true/false = the reviewer's verdict (clicked Valid/Invalid). */
+  valid: boolean | null
   /** Free-text reviewer note. Exported only against the event's first frame later, to avoid repeating it on every row. */
   validationNote: string
 }
@@ -91,7 +87,7 @@ interface TimelineState {
    * event in the lane, which has no neighbor on that side to clamp against instead. */
   resizeTrackingEventEdge: (eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
   resizeBehaviourEventEdge: (eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
-  /** Sets validated=true and valid=<valid>, or clears validated if that same choice was already selected (toggle off). */
+  /** Sets valid to the given verdict, or back to null (unreviewed) if that same verdict was already selected (toggle off). */
   setTrackingEventValidation: (eventId: string, valid: boolean) => void
   setBehaviourEventValidation: (eventId: string, valid: boolean) => void
   setTrackingEventNote: (eventId: string, note: string) => void

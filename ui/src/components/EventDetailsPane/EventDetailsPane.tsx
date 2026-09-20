@@ -49,14 +49,13 @@ function PenIcon(props: SVGProps<SVGSVGElement>) {
 
 interface ValidationSectionProps {
   eventId: string
-  validated: boolean
-  valid: boolean
+  valid: boolean | null
   note: string
   onSetValidation: (eventId: string, valid: boolean) => void
   onSetNote: (eventId: string, note: string) => void
 }
 
-function ValidationSection({ eventId, validated, valid, note, onSetValidation, onSetNote }: ValidationSectionProps) {
+function ValidationSection({ eventId, valid, note, onSetValidation, onSetNote }: ValidationSectionProps) {
   return (
     <div className="event-details__group">
       <div className="event-details__group-title">Validation</div>
@@ -64,7 +63,7 @@ function ValidationSection({ eventId, validated, valid, note, onSetValidation, o
         <button
           type="button"
           className={
-            validated && valid
+            valid === true
               ? 'event-details__validation-btn event-details__validation-btn--valid event-details__validation-btn--selected'
               : 'event-details__validation-btn event-details__validation-btn--valid'
           }
@@ -75,7 +74,7 @@ function ValidationSection({ eventId, validated, valid, note, onSetValidation, o
         <button
           type="button"
           className={
-            validated && !valid
+            valid === false
               ? 'event-details__validation-btn event-details__validation-btn--invalid event-details__validation-btn--selected'
               : 'event-details__validation-btn event-details__validation-btn--invalid'
           }
@@ -183,6 +182,7 @@ function TrackingDetails({ frame, currentIndex, frames }: { frame: AnnotationFra
           {event.unclear && <Badge label="Unclear" tone="warning" />}
           {event.isTest && <Badge label="Test" />}
           {event.edited && <Badge label="Edited" />}
+          {event.valid !== null && <Badge label="Validated" />}
         </div>
         <div className="event-details__field">
           <span className="event-details__label">Range</span>
@@ -224,7 +224,6 @@ function TrackingDetails({ frame, currentIndex, frames }: { frame: AnnotationFra
 
       <ValidationSection
         eventId={event.id}
-        validated={event.validated}
         valid={event.valid}
         note={event.validationNote}
         onSetValidation={setTrackingEventValidation}
@@ -292,6 +291,7 @@ function BehaviourDetails() {
           {event.unclear && <Badge label="Unclear" tone="warning" />}
           {event.isTest && <Badge label="Test" />}
           {event.edited && <Badge label="Edited" />}
+          {event.valid !== null && <Badge label="Validated" />}
         </div>
         <div className="event-details__field">
           <span className="event-details__label">Analysis class</span>
@@ -335,7 +335,6 @@ function BehaviourDetails() {
 
       <ValidationSection
         eventId={event.id}
-        validated={event.validated}
         valid={event.valid}
         note={event.validationNote}
         onSetValidation={setBehaviourEventValidation}
