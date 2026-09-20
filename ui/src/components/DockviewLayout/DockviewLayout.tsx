@@ -11,12 +11,8 @@ import type {
 import 'dockview/dist/styles/dockview.css'
 import { PaneHeaderActions } from '../PaneHeaderActions/PaneHeaderActions'
 import { PaneTab, type PaneParams } from '../PaneTab/PaneTab'
-import {
-  paneRegistry,
-  getPaneDefinition,
-  getPaneDefinitionByPaneId,
-  PANE_DRAG_MIME_TYPE,
-} from '../../panes/registry'
+import { paneRegistry, getPaneDefinition, createPanelId, PANE_DRAG_MIME_TYPE } from '../../panes/registry'
+import type { PaneDefinition } from '../../panes/registry'
 import { usePaneStore } from '../../store/paneStore'
 import { useLayoutStore } from '../../store/layoutStore'
 import './DockviewLayout.css'
@@ -34,21 +30,24 @@ function tabComponent(props: IDockviewPanelHeaderProps<PaneParams>) {
   return <PaneTab {...props} />
 }
 
-// Row-first layout: the top-level split divides the screen into a top and a
-// bottom row. Each row is then split into its own two columns, independently
-// of the other row, so dragging a column divider in one row never resizes
-// the other row's columns. Keyed by paneId, not part of the pane registry
-// itself since this is specific to the *initial* arrangement, not the pane
-// type.
+// The startup layout is just the two mandatory panes; everything else is
+// added later via the View menu. Keyed by paneId, not part of the pane
+// registry itself since this is specific to the *initial* arrangement, not
+// the pane type.
+const initialPaneComponents = ['videoPlayer', 'timeline']
+
 const initialPositions: Record<string, { direction: 'right' | 'below'; referencePanel: string } | undefined> = {
   'pane-video': undefined,
   'pane-timeline': { direction: 'below', referencePanel: 'pane-video' },
-  'pane-spectrogram': { direction: 'right', referencePanel: 'pane-video' },
-  'pane-oscillogram': { direction: 'below', referencePanel: 'pane-spectrogram' },
 }
 
-function paneParamsFor(definition: { title: string; icon: PaneParams['icon']; removable: boolean }): PaneParams {
-  return { title: definition.title, icon: definition.icon, removable: definition.removable }
+function paneParamsFor(definition: PaneDefinition): PaneParams {
+  return {
+    ...definition.extraParams,
+    title: definition.title,
+    icon: definition.icon,
+    removable: definition.removable,
+  }
 }
 
 type Position = 'top' | 'bottom' | 'left' | 'right' | 'center'
