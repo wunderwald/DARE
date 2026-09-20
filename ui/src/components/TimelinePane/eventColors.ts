@@ -13,6 +13,19 @@ export function trackingColor(category: string): string {
   return TRACKING_CATEGORY_COLORS[category] ?? DEFAULT_TRACKING_COLOR
 }
 
+/** Fixed semantic colors for the per-frame `state` field, which is what actually drives the
+ * bounding-box overlay's color (bbox reliability at this exact frame), as distinct from the
+ * per-event `category` used above (agreement between trajectories over the whole event). */
+export const STATE_COLORS: Record<string, string> = {
+  confident: '#1aa260',
+  weak: '#f2c744',
+  contested: '#d93025',
+}
+
+export function stateColor(state: string): string {
+  return STATE_COLORS[state] ?? DEFAULT_TRACKING_COLOR
+}
+
 // Successive multiples of the golden angle spread hues as evenly as possible
 // around the color wheel without knowing the total count up front, so
 // distinct colors keep being generated no matter how many analysis classes
