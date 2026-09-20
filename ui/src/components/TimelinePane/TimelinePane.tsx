@@ -31,7 +31,7 @@ function trackingTooltip(event: TrackingEvent): string {
   const flags = [event.unusable && 'unusable', event.unclear && 'unclear', event.isTest && 'test']
     .filter(Boolean)
     .join(', ')
-  return `${event.category}  ${range}${flags ? `  (${flags})` : ''}`
+  return `${event.state}  ${range}${flags ? `  (${flags})` : ''}`
 }
 
 function behaviourTooltip(event: BehaviourEvent): string {
@@ -232,7 +232,7 @@ export function TimelinePane() {
       return
     }
 
-    const alreadyShowing = eventDetailsPanels.some((panel) => (laneByPaneId[panel.id] ?? 'tracking') === lane)
+    const alreadyShowing = eventDetailsPanels.some((panel) => (laneByPaneId[panel.id] ?? 'behaviour') === lane)
     if (!alreadyShowing) {
       setEventDetailsLane(eventDetailsPanels[0].id, lane)
     }
@@ -279,8 +279,8 @@ export function TimelinePane() {
         <div className="timeline-pane__body">
           <div className="timeline-pane__legend">
             <div className="timeline-pane__legend-spacer" />
-            <div className="timeline-pane__lane-label">Tracking</div>
             <div className="timeline-pane__lane-label">Behaviour</div>
+            <div className="timeline-pane__lane-label">Tracking</div>
           </div>
           <div ref={scrollRefCallback} className="timeline-pane__tracks-scroll">
             <div className="timeline-pane__tracks" style={{ width: contentWidth }}>
@@ -303,26 +303,6 @@ export function TimelinePane() {
               </div>
 
               <div className="timeline-pane__track">
-                {trackingEvents.map((event) => (
-                  <div
-                    key={event.id}
-                    className={
-                      event.unusable || event.unclear
-                        ? 'timeline-pane__bar timeline-pane__bar--flagged'
-                        : 'timeline-pane__bar'
-                    }
-                    title={trackingTooltip(event)}
-                    onClick={() => handleEventClick('tracking', event.start)}
-                    style={{
-                      left: `${(event.start / duration) * 100}%`,
-                      width: `${((event.end - event.start) / duration) * 100}%`,
-                      background: trackingColor(event.category),
-                    }}
-                  />
-                ))}
-              </div>
-
-              <div className="timeline-pane__track">
                 {behaviourEvents.map((event) => (
                   <div
                     key={event.id}
@@ -337,6 +317,26 @@ export function TimelinePane() {
                       left: `${(event.start / duration) * 100}%`,
                       width: `${((event.end - event.start) / duration) * 100}%`,
                       background: analysisClassColor(analysisClassColors, event.analysisClass),
+                    }}
+                  />
+                ))}
+              </div>
+
+              <div className="timeline-pane__track">
+                {trackingEvents.map((event) => (
+                  <div
+                    key={event.id}
+                    className={
+                      event.unusable || event.unclear
+                        ? 'timeline-pane__bar timeline-pane__bar--flagged'
+                        : 'timeline-pane__bar'
+                    }
+                    title={trackingTooltip(event)}
+                    onClick={() => handleEventClick('tracking', event.start)}
+                    style={{
+                      left: `${(event.start / duration) * 100}%`,
+                      width: `${((event.end - event.start) / duration) * 100}%`,
+                      background: trackingColor(event.category),
                     }}
                   />
                 ))}

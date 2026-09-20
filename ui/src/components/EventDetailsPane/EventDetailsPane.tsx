@@ -103,7 +103,7 @@ function TrackingDetails({ frame, currentIndex, frames }: { frame: AnnotationFra
         <div className="event-details__group-title">Event</div>
         <div className="event-details__row">
           <span className="event-details__chip" style={{ background: trackingColor(event.category) }} />
-          <span className="event-details__value">{event.category}</span>
+          <span className="event-details__value">{frame.state}</span>
           {event.unusable && <Badge label="Unusable" tone="warning" />}
           {event.unclear && <Badge label="Unclear" tone="warning" />}
           {event.isTest && <Badge label="Test" />}
@@ -122,10 +122,6 @@ function TrackingDetails({ frame, currentIndex, frames }: { frame: AnnotationFra
 
       <div className="event-details__group">
         <div className="event-details__group-title">Current frame</div>
-        <div className="event-details__field">
-          <span className="event-details__label">State</span>
-          <span className="event-details__value">{frame.state || '—'}</span>
-        </div>
         <div className="event-details__field">
           <span className="event-details__label">Trajectories</span>
           <span className="event-details__value">{frame.nTraj}</span>
@@ -194,7 +190,7 @@ function BehaviourDetails() {
 }
 
 export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
-  const lane = useEventDetailsStore((state) => state.laneByPaneId[api.id] ?? 'tracking')
+  const lane = useEventDetailsStore((state) => state.laneByPaneId[api.id] ?? 'behaviour')
   const setLane = useEventDetailsStore((state) => state.setLane)
   const frames = useTimelineStore((state) => state.frames)
   const currentTime = usePlaybackStore((state) => state.currentTime)
@@ -207,26 +203,26 @@ export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
       <div className="event-details-pane__tabs">
         <button
           type="button"
-          className={lane === 'tracking' ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
-          onClick={() => setLane(api.id, 'tracking')}
-        >
-          Tracking
-        </button>
-        <button
-          type="button"
           className={lane === 'behaviour' ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
           onClick={() => setLane(api.id, 'behaviour')}
         >
           Behaviour
         </button>
+        <button
+          type="button"
+          className={lane === 'tracking' ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
+          onClick={() => setLane(api.id, 'tracking')}
+        >
+          Tracking
+        </button>
       </div>
 
       {!currentFrame ? (
         <div className="event-details__placeholder">Open a CSV to see event details</div>
-      ) : lane === 'tracking' ? (
-        <TrackingDetails frame={currentFrame} currentIndex={currentIndex} frames={frames} />
-      ) : (
+      ) : lane === 'behaviour' ? (
         <BehaviourDetails />
+      ) : (
+        <TrackingDetails frame={currentFrame} currentIndex={currentIndex} frames={frames} />
       )}
     </div>
   )
