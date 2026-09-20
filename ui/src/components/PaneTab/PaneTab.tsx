@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import type { IDockviewPanelHeaderProps } from 'dockview-react'
 import type { PaneIconKind } from '../icons/PaneIcons'
 import { paneIcons } from '../icons/PaneIcons'
@@ -10,6 +11,8 @@ export interface PaneParams {
   icon: PaneIconKind
   /** Mandatory panes (Video Player, Timeline) show a lock instead of a remove button. */
   removable: boolean
+  /** Read-write panes (Timeline, Notes) hold user-entered data, so closing them asks for confirmation first. */
+  readOnly: boolean
 }
 
 function RemoveIcon() {
@@ -32,6 +35,21 @@ function LockIcon() {
 export function PaneTab({ api, params }: IDockviewPanelHeaderProps<PaneParams>) {
   const Icon = paneIcons[params.icon]
 
+  const handleRemoveClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+
+    if (!params.readOnly) {
+      // Use the window that actually owns this element (not the bare global
+      // `window`) so the dialog shows up in a popped-out pane's own window
+      // rather than the main one.
+      const view = event.currentTarget.ownerDocument.defaultView ?? window
+      const confirmed = view.confirm(`Close "${params.title}"? Any unsaved changes will be lost.`)
+      if (!confirmed) return
+    }
+
+    api.close()
+  }
+
   return (
     <div className="pane-tab">
       <Icon className="pane-tab__icon" />
@@ -43,10 +61,7 @@ export function PaneTab({ api, params }: IDockviewPanelHeaderProps<PaneParams>) 
           aria-label={`Remove ${params.title}`}
           title="Remove pane"
           onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation()
-            api.close()
-          }}
+          onClick={handleRemoveClick}
         >
           <RemoveIcon />
         </button>
