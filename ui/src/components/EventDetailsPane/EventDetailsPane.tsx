@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import type { SVGProps } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
@@ -17,8 +18,80 @@ function formatTime(seconds: number): string {
   return `${minutes}:${secs}`
 }
 
+/** Reverse of formatTime: accepts "m:ss[.ss]" or plain seconds. Returns null if unparseable. */
+function parseTime(raw: string): number | null {
+  const value = raw.trim()
+  if (value === '') return null
+
+  if (!value.includes(':')) {
+    const seconds = Number(value)
+    return Number.isFinite(seconds) ? seconds : null
+  }
+
+  const [minutesRaw, secondsRaw] = value.split(':')
+  const minutes = Number(minutesRaw)
+  const seconds = Number(secondsRaw)
+  return Number.isFinite(minutes) && Number.isFinite(seconds) ? minutes * 60 + seconds : null
+}
+
 function Badge({ label, tone = 'default' }: { label: string; tone?: 'default' | 'warning' }) {
   return <span className={`event-details__badge event-details__badge--${tone}`}>{label}</span>
+}
+
+function PenIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M12.5 4.5l3 3L6 17l-3.5.5L3 14 12.5 4.5Z" />
+      <path d="M10.5 6.5l3 3" />
+    </svg>
+  )
+}
+
+interface ValidationSectionProps {
+  eventId: string
+  validated: boolean
+  valid: boolean
+  note: string
+  onSetValidation: (eventId: string, valid: boolean) => void
+  onSetNote: (eventId: string, note: string) => void
+}
+
+function ValidationSection({ eventId, validated, valid, note, onSetValidation, onSetNote }: ValidationSectionProps) {
+  return (
+    <div className="event-details__group">
+      <div className="event-details__group-title">Validation</div>
+      <div className="event-details__validation-buttons">
+        <button
+          type="button"
+          className={
+            validated && valid
+              ? 'event-details__validation-btn event-details__validation-btn--valid event-details__validation-btn--selected'
+              : 'event-details__validation-btn event-details__validation-btn--valid'
+          }
+          onClick={() => onSetValidation(eventId, true)}
+        >
+          ✓ Valid
+        </button>
+        <button
+          type="button"
+          className={
+            validated && !valid
+              ? 'event-details__validation-btn event-details__validation-btn--invalid event-details__validation-btn--selected'
+              : 'event-details__validation-btn event-details__validation-btn--invalid'
+          }
+          onClick={() => onSetValidation(eventId, false)}
+        >
+          ✗ Invalid
+        </button>
+      </div>
+      <textarea
+        className="event-details__validation-note"
+        placeholder="Notes…"
+        value={note}
+        onChange={(event) => onSetNote(eventId, event.target.value)}
+      />
+    </div>
+  )
 }
 
 interface SparklineProps {
@@ -80,6 +153,8 @@ function Sparkline({ title, values, centerOffset, color }: SparklineProps) {
 
 function TrackingDetails({ frame, currentIndex, frames }: { frame: AnnotationFrame; currentIndex: number; frames: AnnotationFrame[] }) {
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
+  const setTrackingEventValidation = useTimelineStore((state) => state.setTrackingEventValidation)
+  const setTrackingEventNote = useTimelineStore((state) => state.setTrackingEventNote)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const event = useMemo(() => findActiveEvent(trackingEvents, currentTime), [trackingEvents, currentTime])
 
@@ -146,18 +221,64 @@ function TrackingDetails({ frame, currentIndex, frames }: { frame: AnnotationFra
         <Sparkline title="Presence agreement" values={presenceAgreementSeries} centerOffset={centerOffset} color="#4f8fef" />
         <Sparkline title="Agreement median" values={agreementMedianSeries} centerOffset={centerOffset} color="#00b8d9" />
       </div>
+
+      <ValidationSection
+        eventId={event.id}
+        validated={event.validated}
+        valid={event.valid}
+        note={event.validationNote}
+        onSetValidation={setTrackingEventValidation}
+        onSetNote={setTrackingEventNote}
+      />
     </div>
   )
 }
 
 function BehaviourDetails() {
   const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
+  const setBehaviourEventValidation = useTimelineStore((state) => state.setBehaviourEventValidation)
+  const setBehaviourEventNote = useTimelineStore((state) => state.setBehaviourEventNote)
+  const resizeBehaviourEventEdge = useTimelineStore((state) => state.resizeBehaviourEventEdge)
+  const frames = useTimelineStore((state) => state.frames)
   const currentTime = usePlaybackStore((state) => state.currentTime)
+  const videoDuration = usePlaybackStore((state) => state.duration)
+
   const colors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
   const event = useMemo(() => findActiveEvent(behaviourEvents, currentTime), [behaviourEvents, currentTime])
 
+  const [editingRange, setEditingRange] = useState(false)
+  const [startInput, setStartInput] = useState('')
+  const [endInput, setEndInput] = useState('')
+
+  // Cancel any in-progress range edit as soon as the active event changes
+  // underneath it (a different event, or none) — done during render (React's
+  // documented pattern for resetting state when an input changes) so a
+  // stale editor for the wrong event never flashes on screen.
+  const [editingForEventId, setEditingForEventId] = useState<string | undefined>(undefined)
+  if (editingForEventId !== event?.id) {
+    setEditingForEventId(event?.id)
+    if (editingRange) setEditingRange(false)
+  }
+
   if (!event) {
     return <div className="event-details__placeholder">No behaviour event at the current time</div>
+  }
+
+  const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
+  const duration = videoDuration > 0 ? videoDuration : csvExtent
+
+  const handleStartEditingRange = () => {
+    setStartInput(formatTime(event.start))
+    setEndInput(formatTime(event.end))
+    setEditingRange(true)
+  }
+
+  const handleConfirmRange = () => {
+    const newStart = parseTime(startInput)
+    const newEnd = parseTime(endInput)
+    if (newStart !== null) resizeBehaviourEventEdge(event.id, 'start', newStart, 0, duration)
+    if (newEnd !== null) resizeBehaviourEventEdge(event.id, 'end', newEnd, 0, duration)
+    setEditingRange(false)
   }
 
   return (
@@ -178,7 +299,31 @@ function BehaviourDetails() {
         </div>
         <div className="event-details__field">
           <span className="event-details__label">Range</span>
-          <span className="event-details__value">{formatTime(event.start)} – {formatTime(event.end)}</span>
+          {editingRange ? (
+            <span className="event-details__range-edit">
+              <input type="text" value={startInput} onChange={(e) => setStartInput(e.target.value)} />
+              <span>–</span>
+              <input type="text" value={endInput} onChange={(e) => setEndInput(e.target.value)} />
+              <button type="button" onClick={handleConfirmRange} title="Confirm">
+                ✓
+              </button>
+              <button type="button" onClick={() => setEditingRange(false)} title="Cancel">
+                ✕
+              </button>
+            </span>
+          ) : (
+            <span className="event-details__range-display">
+              {formatTime(event.start)} – {formatTime(event.end)}
+              <button
+                type="button"
+                className="event-details__pen-button"
+                onClick={handleStartEditingRange}
+                title="Edit start/end time"
+              >
+                <PenIcon />
+              </button>
+            </span>
+          )}
         </div>
         {event.testId && (
           <div className="event-details__field">
@@ -187,6 +332,15 @@ function BehaviourDetails() {
           </div>
         )}
       </div>
+
+      <ValidationSection
+        eventId={event.id}
+        validated={event.validated}
+        valid={event.valid}
+        note={event.validationNote}
+        onSetValidation={setBehaviourEventValidation}
+        onSetNote={setBehaviourEventNote}
+      />
     </div>
   )
 }
