@@ -128,6 +128,15 @@ export function SpectrogramPane() {
   const hasAudio = !!channelData && audioDuration > 0 && sampleRate > 0
   const displayStatus: ComputeStatus = hasAudio ? computeStatus : 'idle'
 
+  // Resets to 'computing' the moment a new audio buffer shows up, during render (comparing
+  // against the channelData this status was last set for) rather than in the effect below
+  // — so swapping videos can't flash the previous one's stale 'ready'/'error' even briefly.
+  const [computeStatusForData, setComputeStatusForData] = useState(channelData)
+  if (computeStatusForData !== channelData) {
+    setComputeStatusForData(channelData)
+    setComputeStatus('computing')
+  }
+
   const duration = videoDuration > 0 ? videoDuration : audioDuration
   const { onPointerDown, onPointerMove, onPointerUp } = useScrubOverlay(containerRef, duration)
 
@@ -164,7 +173,6 @@ export function SpectrogramPane() {
 
     if (!channelData || audioDuration <= 0 || sampleRate <= 0) return
 
-    setComputeStatus('computing')
     const worker = new Worker(new URL('./spectrogramWorker.ts', import.meta.url), { type: 'module' })
 
     worker.onmessage = (event: MessageEvent<SpectrogramWorkerResponse>) => {
