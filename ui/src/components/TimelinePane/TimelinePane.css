@@ -29,6 +29,36 @@
   background: #383838;
 }
 
+.timeline-pane__export {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #141414;
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: #8f8f8f;
+}
+
+.timeline-pane__export button {
+  background: #2a2a2a;
+  border: none;
+  border-radius: 4px;
+  color: #d8d8d8;
+  padding: 4px 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.timeline-pane__export button:hover:not(:disabled) {
+  background: #383838;
+}
+
+.timeline-pane__export button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .timeline-pane__tools {
   display: flex;
   align-items: center;

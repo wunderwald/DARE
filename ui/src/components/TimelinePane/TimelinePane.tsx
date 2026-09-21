@@ -7,6 +7,7 @@ import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { parseAnnotationCsv } from './annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from './eventColors'
+import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
 import './TimelinePane.css'
 
 const MIN_ZOOM = 1
@@ -384,6 +385,16 @@ export function TimelinePane() {
             +
           </button>
         </div>
+      </div>
+
+      <div className="timeline-pane__export">
+        <span>Export:</span>
+        <button type="button" disabled={frames.length === 0} onClick={exportExtendedCsv}>
+          Extended CSV
+        </button>
+        <button type="button" disabled={frames.length === 0} onClick={exportEventsJson}>
+          JSON Events
+        </button>
       </div>
 
       {duration > 0 ? (

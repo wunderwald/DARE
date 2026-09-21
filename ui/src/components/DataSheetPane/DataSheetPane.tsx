@@ -7,6 +7,7 @@ import { findFrameIndexAtTime } from '../../store/timelineSelectors'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { parseAnnotationCsv } from '../TimelinePane/annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, stateColor } from '../TimelinePane/eventColors'
+import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
 import './DataSheetPane.css'
 
 const ROW_HEIGHT = 24
@@ -160,6 +161,16 @@ export function DataSheetPane() {
           <input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} />
           Auto-scroll
         </label>
+      </div>
+
+      <div className="data-sheet-pane__export">
+        <span>Export:</span>
+        <button type="button" disabled={frames.length === 0} onClick={exportExtendedCsv}>
+          Extended CSV
+        </button>
+        <button type="button" disabled={frames.length === 0} onClick={exportEventsJson}>
+          JSON Events
+        </button>
       </div>
 
       {frames.length === 0 ? (
