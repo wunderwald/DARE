@@ -32,7 +32,7 @@ export function useAudioDecoder() {
         const channelData = Array.from({ length: audioBuffer.numberOfChannels }, (_, channel) =>
           audioBuffer.getChannelData(channel),
         )
-        setReady(channelData, audioBuffer.duration)
+        setReady(channelData, audioBuffer.duration, audioBuffer.sampleRate)
       } finally {
         void audioContext.close()
       }
