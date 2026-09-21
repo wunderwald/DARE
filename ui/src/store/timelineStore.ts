@@ -4,6 +4,8 @@ import { resizeEventEdge, setEventNote, setEventValidation, splitEventAt } from 
 
 export interface AnnotationFrame {
   frameIdx: number
+  /** Kept only for re-emitting a faithful "extended CSV" export later — not used for anything else. */
+  nativeFrame: number
   timeS: number
   /** null when no bounding box is available for this frame. */
   bbox: [number, number, number, number] | null
