@@ -111,7 +111,11 @@ export function SpectrogramPane() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const dataRef = useRef<SpectrogramData | null>(null)
 
-  const [computeStatus, setComputeStatus] = useState<ComputeStatus>('idle')
+  // Only ever set from the worker lifecycle below ('computing' when it starts, 'ready'/
+  // 'error' from its async callbacks) — never for "no audio yet", which is instead derived
+  // below as `displayStatus`, so switching to a video with no audio track doesn't need an
+  // effect-driven reset (React's guidance: derive during render where possible).
+  const [computeStatus, setComputeStatus] = useState<'computing' | 'ready' | 'error'>('computing')
 
   const status = useAudioAnalysisStore((state) => state.status)
   const errorMessage = useAudioAnalysisStore((state) => state.errorMessage)
@@ -120,6 +124,9 @@ export function SpectrogramPane() {
   const sampleRate = useAudioAnalysisStore((state) => state.sampleRate)
   const videoDuration = usePlaybackStore((state) => state.duration)
   const currentTime = usePlaybackStore((state) => state.currentTime)
+
+  const hasAudio = !!channelData && audioDuration > 0 && sampleRate > 0
+  const displayStatus: ComputeStatus = hasAudio ? computeStatus : 'idle'
 
   const duration = videoDuration > 0 ? videoDuration : audioDuration
   const { onPointerDown, onPointerMove, onPointerUp } = useScrubOverlay(containerRef, duration)
@@ -155,10 +162,7 @@ export function SpectrogramPane() {
       ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height)
     }
 
-    if (!channelData || audioDuration <= 0 || sampleRate <= 0) {
-      setComputeStatus('idle')
-      return
-    }
+    if (!channelData || audioDuration <= 0 || sampleRate <= 0) return
 
     setComputeStatus('computing')
     const worker = new Worker(new URL('./spectrogramWorker.ts', import.meta.url), { type: 'module' })
@@ -228,10 +232,10 @@ export function SpectrogramPane() {
           >
             <canvas ref={canvasRef} className="spectrogram-pane__canvas" />
           </div>
-          {computeStatus === 'computing' && (
+          {displayStatus === 'computing' && (
             <div className="spectrogram-pane__computing">Computing spectrogram…</div>
           )}
-          {computeStatus === 'error' && (
+          {displayStatus === 'error' && (
             <div className="spectrogram-pane__computing">Failed to compute spectrogram</div>
           )}
           <div className="spectrogram-pane__playhead" style={{ left: `${playheadLeft}%` }} />
