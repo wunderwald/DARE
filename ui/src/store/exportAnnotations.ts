@@ -1,7 +1,7 @@
 import { usePlaybackStore } from './playbackStore'
 import { useTimelineStore } from './timelineStore'
 import type { AnnotationFrame, BehaviourEvent, TrackingEvent } from './timelineStore'
-import { findActiveEvent, findFrameIndexAtTime } from './timelineSelectors'
+import { findActiveEvent } from './timelineSelectors'
 
 /** The id shared by the video/CSV file names (e.g. "1I7A2261"), used as the base for both
  * export file names. Falls back to the loaded CSV's own file name (minus extension), then
@@ -166,24 +166,7 @@ export function buildExtendedCsv(
   return [CSV_HEADER.join(','), ...rows].join('\r\n')
 }
 
-/** The frames currently within an event's [start, end) time range — found fresh from `frames`
- * rather than trusting the event's own frameStart/frameEnd, which only reflect where the event
- * stood at CSV-parse time and go stale the moment its boundary is cut or dragged. */
-function framesWithinEvent(frames: AnnotationFrame[], event: { start: number; end: number }): AnnotationFrame[] {
-  let startIndex = findFrameIndexAtTime(frames, event.start)
-  if (startIndex < 0) return []
-  while (startIndex < frames.length && frames[startIndex].timeS < event.start) startIndex += 1
-
-  const result: AnnotationFrame[] = []
-  for (let i = startIndex; i < frames.length && frames[i].timeS < event.end; i += 1) {
-    result.push(frames[i])
-  }
-  return result
-}
-
-function trackingEventToJson(event: TrackingEvent, frames: AnnotationFrame[]) {
-  const eventFrames = framesWithinEvent(frames, event)
-
+function trackingEventToJson(event: TrackingEvent) {
   return {
     id: event.id,
     start: event.start,
@@ -200,11 +183,6 @@ function trackingEventToJson(event: TrackingEvent, frames: AnnotationFrame[]) {
     edited: event.edited,
     valid: event.valid,
     validation_note: event.validationNote,
-    // Per-frame data across the event's current range (not just its original CSV
-    // grouping), aligned to frame_start..frame_end in order; entries stay null
-    // wherever the source frame itself had no value.
-    presence_agreement: eventFrames.map((frame) => frame.presenceAgreement),
-    agreement_median: eventFrames.map((frame) => frame.agreementMedian),
   }
 }
 
@@ -237,12 +215,7 @@ interface ExportMeta {
 
 /** subject_0 is a placeholder: the format already anticipates multiple tracked
  * subjects per session, but this pipeline only ever produces one for now. */
-export function buildEventsJson(
-  frames: AnnotationFrame[],
-  trackingEvents: TrackingEvent[],
-  behaviourEvents: BehaviourEvent[],
-  meta: ExportMeta,
-): string {
+export function buildEventsJson(trackingEvents: TrackingEvent[], behaviourEvents: BehaviourEvent[], meta: ExportMeta): string {
   const data = {
     meta: {
       exported_at: new Date().toISOString(),
@@ -255,7 +228,7 @@ export function buildEventsJson(
     },
     subject_0: {
       events: {
-        tracking: trackingEvents.map((event) => trackingEventToJson(event, frames)),
+        tracking: trackingEvents.map(trackingEventToJson),
         behaviour: behaviourEvents.map(behaviourEventToJson),
       },
     },
@@ -273,14 +246,14 @@ export function exportExtendedCsv(): void {
 }
 
 export function exportEventsJson(): void {
-  const { session, frames, trackingEvents, behaviourEvents, csvFileName } = useTimelineStore.getState()
+  const { session, trackingEvents, behaviourEvents, csvFileName } = useTimelineStore.getState()
   if (trackingEvents.length === 0 && behaviourEvents.length === 0) return
 
   const { videoFileName, fps } = usePlaybackStore.getState()
   const id = exportIdFor(session, csvFileName)
   downloadTextFile(
     `${id}_events.json`,
-    buildEventsJson(frames, trackingEvents, behaviourEvents, { session, videoFileName, csvFileName, fps }),
+    buildEventsJson(trackingEvents, behaviourEvents, { session, videoFileName, csvFileName, fps }),
     'application/json',
   )
 }
