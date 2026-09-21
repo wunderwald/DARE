@@ -1,136 +1,217 @@
-import { useEffect, useRef, useState } from 'react'
-import WaveSurfer from 'wavesurfer.js'
-import SpectrogramPlugin from 'wavesurfer.js/plugins/spectrogram'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useAudioAnalysisStore } from '../../store/audioAnalysisStore'
 import { useScrubOverlay } from '../../hooks/useScrubOverlay'
+import { ROSEUS_COLORMAP } from './roseusColormap'
+import type {
+  SpectrogramComputeRequest,
+  SpectrogramComputeResult,
+  SpectrogramWorkerResponse,
+} from './spectrogramWorker'
 import './SpectrogramPane.css'
 
-/** The plugin doesn't expose its canvas, so we find it the same way devtools would. */
-function findSpectrogramCanvas(container: HTMLElement): HTMLCanvasElement | null {
-  const shadow = container.children[0]?.shadowRoot
-  if (!shadow) return null
-  const candidates = Array.from(shadow.querySelectorAll('canvas')).filter(
-    (canvas) => canvas.width > 100 && canvas.height > 0,
-  )
-  return candidates[candidates.length - 1] ?? null
+// 50% overlap: fine enough time resolution for an RX-style view without doubling the
+// (already substantial, ~2s on an 800s file) one-time compute cost that 75% overlap would.
+const FFT_SIZE = 1024
+const HOP_SIZE = 512
+/** Fixed noise floor for color normalization — see spectrogramWorker's FLOOR_DB comment. */
+const MIN_DB = -100
+/** Avoids log(0) when converting the very bottom of the mel scale back to Hz. */
+const MEL_FLOOR_HZ = 20
+
+type ComputeStatus = 'idle' | 'computing' | 'ready' | 'error'
+
+interface SpectrogramData {
+  magnitudes: Float32Array
+  numFrames: number
+  numBins: number
+  maxDb: number
+  sampleRate: number
+}
+
+function melFromHz(hz: number): number {
+  return 2595 * Math.log10(1 + hz / 700)
+}
+
+function hzFromMel(mel: number): number {
+  return 700 * (10 ** (mel / 2595) - 1)
+}
+
+/** Averages multi-channel PCM down to mono. Always returns a fresh, independently-owned
+ * buffer (even for already-mono input) — the caller transfers it into the worker, which
+ * would otherwise detach the shared `channelData` array still used elsewhere (Oscillogram). */
+function mixToMono(channelData: Float32Array[]): Float32Array {
+  if (channelData.length === 1) return channelData[0].slice()
+
+  const length = channelData[0].length
+  const mono = new Float32Array(length)
+  for (let i = 0; i < length; i++) {
+    let sum = 0
+    for (const channel of channelData) sum += channel[i]
+    mono[i] = sum / channelData.length
+  }
+  return mono
+}
+
+/**
+ * Renders the cached FFT magnitude data to the canvas at its current pixel size. This is
+ * the only per-resize cost now — no FFT recompute — so it can run synchronously on every
+ * resize: ~1-10ms even at large, high-DPI pane sizes (measured against real data before
+ * this replaced the old approach, where a height change forced a multi-second full rebuild).
+ */
+function renderSpectrogram(ctx: CanvasRenderingContext2D, data: SpectrogramData, width: number, height: number) {
+  const { magnitudes, numFrames, numBins, maxDb, sampleRate } = data
+  const nyquist = sampleRate / 2
+  const melMin = melFromHz(MEL_FLOOR_HZ)
+  const melMax = melFromHz(nyquist)
+
+  // Row -> frequency bin (top = highest frequency) and column -> time frame, precomputed
+  // once per render so the pixel loop below is just array lookups, not per-pixel math.
+  const rowToBin = new Int32Array(height)
+  for (let row = 0; row < height; row++) {
+    const t = height <= 1 ? 0 : row / (height - 1)
+    const mel = melMax - t * (melMax - melMin)
+    const hz = hzFromMel(mel)
+    const bin = Math.round((hz / nyquist) * (numBins - 1))
+    rowToBin[row] = Math.min(numBins - 1, Math.max(0, bin))
+  }
+
+  const colToFrame = new Int32Array(width)
+  for (let col = 0; col < width; col++) {
+    const t = width <= 1 ? 0 : col / (width - 1)
+    const frame = Math.round(t * (numFrames - 1))
+    colToFrame[col] = Math.min(numFrames - 1, Math.max(0, frame))
+  }
+
+  const imageData = ctx.createImageData(width, height)
+  const pixels = imageData.data
+  const range = maxDb - MIN_DB || 1
+
+  for (let row = 0; row < height; row++) {
+    const bin = rowToBin[row]
+    const rowOffset = row * width * 4
+    for (let col = 0; col < width; col++) {
+      const frame = colToFrame[col]
+      const db = magnitudes[frame * numBins + bin]
+      const norm = Math.min(1, Math.max(0, (db - MIN_DB) / range))
+      const lutIndex = Math.min(255, Math.floor(norm * 255)) * 3
+      const pixelOffset = rowOffset + col * 4
+      pixels[pixelOffset] = ROSEUS_COLORMAP[lutIndex]
+      pixels[pixelOffset + 1] = ROSEUS_COLORMAP[lutIndex + 1]
+      pixels[pixelOffset + 2] = ROSEUS_COLORMAP[lutIndex + 2]
+      pixels[pixelOffset + 3] = 255
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0)
 }
 
 export function SpectrogramPane() {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const dataRef = useRef<SpectrogramData | null>(null)
+
+  const [computeStatus, setComputeStatus] = useState<ComputeStatus>('idle')
 
   const status = useAudioAnalysisStore((state) => state.status)
   const errorMessage = useAudioAnalysisStore((state) => state.errorMessage)
   const channelData = useAudioAnalysisStore((state) => state.channelData)
   const audioDuration = useAudioAnalysisStore((state) => state.duration)
+  const sampleRate = useAudioAnalysisStore((state) => state.sampleRate)
   const videoDuration = usePlaybackStore((state) => state.duration)
   const currentTime = usePlaybackStore((state) => state.currentTime)
 
   const duration = videoDuration > 0 ? videoDuration : audioDuration
   const { onPointerDown, onPointerMove, onPointerUp } = useScrubOverlay(containerRef, duration)
 
-  // Renders once decoded PCM is available. The FFT itself runs in a Web
-  // Worker (useWebWorker below), so building the spectrogram never blocks
-  // the UI. `backend: 'WebAudio'` gives wavesurfer a real, settable
-  // duration for its internal (otherwise source-less) player, since we
-  // feed it decoded samples directly rather than a media URL.
-  useEffect(() => {
+  const render = useCallback(() => {
     const container = containerRef.current
-    if (!container || !channelData || audioDuration <= 0) return
+    const canvas = canvasRef.current
+    const data = dataRef.current
+    if (!container || !canvas || !data) return
 
-    const wavesurfer = WaveSurfer.create({
-      container,
-      backend: 'WebAudio',
-      height: 0,
-      peaks: channelData,
-      duration: audioDuration,
-      interact: false,
-      normalize: true,
-    })
+    const width = container.clientWidth
+    const height = container.clientHeight
+    if (width <= 0 || height <= 0) return
 
-    // Width changes are already handled for free: wavesurfer watches its
-    // own container with a (debounced) ResizeObserver and redraws on any
-    // change, and the plugin resamples its cached FFT frequencies to the
-    // new width rather than recomputing them. Height isn't covered by
-    // that — the plugin's canvas height is fixed at creation — so we
-    // rebuild the plugin ourselves when height changes. That does force a
-    // fresh FFT pass (a new plugin instance has no cache, and it takes a
-    // couple of seconds on a long file), but it always runs in the worker,
-    // and the observer below is debounced so a pane being actively dragged
-    // only triggers one rebuild once it settles, not once per resize frame.
-    let currentPlugin: SpectrogramPlugin | null = null
-    let debounceId: number | undefined
-    let lastObservedHeight = 0
-    // Separate from lastObservedHeight: the height actually last built at,
-    // so a debounced check can tell "genuinely resized" apart from
-    // "settled back to what's already rendered".
-    let builtHeight = 0
+    const dpr = window.devicePixelRatio || 1
+    const pixelWidth = Math.max(1, Math.round(width * dpr))
+    const pixelHeight = Math.max(1, Math.round(height * dpr))
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight
 
-    const buildSpectrogram = (height: number, isRebuild: boolean) => {
-      // Rebuilding tears down the old canvas before the new one has
-      // anything to draw. Rather than flash to black for the couple of
-      // seconds the worker needs, freeze the outgoing render as a blurred,
-      // stretched-to-fit placeholder and swap it out once the new one is
-      // actually ready.
-      if (isRebuild) {
-        const outgoingCanvas = findSpectrogramCanvas(container)
-        if (outgoingCanvas) {
-          try {
-            setSnapshotUrl(outgoingCanvas.toDataURL())
-          } catch {
-            // Ignore (e.g. an unexpectedly tainted canvas) — worst case we fall back to a blank stage.
-          }
-        }
-      }
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    renderSpectrogram(ctx, data, pixelWidth, pixelHeight)
+  }, [])
 
-      if (currentPlugin) wavesurfer.unregisterPlugin(currentPlugin)
-      const plugin = SpectrogramPlugin.create({
-        height,
-        scale: 'mel',
-        colorMap: 'roseus',
-        useWebWorker: true,
-        labels: true,
-        labelsBackground: 'rgba(0, 0, 0, 0.55)',
-        labelsColor: '#c8c8c8',
-      })
-      plugin.once('ready', () => setSnapshotUrl(null))
-      plugin.once('error', () => setSnapshotUrl(null))
-      wavesurfer.registerPlugin(plugin)
-      currentPlugin = plugin
-      builtHeight = height
+  // Computes the spectrogram once per audio load, in a worker so it never blocks the UI.
+  // A new video arriving before the previous compute finishes terminates the stale worker
+  // (effect cleanup) so its result can't land after a newer one already has.
+  useEffect(() => {
+    dataRef.current = null
+    if (canvasRef.current) {
+      const ctx = canvasRef.current.getContext('2d')
+      ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height)
     }
 
-    lastObservedHeight = container.clientHeight || 300
-    buildSpectrogram(lastObservedHeight, false)
+    if (!channelData || audioDuration <= 0 || sampleRate <= 0) {
+      setComputeStatus('idle')
+      return
+    }
 
-    // Dockview's default 'onlyWhenVisible' panel renderer detaches an
-    // inactive tab's DOM from the document, which reports a bogus 0-height
-    // resize on hide and the real height again on reveal — neither is an
-    // actual resize. Ignore collapsed-to-zero observations outright, and
-    // once the debounce settles, skip the rebuild if the height matches
-    // what's already built (covers the "reveal" bounce landing back on the
-    // same height, and any drag that ends up back where it started).
-    const resizeObserver = new ResizeObserver(([entry]) => {
-      const height = Math.round(entry.contentRect.height)
-      if (height <= 0) return
-      if (Math.abs(height - lastObservedHeight) < 2) return
-      lastObservedHeight = height
-      window.clearTimeout(debounceId)
-      debounceId = window.setTimeout(() => {
-        if (Math.abs(height - builtHeight) < 2) return
-        buildSpectrogram(height, true)
-      }, 250)
-    })
-    resizeObserver.observe(container)
+    setComputeStatus('computing')
+    const worker = new Worker(new URL('./spectrogramWorker.ts', import.meta.url), { type: 'module' })
+
+    worker.onmessage = (event: MessageEvent<SpectrogramWorkerResponse>) => {
+      if (event.data.type === 'result') {
+        const result: SpectrogramComputeResult = event.data
+        dataRef.current = {
+          magnitudes: result.magnitudes,
+          numFrames: result.numFrames,
+          numBins: result.numBins,
+          maxDb: result.maxDb,
+          sampleRate,
+        }
+        setComputeStatus('ready')
+        render()
+      } else {
+        setComputeStatus('error')
+      }
+    }
+    worker.onerror = () => setComputeStatus('error')
+
+    const mono = mixToMono(channelData)
+    const request: SpectrogramComputeRequest = { type: 'compute', mono, sampleRate, fftSize: FFT_SIZE, hopSize: HOP_SIZE }
+    worker.postMessage(request, [mono.buffer])
 
     return () => {
-      window.clearTimeout(debounceId)
-      resizeObserver.disconnect()
-      wavesurfer.destroy()
-      setSnapshotUrl(null)
+      worker.terminate()
     }
-  }, [channelData, audioDuration])
+  }, [channelData, audioDuration, sampleRate, render])
+
+  // Redrawing from cached data is cheap enough to just do on every resize (rAF-coalesced
+  // so a rapid drag doesn't queue up more than one redraw per frame), no debounce needed.
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    let rafId: number | null = null
+    const scheduleRender = () => {
+      if (rafId !== null) return
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        render()
+      })
+    }
+
+    const resizeObserver = new ResizeObserver(scheduleRender)
+    resizeObserver.observe(container)
+    return () => {
+      resizeObserver.disconnect()
+      if (rafId !== null) cancelAnimationFrame(rafId)
+    }
+  }, [render])
 
   const playheadLeft = duration > 0 ? (currentTime / duration) * 100 : 0
 
@@ -138,21 +219,21 @@ export function SpectrogramPane() {
     <div className="spectrogram-pane">
       {status === 'ready' ? (
         <div className="spectrogram-pane__stage">
-          {snapshotUrl && (
-            <img
-              src={snapshotUrl}
-              alt=""
-              aria-hidden="true"
-              className="spectrogram-pane__snapshot"
-            />
-          )}
           <div
             ref={containerRef}
             className="spectrogram-pane__canvas-host"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-          />
+          >
+            <canvas ref={canvasRef} className="spectrogram-pane__canvas" />
+          </div>
+          {computeStatus === 'computing' && (
+            <div className="spectrogram-pane__computing">Computing spectrogram…</div>
+          )}
+          {computeStatus === 'error' && (
+            <div className="spectrogram-pane__computing">Failed to compute spectrogram</div>
+          )}
           <div className="spectrogram-pane__playhead" style={{ left: `${playheadLeft}%` }} />
         </div>
       ) : (
