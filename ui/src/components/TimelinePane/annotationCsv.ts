@@ -49,6 +49,7 @@ function parseCsvLines(text: string): string[][] {
 const REQUIRED_COLUMNS = [
   'session',
   'frame_idx',
+  'native_frame',
   'time_s',
   'x0',
   'y0',
@@ -113,6 +114,7 @@ export function parseAnnotationCsv(text: string): ParsedAnnotations {
 
     return {
       frameIdx: Number(cell('frame_idx')),
+      nativeFrame: Number(cell('native_frame')),
       timeS: Number(cell('time_s')),
       bbox: x0 === -1 ? null : [x0, y0, x1, y1],
       state: cell('state').trim(),
