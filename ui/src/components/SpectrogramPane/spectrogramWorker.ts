@@ -40,7 +40,10 @@ declare const self: {
 }
 
 self.onmessage = (event: MessageEvent<SpectrogramComputeRequest>) => {
-  const { mono, sampleRate, fftSize, hopSize } = event.data
+  // sampleRate isn't needed for the FFT itself — only the component's mel-scale render
+  // step needs it, and it already has it directly from the store — but it's still part
+  // of the request shape since it's meaningful context for what's being computed.
+  const { mono, fftSize, hopSize } = event.data
 
   try {
     const numBins = fftSize / 2
