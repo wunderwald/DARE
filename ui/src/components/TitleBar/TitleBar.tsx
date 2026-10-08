@@ -3,6 +3,7 @@ import type { ChangeEvent, DragEvent } from 'react'
 import { paneRegistry, PANE_DRAG_MIME_TYPE } from '../../panes/registry'
 import { paneIcons } from '../icons/PaneIcons'
 import { useLayoutStore } from '../../store/layoutStore'
+import { fetchDefaultLayout } from '../../panes/layoutPersistence'
 import './TitleBar.css'
 
 const addablePanes = paneRegistry.filter((definition) => definition.removable)
@@ -76,6 +77,18 @@ export function TitleBar() {
     fileInputRef.current?.click()
   }
 
+  const handleResetToDefaultLayout = async () => {
+    if (!api) return
+    try {
+      const layout = await fetchDefaultLayout()
+      api.fromJSON(layout as Parameters<typeof api.fromJSON>[0])
+    } catch (error) {
+      console.error('Failed to load the default layout.', error)
+      window.alert('Could not load the default layout.')
+    }
+    setMenuOpen(false)
+  }
+
   const handleLoadLayoutFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -126,6 +139,13 @@ export function TitleBar() {
             <div className="title-bar__separator" />
 
             <div className="title-bar__section-label">Layout</div>
+            <button
+              type="button"
+              className="title-bar__menu-item title-bar__menu-item--action"
+              onClick={handleResetToDefaultLayout}
+            >
+              Default Layout
+            </button>
             <button type="button" className="title-bar__menu-item title-bar__menu-item--action" onClick={handlePickLoadLayout}>
               Load Layout…
             </button>
