@@ -129,19 +129,6 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   )
   const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
 
-  // Reset the pin as soon as the *displayed* lane's active event changes
-  // identity (a new one starts, or none does) — done during render, React's
-  // documented pattern for "adjusting state when an input changes", rather
-  // than in an effect, since an effect would commit the stale, still-pinned
-  // card first and only unpin on the render after. Switching the lane itself
-  // doesn't unpin — only that lane's own event changing underneath it does.
-  const activeEventId = lane === 'tracking' ? event?.id : behaviourEvent?.id
-  const [pinnedForEventId, setPinnedForEventId] = useState<string | undefined>(undefined)
-  if (pinnedForEventId !== activeEventId) {
-    setPinnedForEventId(activeEventId)
-    if (isPinned) setIsPinned(false)
-  }
-
   if (!show || frames.length === 0 || !rect || !intrinsicSize) return null
 
   if (!bbox || !event || !frame) {
