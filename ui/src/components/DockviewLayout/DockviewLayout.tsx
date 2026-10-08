@@ -15,6 +15,7 @@ import { paneRegistry, getPaneDefinition, createPanelId, PANE_DRAG_MIME_TYPE } f
 import type { PaneDefinition } from '../../panes/registry'
 import { usePaneStore } from '../../store/paneStore'
 import { useLayoutStore } from '../../store/layoutStore'
+import { fetchDefaultLayout, loadSavedLayout, saveLayout } from '../../panes/layoutPersistence'
 import './DockviewLayout.css'
 
 const components: Record<string, (props: IDockviewPanelProps<PaneParams>) => React.JSX.Element> =
@@ -30,10 +31,8 @@ function tabComponent(props: IDockviewPanelHeaderProps<PaneParams>) {
   return <PaneTab {...props} />
 }
 
-// Same shape a layout export produces (see TitleBar's Export Layout), loaded
-// via fromJSON on startup instead of building the initial arrangement by
-// hand with addPanel calls.
-const DEFAULT_LAYOUT_URL = '/default-layout.json'
+/** Debounced so a drag or resize doesn't write on every intermediate frame, just once it settles. */
+const SAVE_DEBOUNCE_MS = 400
 
 function paneParamsFor(definition: PaneDefinition): PaneParams {
   return {
@@ -97,10 +96,24 @@ export function DockviewLayout() {
         if (definition) decrementDocked(definition.component)
       })
 
-      void fetch(DEFAULT_LAYOUT_URL)
-        .then((response) => (response.ok ? response.json() : Promise.reject(new Error(response.statusText))))
-        .then((layout) => api.fromJSON(layout))
-        .catch((error: unknown) => {
+      // Prefer whatever the user last had docked (saved locally, see the
+      // onDidLayoutChange listener below) over the built-in default layout,
+      // and the built-in default over leaving the app empty.
+      void (async () => {
+        const savedLayout = loadSavedLayout()
+        if (savedLayout) {
+          try {
+            api.fromJSON(savedLayout as Parameters<typeof api.fromJSON>[0])
+            return
+          } catch (error) {
+            console.error('Saved layout was invalid, falling back to the default layout.', error)
+          }
+        }
+
+        try {
+          const layout = await fetchDefaultLayout()
+          api.fromJSON(layout as Parameters<typeof api.fromJSON>[0])
+        } catch (error) {
           console.error('Failed to load the default layout, falling back to just the video player.', error)
           // Video Player is the one mandatory pane, so the app is never left
           // completely empty even if the layout file is missing or invalid.
@@ -112,7 +125,16 @@ export function DockviewLayout() {
             title: definition.title,
             params: paneParamsFor(definition),
           })
-        })
+        }
+      })()
+
+      // Auto-saves on any change (panel added/removed/moved/resized, active
+      // panel switched, etc.), debounced so a drag doesn't write on every frame.
+      let saveTimeoutId: number | undefined
+      api.onDidLayoutChange(() => {
+        window.clearTimeout(saveTimeoutId)
+        saveTimeoutId = window.setTimeout(() => saveLayout(api.toJSON()), SAVE_DEBOUNCE_MS)
+      })
 
       api.onDidActivePanelChange((changeEvent) => {
         setActivePaneId(changeEvent.panel?.id ?? null)
