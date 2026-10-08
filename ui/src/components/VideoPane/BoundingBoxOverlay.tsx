@@ -3,7 +3,14 @@ import type { RefObject } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime } from '../../store/timelineSelectors'
-import { DEFAULT_TRACKING_COLOR, stateColor, trackingColor } from '../TimelinePane/eventColors'
+import {
+  DEFAULT_TRACKING_COLOR,
+  analysisClassColor,
+  buildAnalysisClassColorMap,
+  stateColor,
+  trackingColor,
+} from '../TimelinePane/eventColors'
+import type { EventLane } from '../../store/eventDetailsStore'
 import './BoundingBoxOverlay.css'
 
 interface Rect {
@@ -22,6 +29,8 @@ interface BoundingBoxOverlayProps {
   videoRef: RefObject<HTMLVideoElement | null>
   stageRef: RefObject<HTMLDivElement | null>
   show: boolean
+  /** Which lane's event data the hover/pin card shows — the box itself is always the tracking bbox. */
+  lane: EventLane
   /** Only used to re-run the rect sync once the <video> element actually mounts. */
   videoUrl: string | null
 }
@@ -32,13 +41,30 @@ function formatTime(seconds: number): string {
   return `${minutes}:${String(secs).padStart(2, '0')}`
 }
 
+/** Shared by both lanes — tracking and behaviour events carry the same flag shape. */
+function verdictBadges(event: {
+  unusable: boolean
+  unclear: boolean
+  isTest: boolean
+  edited: boolean
+  valid: boolean | null
+}): string[] {
+  return [
+    event.unusable && 'Unusable',
+    event.unclear && 'Unclear',
+    event.isTest && 'Test',
+    event.edited && 'Edited',
+    event.valid !== null && 'Validated',
+  ].filter((label): label is string => Boolean(label))
+}
+
 // Fixed estimate rather than a real measurement — just enough to decide
 // which side of the box the card fits on and to keep it from running off
 // the bottom, without needing a second observer on the card itself.
 const CARD_WIDTH = 220
 const CARD_HEIGHT_ESTIMATE = 190
 
-export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: BoundingBoxOverlayProps) {
+export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }: BoundingBoxOverlayProps) {
   const [rect, setRect] = useState<Rect | null>(null)
   const [intrinsicSize, setIntrinsicSize] = useState<IntrinsicSize | null>(null)
   const [isHovering, setIsHovering] = useState(false)
@@ -46,6 +72,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
 
   const frames = useTimelineStore((state) => state.frames)
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
+  const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
   const currentTime = usePlaybackStore((state) => state.currentTime)
 
   // Keeps the overlay's pixel box (and the video's native resolution, for
@@ -96,15 +123,22 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
   const bbox = hasCurrentFrame ? frame!.bbox : null
 
   const event = useMemo(() => findActiveEvent(trackingEvents, currentTime), [trackingEvents, currentTime])
+  const behaviourEvent = useMemo(
+    () => findActiveEvent(behaviourEvents, currentTime),
+    [behaviourEvents, currentTime],
+  )
+  const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
 
-  // Reset the pin as soon as the active event's identity changes (a new one
-  // starts, or none does) — done during render, React's documented pattern
-  // for "adjusting state when an input changes", rather than in an effect,
-  // since an effect would commit the stale, still-pinned frame first and
-  // only unpin on the render after.
+  // Reset the pin as soon as the *displayed* lane's active event changes
+  // identity (a new one starts, or none does) — done during render, React's
+  // documented pattern for "adjusting state when an input changes", rather
+  // than in an effect, since an effect would commit the stale, still-pinned
+  // card first and only unpin on the render after. Switching the lane itself
+  // doesn't unpin — only that lane's own event changing underneath it does.
+  const activeEventId = lane === 'tracking' ? event?.id : behaviourEvent?.id
   const [pinnedForEventId, setPinnedForEventId] = useState<string | undefined>(undefined)
-  if (pinnedForEventId !== event?.id) {
-    setPinnedForEventId(event?.id)
+  if (pinnedForEventId !== activeEventId) {
+    setPinnedForEventId(activeEventId)
     if (isPinned) setIsPinned(false)
   }
 
@@ -142,14 +176,6 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
   const cardLeft = flipLeft ? Math.max(0, boxLeftPx - 8 - CARD_WIDTH) : boxRightPx + 8
   const cardTop = Math.min(Math.max(0, boxTopPx), Math.max(0, rect.height - CARD_HEIGHT_ESTIMATE))
 
-  const badges = [
-    event.unusable && 'Unusable',
-    event.unclear && 'Unclear',
-    event.isTest && 'Test',
-    event.edited && 'Edited',
-    event.valid !== null && 'Validated',
-  ].filter((label): label is string => Boolean(label))
-
   return (
     <div className="bbox-overlay" style={rect}>
       <div
@@ -171,44 +197,86 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
 
       {showCard && (
         <div className="bbox-overlay__card" style={{ left: cardLeft, top: cardTop, width: CARD_WIDTH }}>
-          <div className="bbox-overlay__card-row">
-            <span className="bbox-overlay__card-chip" style={{ background: categoryColor }} />
-            <strong>{frame.state}</strong>
-            {badges.map((label) => (
-              <span key={label} className="bbox-overlay__card-badge">
-                {label}
-              </span>
-            ))}
-          </div>
-          <div className="bbox-overlay__card-field">
-            <span>Range</span>
-            <span>
-              {formatTime(event.start)}–{formatTime(event.end)}
-            </span>
-          </div>
-          <div className="bbox-overlay__card-field">
-            <span>Trajectories</span>
-            <span>{frame.nTraj}</span>
-          </div>
-          <div className="bbox-overlay__card-field">
-            <span>Flags</span>
-            <span>{frame.flags.length > 0 ? frame.flags.join(', ') : '—'}</span>
-          </div>
-          <div className="bbox-overlay__card-field">
-            <span>Presence agr.</span>
-            <span>{frame.presenceAgreement !== null ? frame.presenceAgreement.toFixed(3) : '—'}</span>
-          </div>
-          <div className="bbox-overlay__card-field">
-            <span>Agreement med.</span>
-            <span>{frame.agreementMedian !== null ? frame.agreementMedian.toFixed(3) : '—'}</span>
-          </div>
-          {event.testId && (
-            <div className="bbox-overlay__card-field">
-              <span>Test</span>
-              <span>
-                #{event.testId}
-                {event.testStratum ? ` (${event.testStratum})` : ''}
-              </span>
+          {lane === 'tracking' ? (
+            <>
+              <div className="bbox-overlay__card-row">
+                <span className="bbox-overlay__card-chip" style={{ background: categoryColor }} />
+                <strong>{frame.state}</strong>
+                {verdictBadges(event).map((label) => (
+                  <span key={label} className="bbox-overlay__card-badge">
+                    {label}
+                  </span>
+                ))}
+              </div>
+              <div className="bbox-overlay__card-field">
+                <span>Range</span>
+                <span>
+                  {formatTime(event.start)}–{formatTime(event.end)}
+                </span>
+              </div>
+              <div className="bbox-overlay__card-field">
+                <span>Trajectories</span>
+                <span>{frame.nTraj}</span>
+              </div>
+              <div className="bbox-overlay__card-field">
+                <span>Flags</span>
+                <span>{frame.flags.length > 0 ? frame.flags.join(', ') : '—'}</span>
+              </div>
+              <div className="bbox-overlay__card-field">
+                <span>Presence agr.</span>
+                <span>{frame.presenceAgreement !== null ? frame.presenceAgreement.toFixed(3) : '—'}</span>
+              </div>
+              <div className="bbox-overlay__card-field">
+                <span>Agreement med.</span>
+                <span>{frame.agreementMedian !== null ? frame.agreementMedian.toFixed(3) : '—'}</span>
+              </div>
+              {event.testId && (
+                <div className="bbox-overlay__card-field">
+                  <span>Test</span>
+                  <span>
+                    #{event.testId}
+                    {event.testStratum ? ` (${event.testStratum})` : ''}
+                  </span>
+                </div>
+              )}
+            </>
+          ) : behaviourEvent ? (
+            <>
+              <div className="bbox-overlay__card-row">
+                <span
+                  className="bbox-overlay__card-chip"
+                  style={{ background: analysisClassColor(analysisClassColors, behaviourEvent.analysisClass) }}
+                />
+                <strong>{behaviourEvent.behaviour}</strong>
+                {verdictBadges(behaviourEvent).map((label) => (
+                  <span key={label} className="bbox-overlay__card-badge">
+                    {label}
+                  </span>
+                ))}
+              </div>
+              <div className="bbox-overlay__card-field">
+                <span>Analysis class</span>
+                <span>{behaviourEvent.analysisClass ?? '—'}</span>
+              </div>
+              <div className="bbox-overlay__card-field">
+                <span>Range</span>
+                <span>
+                  {formatTime(behaviourEvent.start)}–{formatTime(behaviourEvent.end)}
+                </span>
+              </div>
+              {behaviourEvent.testId && (
+                <div className="bbox-overlay__card-field">
+                  <span>Test</span>
+                  <span>
+                    #{behaviourEvent.testId}
+                    {behaviourEvent.testStratum ? ` (${behaviourEvent.testStratum})` : ''}
+                  </span>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="bbox-overlay__card-row">
+              <span>No behaviour tagged</span>
             </div>
           )}
         </div>
