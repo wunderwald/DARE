@@ -4,6 +4,7 @@ import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
+import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { parseAnnotationCsv } from './annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from './eventColors'
@@ -133,6 +134,23 @@ function useElementWidth<T extends HTMLElement>() {
   return [refCallback, width, elementRef] as const
 }
 
+interface TriStateCheckboxProps {
+  checked: boolean
+  indeterminate: boolean
+  onChange: () => void
+}
+
+// A plain checkbox's "indeterminate" visual (the dash state used here for "some but not
+// all of this group's lanes are visible") isn't a prop — it's only ever settable
+// imperatively on the DOM node, hence the ref + effect instead of just passing it down.
+function TriStateCheckbox({ checked, indeterminate, onChange }: TriStateCheckboxProps) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate
+  }, [indeterminate])
+  return <input ref={ref} type="checkbox" checked={checked} onChange={onChange} />
+}
+
 export function TimelinePane() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [scrollRefCallback, viewportWidth, scrollRef] = useElementWidth<HTMLDivElement>()
@@ -167,7 +185,13 @@ export function TimelinePane() {
 
   const focusEventDetails = useFocusEventDetails()
 
-  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set())
+  // Which individual lanes are hidden — not which groups are "collapsed": a group with
+  // zero visible lanes simply renders no lane rows below its header, which is the
+  // derived special case of hiding every lane in a group at once. The filter popup and
+  // the group header's own click both funnel through toggleGroupVisibility/
+  // toggleLaneVisibility below, so there's one source of truth for visibility.
+  const [hiddenLaneIds, setHiddenLaneIds] = useState<Set<EventLane>>(() => new Set())
+  const [filterMenuOpen, setFilterMenuOpen, filterMenuRef] = useDismissableMenu<HTMLDivElement>()
 
   // Only one group exists today — the one loaded file — but this is a list so the
   // rendering below already handles however many groups there'll be once multiple
@@ -177,11 +201,26 @@ export function TimelinePane() {
     [csvFileName],
   )
 
-  const toggleGroup = useCallback((groupId: string) => {
-    setCollapsedGroupIds((current) => {
+  // Toggles every lane in a group at once (the group header's own click, and the filter
+  // popup's per-group checkbox): if any of them are currently visible, hide them all; if
+  // they're all already hidden, show them all.
+  const toggleGroupVisibility = useCallback((group: LaneGroup) => {
+    setHiddenLaneIds((current) => {
       const next = new Set(current)
-      if (next.has(groupId)) next.delete(groupId)
-      else next.add(groupId)
+      const allHidden = group.laneIds.every((id) => next.has(id))
+      for (const id of group.laneIds) {
+        if (allHidden) next.delete(id)
+        else next.add(id)
+      }
+      return next
+    })
+  }, [])
+
+  const toggleLaneVisibility = useCallback((laneId: EventLane) => {
+    setHiddenLaneIds((current) => {
+      const next = new Set(current)
+      if (next.has(laneId)) next.delete(laneId)
+      else next.add(laneId)
       return next
     })
   }, [])
@@ -378,6 +417,48 @@ export function TimelinePane() {
           hidden
           onChange={handleCsvChange}
         />
+
+        <div className="timeline-pane__filter" ref={filterMenuRef}>
+          <button
+            type="button"
+            aria-expanded={filterMenuOpen}
+            onClick={() => setFilterMenuOpen((open) => !open)}
+          >
+            Filter
+          </button>
+          {filterMenuOpen && (
+            <div className="timeline-pane__filter-dropdown">
+              {groups.map((group) => {
+                const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneIds.has(id))
+                const allVisible = visibleLaneIds.length === group.laneIds.length
+                const noneVisible = visibleLaneIds.length === 0
+                return (
+                  <div key={group.id} className="timeline-pane__filter-group">
+                    <label className="timeline-pane__filter-item timeline-pane__filter-item--group">
+                      <TriStateCheckbox
+                        checked={allVisible}
+                        indeterminate={!allVisible && !noneVisible}
+                        onChange={() => toggleGroupVisibility(group)}
+                      />
+                      {group.label}
+                    </label>
+                    {group.laneIds.map((laneId) => (
+                      <label key={laneId} className="timeline-pane__filter-item timeline-pane__filter-item--lane">
+                        <input
+                          type="checkbox"
+                          checked={!hiddenLaneIds.has(laneId)}
+                          onChange={() => toggleLaneVisibility(laneId)}
+                        />
+                        {laneId === 'behaviour' ? 'Behaviour' : 'Tracking'}
+                      </label>
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
         <div className="timeline-pane__tools">
           <button
             type="button"
@@ -432,19 +513,16 @@ export function TimelinePane() {
           <div className="timeline-pane__legend">
             <div className="timeline-pane__legend-spacer" />
             {groups.map((group) => {
-              const collapsed = collapsedGroupIds.has(group.id)
+              const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneIds.has(id))
+              const collapsed = visibleLaneIds.length === 0
               return (
                 <Fragment key={group.id}>
-                  <div className="timeline-pane__group-header" onClick={() => toggleGroup(group.id)}>
+                  <div className="timeline-pane__group-header" onClick={() => toggleGroupVisibility(group)}>
                     <span className="timeline-pane__group-chevron">{collapsed ? '▸' : '▾'}</span>
                     <span className="timeline-pane__group-label">{group.label}</span>
                   </div>
-                  {!collapsed && (
-                    <>
-                      <div className="timeline-pane__lane-label">Behaviour</div>
-                      <div className="timeline-pane__lane-label">Tracking</div>
-                    </>
-                  )}
+                  {visibleLaneIds.includes('behaviour') && <div className="timeline-pane__lane-label">Behaviour</div>}
+                  {visibleLaneIds.includes('tracking') && <div className="timeline-pane__lane-label">Tracking</div>}
                 </Fragment>
               )
             })}
@@ -470,50 +548,50 @@ export function TimelinePane() {
               </div>
 
               {groups.map((group) => {
-                const collapsed = collapsedGroupIds.has(group.id)
+                const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneIds.has(id))
                 return (
                   <Fragment key={group.id}>
                     <div className="timeline-pane__group-row-spacer" />
-                    {!collapsed && (
-                      <>
-                        <div className="timeline-pane__track">
-                          {behaviourEvents.map((event) => (
-                            <div
-                              key={event.id}
-                              className={eventBarClassName(event)}
-                              title={behaviourTooltip(event)}
-                              onClick={(e) => handleBarClick('behaviour', event.id, event.start, e.clientX)}
-                              onPointerDown={(e) => handleEdgeDragStart('behaviour', event.id, e)}
-                              onPointerMove={handleEdgeDragMove}
-                              onPointerUp={handleEdgeDragEnd}
-                              style={{
-                                left: `${(event.start / duration) * 100}%`,
-                                width: `${((event.end - event.start) / duration) * 100}%`,
-                                background: analysisClassColor(analysisClassColors, event.analysisClass),
-                              }}
-                            />
-                          ))}
-                        </div>
+                    {visibleLaneIds.includes('behaviour') && (
+                      <div className="timeline-pane__track">
+                        {behaviourEvents.map((event) => (
+                          <div
+                            key={event.id}
+                            className={eventBarClassName(event)}
+                            title={behaviourTooltip(event)}
+                            onClick={(e) => handleBarClick('behaviour', event.id, event.start, e.clientX)}
+                            onPointerDown={(e) => handleEdgeDragStart('behaviour', event.id, e)}
+                            onPointerMove={handleEdgeDragMove}
+                            onPointerUp={handleEdgeDragEnd}
+                            style={{
+                              left: `${(event.start / duration) * 100}%`,
+                              width: `${((event.end - event.start) / duration) * 100}%`,
+                              background: analysisClassColor(analysisClassColors, event.analysisClass),
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
 
-                        <div className="timeline-pane__track">
-                          {trackingEvents.map((event) => (
-                            <div
-                              key={event.id}
-                              className={eventBarClassName(event)}
-                              title={trackingTooltip(event)}
-                              onClick={(e) => handleBarClick('tracking', event.id, event.start, e.clientX)}
-                              onPointerDown={(e) => handleEdgeDragStart('tracking', event.id, e)}
-                              onPointerMove={handleEdgeDragMove}
-                              onPointerUp={handleEdgeDragEnd}
-                              style={{
-                                left: `${(event.start / duration) * 100}%`,
-                                width: `${((event.end - event.start) / duration) * 100}%`,
-                                background: trackingColor(event.category),
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </>
+                    {visibleLaneIds.includes('tracking') && (
+                      <div className="timeline-pane__track">
+                        {trackingEvents.map((event) => (
+                          <div
+                            key={event.id}
+                            className={eventBarClassName(event)}
+                            title={trackingTooltip(event)}
+                            onClick={(e) => handleBarClick('tracking', event.id, event.start, e.clientX)}
+                            onPointerDown={(e) => handleEdgeDragStart('tracking', event.id, e)}
+                            onPointerMove={handleEdgeDragMove}
+                            onPointerUp={handleEdgeDragEnd}
+                            style={{
+                              left: `${(event.start / duration) * 100}%`,
+                              width: `${((event.end - event.start) / duration) * 100}%`,
+                              background: trackingColor(event.category),
+                            }}
+                          />
+                        ))}
+                      </div>
                     )}
                   </Fragment>
                 )

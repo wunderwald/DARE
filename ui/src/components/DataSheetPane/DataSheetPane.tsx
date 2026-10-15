@@ -4,6 +4,7 @@ import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timelineSelectors'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
+import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { parseAnnotationCsv } from '../TimelinePane/annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from '../TimelinePane/eventColors'
 import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
@@ -206,6 +207,23 @@ function Block({ block, left, width, viewportStartIndex, viewportEndIndex }: Blo
   )
 }
 
+interface TriStateCheckboxProps {
+  checked: boolean
+  indeterminate: boolean
+  onChange: () => void
+}
+
+// A plain checkbox's "indeterminate" visual (the dash state used here for "some but not
+// all of this group's columns are visible") isn't a prop — it's only ever settable
+// imperatively on the DOM node, hence the ref + effect instead of just passing it down.
+function TriStateCheckbox({ checked, indeterminate, onChange }: TriStateCheckboxProps) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate
+  }, [indeterminate])
+  return <input ref={ref} type="checkbox" checked={checked} onChange={onChange} />
+}
+
 export function DataSheetPane() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [scrollRefCallback, containerSize] = useElementSize<HTMLDivElement>()
@@ -223,7 +241,13 @@ export function DataSheetPane() {
     Object.fromEntries(COLUMNS.map((column) => [column.id, column.defaultWidth])),
   )
   const resizeStateRef = useRef<{ columnId: string; startX: number; startWidth: number } | null>(null)
-  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set())
+  // Which individual columns are hidden — not which groups are "collapsed": a group with
+  // zero visible columns renders as a folded stub (see leafSlots), so collapsing is just
+  // the derived special case of hiding every column in a group at once. The filter popup
+  // and the group header's own click both funnel through toggleGroupVisibility/
+  // toggleColumnVisibility below, so there's one source of truth for visibility.
+  const [hiddenColumnIds, setHiddenColumnIds] = useState<Set<string>>(() => new Set())
+  const [filterMenuOpen, setFilterMenuOpen, filterMenuRef] = useDismissableMenu<HTMLDivElement>()
 
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
@@ -245,32 +269,49 @@ export function DataSheetPane() {
     [csvFileName],
   )
 
-  const toggleGroup = useCallback((groupId: string) => {
-    setCollapsedGroupIds((current) => {
+  // Toggles every column in a group at once (the group header's own click, and the
+  // filter popup's per-group checkbox): if any of them are currently visible, hide them
+  // all; if they're all already hidden, show them all.
+  const toggleGroupVisibility = useCallback((group: ColumnGroup) => {
+    setHiddenColumnIds((current) => {
       const next = new Set(current)
-      if (next.has(groupId)) next.delete(groupId)
-      else next.add(groupId)
+      const allHidden = group.columnIds.every((id) => next.has(id))
+      for (const id of group.columnIds) {
+        if (allHidden) next.delete(id)
+        else next.add(id)
+      }
       return next
     })
   }, [])
 
-  // 'time' first, then each group's own columns (expanded) or a single collapsed-group
-  // stub (collapsed) — see LeafSlot. Collapsing never touches columnWidths itself, only
-  // which slots show up here, so a re-expanded column comes back at whatever width it
-  // had before.
+  const toggleColumnVisibility = useCallback((columnId: string) => {
+    setHiddenColumnIds((current) => {
+      const next = new Set(current)
+      if (next.has(columnId)) next.delete(columnId)
+      else next.add(columnId)
+      return next
+    })
+  }, [])
+
+  // 'time' first, then each group's own visible columns, or — once every one of a
+  // group's columns is hidden — a single collapsed-group stub (see LeafSlot) so the
+  // group's header still has somewhere to show its label. Hiding never touches
+  // columnWidths itself, only which slots show up here, so a re-shown column comes back
+  // at whatever width it had before.
   const leafSlots = useMemo<LeafSlot[]>(() => {
     const slots: LeafSlot[] = [{ id: 'time', width: columnWidths.time, kind: 'column' }]
     for (const group of groups) {
-      if (collapsedGroupIds.has(group.id)) {
+      const visibleColumnIds = group.columnIds.filter((id) => !hiddenColumnIds.has(id))
+      if (visibleColumnIds.length === 0) {
         slots.push({ id: group.id, width: COLLAPSED_GROUP_WIDTH, kind: 'collapsed-group' })
       } else {
-        for (const columnId of group.columnIds) {
+        for (const columnId of visibleColumnIds) {
           slots.push({ id: columnId, width: columnWidths[columnId], kind: 'column' })
         }
       }
     }
     return slots
-  }, [groups, collapsedGroupIds, columnWidths])
+  }, [groups, hiddenColumnIds, columnWidths])
 
   // Each slot's left offset is the running sum of the widths before it — never a
   // percentage of available space, so columns don't get squeezed as more are added;
@@ -455,6 +496,52 @@ export function DataSheetPane() {
         </button>
         <span className="data-sheet-pane__filename">{csvFileName ?? 'No events loaded'}</span>
         <input ref={fileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleCsvChange} />
+
+        <div className="data-sheet-pane__filter" ref={filterMenuRef}>
+          <button
+            type="button"
+            aria-expanded={filterMenuOpen}
+            onClick={() => setFilterMenuOpen((open) => !open)}
+          >
+            Filter
+          </button>
+          {filterMenuOpen && (
+            <div className="data-sheet-pane__filter-dropdown">
+              {groups.map((group) => {
+                const visibleColumnIds = group.columnIds.filter((id) => !hiddenColumnIds.has(id))
+                const allVisible = visibleColumnIds.length === group.columnIds.length
+                const noneVisible = visibleColumnIds.length === 0
+                return (
+                  <div key={group.id} className="data-sheet-pane__filter-group">
+                    <label className="data-sheet-pane__filter-item data-sheet-pane__filter-item--group">
+                      <TriStateCheckbox
+                        checked={allVisible}
+                        indeterminate={!allVisible && !noneVisible}
+                        onChange={() => toggleGroupVisibility(group)}
+                      />
+                      {group.label}
+                    </label>
+                    {group.columnIds.map((columnId) => {
+                      const column = COLUMNS.find((candidate) => candidate.id === columnId)
+                      if (!column) return null
+                      return (
+                        <label key={columnId} className="data-sheet-pane__filter-item data-sheet-pane__filter-item--column">
+                          <input
+                            type="checkbox"
+                            checked={!hiddenColumnIds.has(columnId)}
+                            onChange={() => toggleColumnVisibility(columnId)}
+                          />
+                          {column.label}
+                        </label>
+                      )
+                    })}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
         <label className="data-sheet-pane__auto-scroll">
           <input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} />
           Auto-scroll
@@ -479,16 +566,17 @@ export function DataSheetPane() {
             <div className="data-sheet-pane__row data-sheet-pane__row--group-header" style={{ width: totalContentWidth }}>
               <div className="data-sheet__cell" style={{ width: columnWidths.time }} />
               {groups.map((group) => {
-                const collapsed = collapsedGroupIds.has(group.id)
+                const visibleColumnIds = group.columnIds.filter((id) => !hiddenColumnIds.has(id))
+                const collapsed = visibleColumnIds.length === 0
                 const width = collapsed
                   ? COLLAPSED_GROUP_WIDTH
-                  : group.columnIds.reduce((sum, columnId) => sum + columnWidths[columnId], 0)
+                  : visibleColumnIds.reduce((sum, columnId) => sum + columnWidths[columnId], 0)
                 return (
                   <div
                     key={group.id}
                     className="data-sheet__cell data-sheet-pane__group-cell"
                     style={{ width }}
-                    onClick={() => toggleGroup(group.id)}
+                    onClick={() => toggleGroupVisibility(group)}
                   >
                     <span className="data-sheet-pane__group-chevron">{collapsed ? '▸' : '▾'}</span>
                     <span className="data-sheet-pane__group-label">{group.label}</span>

@@ -59,6 +59,54 @@
   cursor: default;
 }
 
+.timeline-pane__filter {
+  position: relative;
+}
+
+.timeline-pane__filter-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 180px;
+  background: #2a2a2a;
+  border: 1px solid #1b1b1b;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: 6px;
+  z-index: 20;
+}
+
+.timeline-pane__filter-group + .timeline-pane__filter-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #1b1b1b;
+}
+
+.timeline-pane__filter-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #d8d8d8;
+  cursor: pointer;
+}
+
+.timeline-pane__filter-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.timeline-pane__filter-item--group {
+  font-weight: 600;
+}
+
+.timeline-pane__filter-item--lane {
+  padding-left: 22px;
+  color: #b8b8b8;
+  font-weight: 400;
+}
+
 .timeline-pane__tools {
   display: flex;
   align-items: center;
