@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent as ReactPointerEvent, SVGProps } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
@@ -54,6 +54,17 @@ function eventBarClassName(event: {
   if (event.edited) classes.push('timeline-pane__bar--edited')
   if (event.valid !== null) classes.push(event.valid ? 'timeline-pane__bar--valid' : 'timeline-pane__bar--invalid')
   return classes.join(' ')
+}
+
+// A group of lanes belonging to one loaded file, shown under a single collapsible
+// super-header (like an Ableton group track) — mirrors ColumnGroup in DataSheetPane.
+// Only one group exists today (there's only ever one loaded file), but `laneIds` is a
+// list rather than two fixed fields so this is ready for a file to contribute its own
+// set of lanes once multi-file loading lands.
+interface LaneGroup {
+  id: string
+  label: string
+  laneIds: EventLane[]
 }
 
 type EditTool = 'pointer' | 'scissors' | 'slide-edge'
@@ -155,6 +166,25 @@ export function TimelinePane() {
   const resizeBehaviourEventEdge = useTimelineStore((state) => state.resizeBehaviourEventEdge)
 
   const focusEventDetails = useFocusEventDetails()
+
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set())
+
+  // Only one group exists today — the one loaded file — but this is a list so the
+  // rendering below already handles however many groups there'll be once multiple
+  // files can be loaded at once.
+  const groups = useMemo<LaneGroup[]>(
+    () => [{ id: csvFileName ?? 'file', label: csvFileName ?? 'File', laneIds: ['behaviour', 'tracking'] }],
+    [csvFileName],
+  )
+
+  const toggleGroup = useCallback((groupId: string) => {
+    setCollapsedGroupIds((current) => {
+      const next = new Set(current)
+      if (next.has(groupId)) next.delete(groupId)
+      else next.add(groupId)
+      return next
+    })
+  }, [])
 
   // Behaviour events are colored by analysis class, assigned in first-seen order.
   const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
@@ -401,8 +431,23 @@ export function TimelinePane() {
         <div className="timeline-pane__body">
           <div className="timeline-pane__legend">
             <div className="timeline-pane__legend-spacer" />
-            <div className="timeline-pane__lane-label">Behaviour</div>
-            <div className="timeline-pane__lane-label">Tracking</div>
+            {groups.map((group) => {
+              const collapsed = collapsedGroupIds.has(group.id)
+              return (
+                <Fragment key={group.id}>
+                  <div className="timeline-pane__group-header" onClick={() => toggleGroup(group.id)}>
+                    <span className="timeline-pane__group-chevron">{collapsed ? '▸' : '▾'}</span>
+                    <span className="timeline-pane__group-label">{group.label}</span>
+                  </div>
+                  {!collapsed && (
+                    <>
+                      <div className="timeline-pane__lane-label">Behaviour</div>
+                      <div className="timeline-pane__lane-label">Tracking</div>
+                    </>
+                  )}
+                </Fragment>
+              )
+            })}
           </div>
           <div ref={scrollRefCallback} className="timeline-pane__tracks-scroll">
             <div className={`timeline-pane__tracks timeline-pane__tracks--${tool}`} style={{ width: contentWidth }}>
@@ -424,43 +469,55 @@ export function TimelinePane() {
                 ))}
               </div>
 
-              <div className="timeline-pane__track">
-                {behaviourEvents.map((event) => (
-                  <div
-                    key={event.id}
-                    className={eventBarClassName(event)}
-                    title={behaviourTooltip(event)}
-                    onClick={(e) => handleBarClick('behaviour', event.id, event.start, e.clientX)}
-                    onPointerDown={(e) => handleEdgeDragStart('behaviour', event.id, e)}
-                    onPointerMove={handleEdgeDragMove}
-                    onPointerUp={handleEdgeDragEnd}
-                    style={{
-                      left: `${(event.start / duration) * 100}%`,
-                      width: `${((event.end - event.start) / duration) * 100}%`,
-                      background: analysisClassColor(analysisClassColors, event.analysisClass),
-                    }}
-                  />
-                ))}
-              </div>
+              {groups.map((group) => {
+                const collapsed = collapsedGroupIds.has(group.id)
+                return (
+                  <Fragment key={group.id}>
+                    <div className="timeline-pane__group-row-spacer" />
+                    {!collapsed && (
+                      <>
+                        <div className="timeline-pane__track">
+                          {behaviourEvents.map((event) => (
+                            <div
+                              key={event.id}
+                              className={eventBarClassName(event)}
+                              title={behaviourTooltip(event)}
+                              onClick={(e) => handleBarClick('behaviour', event.id, event.start, e.clientX)}
+                              onPointerDown={(e) => handleEdgeDragStart('behaviour', event.id, e)}
+                              onPointerMove={handleEdgeDragMove}
+                              onPointerUp={handleEdgeDragEnd}
+                              style={{
+                                left: `${(event.start / duration) * 100}%`,
+                                width: `${((event.end - event.start) / duration) * 100}%`,
+                                background: analysisClassColor(analysisClassColors, event.analysisClass),
+                              }}
+                            />
+                          ))}
+                        </div>
 
-              <div className="timeline-pane__track">
-                {trackingEvents.map((event) => (
-                  <div
-                    key={event.id}
-                    className={eventBarClassName(event)}
-                    title={trackingTooltip(event)}
-                    onClick={(e) => handleBarClick('tracking', event.id, event.start, e.clientX)}
-                    onPointerDown={(e) => handleEdgeDragStart('tracking', event.id, e)}
-                    onPointerMove={handleEdgeDragMove}
-                    onPointerUp={handleEdgeDragEnd}
-                    style={{
-                      left: `${(event.start / duration) * 100}%`,
-                      width: `${((event.end - event.start) / duration) * 100}%`,
-                      background: trackingColor(event.category),
-                    }}
-                  />
-                ))}
-              </div>
+                        <div className="timeline-pane__track">
+                          {trackingEvents.map((event) => (
+                            <div
+                              key={event.id}
+                              className={eventBarClassName(event)}
+                              title={trackingTooltip(event)}
+                              onClick={(e) => handleBarClick('tracking', event.id, event.start, e.clientX)}
+                              onPointerDown={(e) => handleEdgeDragStart('tracking', event.id, e)}
+                              onPointerMove={handleEdgeDragMove}
+                              onPointerUp={handleEdgeDragEnd}
+                              style={{
+                                left: `${(event.start / duration) * 100}%`,
+                                width: `${((event.end - event.start) / duration) * 100}%`,
+                                background: trackingColor(event.category),
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </Fragment>
+                )
+              })}
 
               <div className="timeline-pane__playhead" style={{ left: `${playheadLeft}px` }} />
             </div>

@@ -34,6 +34,32 @@ const COLUMNS: ColumnDef[] = [
   { id: 'tracking', label: 'Tracking', defaultWidth: 160 },
 ]
 
+// Fixed width for a collapsed group's header cell — unlike MIN_COLUMN_WIDTH (sized for
+// data columns), this needs room for a filename + chevron.
+const COLLAPSED_GROUP_WIDTH = 120
+
+// A group of columns belonging to one loaded file, shown under a single collapsible
+// super-header (like an Ableton group track) — 'time' is never part of a group, since
+// it's shared across every file. Only one group exists today (there's only ever one
+// loaded file), but `columnIds` is a list rather than two fixed fields so this is ready
+// for a file to contribute an arbitrary set of its own columns once multi-file loading
+// lands.
+interface ColumnGroup {
+  id: string
+  label: string
+  columnIds: string[]
+}
+
+// One entry per horizontally-visible slot in the header/content area, in left-to-right
+// order — 'time', then each group's own columns (expanded) or a single collapsed-group
+// stub (collapsed). columnOffsets/totalContentWidth fold over this instead of COLUMNS
+// directly, so a collapsed group's columns simply don't take up any space.
+interface LeafSlot {
+  id: string
+  width: number
+  kind: 'column' | 'collapsed-group'
+}
+
 /**
  * Column widths for the first time the table becomes visible at a known pane width: the
  * defaults if they already fit, otherwise shrunk proportionally to exactly fill the pane —
@@ -197,6 +223,7 @@ export function DataSheetPane() {
     Object.fromEntries(COLUMNS.map((column) => [column.id, column.defaultWidth])),
   )
   const resizeStateRef = useRef<{ columnId: string; startX: number; startWidth: number } | null>(null)
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set())
 
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
@@ -210,23 +237,55 @@ export function DataSheetPane() {
   const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
 
-  // Each column's left offset is the running sum of the widths before it — never a
+  // Only one group exists today — the one loaded file — but this is a list so the
+  // leafSlots/rendering below already handle however many groups there'll be once
+  // multiple files can be loaded at once.
+  const groups = useMemo<ColumnGroup[]>(
+    () => [{ id: csvFileName ?? 'file', label: csvFileName ?? 'File', columnIds: ['behaviour', 'tracking'] }],
+    [csvFileName],
+  )
+
+  const toggleGroup = useCallback((groupId: string) => {
+    setCollapsedGroupIds((current) => {
+      const next = new Set(current)
+      if (next.has(groupId)) next.delete(groupId)
+      else next.add(groupId)
+      return next
+    })
+  }, [])
+
+  // 'time' first, then each group's own columns (expanded) or a single collapsed-group
+  // stub (collapsed) — see LeafSlot. Collapsing never touches columnWidths itself, only
+  // which slots show up here, so a re-expanded column comes back at whatever width it
+  // had before.
+  const leafSlots = useMemo<LeafSlot[]>(() => {
+    const slots: LeafSlot[] = [{ id: 'time', width: columnWidths.time, kind: 'column' }]
+    for (const group of groups) {
+      if (collapsedGroupIds.has(group.id)) {
+        slots.push({ id: group.id, width: COLLAPSED_GROUP_WIDTH, kind: 'collapsed-group' })
+      } else {
+        for (const columnId of group.columnIds) {
+          slots.push({ id: columnId, width: columnWidths[columnId], kind: 'column' })
+        }
+      }
+    }
+    return slots
+  }, [groups, collapsedGroupIds, columnWidths])
+
+  // Each slot's left offset is the running sum of the widths before it — never a
   // percentage of available space, so columns don't get squeezed as more are added;
   // once they no longer all fit, the scroll container below just grows a scrollbar.
   const columnOffsets = useMemo(() => {
     const offsets: Record<string, number> = {}
     let cumulative = 0
-    for (const column of COLUMNS) {
-      offsets[column.id] = cumulative
-      cumulative += columnWidths[column.id]
+    for (const slot of leafSlots) {
+      offsets[slot.id] = cumulative
+      cumulative += slot.width
     }
     return offsets
-  }, [columnWidths])
+  }, [leafSlots])
 
-  const totalContentWidth = useMemo(
-    () => COLUMNS.reduce((sum, column) => sum + columnWidths[column.id], 0),
-    [columnWidths],
-  )
+  const totalContentWidth = useMemo(() => leafSlots.reduce((sum, slot) => sum + slot.width, 0), [leafSlots])
 
   // One block per event (not per frame) — found fresh from `frames` each time via
   // findRowRangeForEvent, so an edited event's block always reflects its current
@@ -417,22 +476,49 @@ export function DataSheetPane() {
       ) : (
         <div className="data-sheet-pane__table">
           <div ref={headerScrollRef} className="data-sheet-pane__header-scroll">
-            <div className="data-sheet-pane__row data-sheet-pane__row--header" style={{ width: totalContentWidth }}>
-              {COLUMNS.map((column) => (
-                <div
-                  key={column.id}
-                  className="data-sheet__cell data-sheet-pane__header-cell"
-                  style={{ width: columnWidths[column.id] }}
-                >
-                  {column.label}
+            <div className="data-sheet-pane__row data-sheet-pane__row--group-header" style={{ width: totalContentWidth }}>
+              <div className="data-sheet__cell" style={{ width: columnWidths.time }} />
+              {groups.map((group) => {
+                const collapsed = collapsedGroupIds.has(group.id)
+                const width = collapsed
+                  ? COLLAPSED_GROUP_WIDTH
+                  : group.columnIds.reduce((sum, columnId) => sum + columnWidths[columnId], 0)
+                return (
                   <div
-                    className="data-sheet-pane__resize-handle"
-                    onPointerDown={(event) => handleResizePointerDown(column.id, event)}
-                    onPointerMove={handleResizePointerMove}
-                    onPointerUp={handleResizePointerUp}
-                  />
-                </div>
-              ))}
+                    key={group.id}
+                    className="data-sheet__cell data-sheet-pane__group-cell"
+                    style={{ width }}
+                    onClick={() => toggleGroup(group.id)}
+                  >
+                    <span className="data-sheet-pane__group-chevron">{collapsed ? '▸' : '▾'}</span>
+                    <span className="data-sheet-pane__group-label">{group.label}</span>
+                  </div>
+                )
+              })}
+            </div>
+            <div className="data-sheet-pane__row data-sheet-pane__row--header" style={{ width: totalContentWidth }}>
+              {leafSlots.map((slot) => {
+                if (slot.kind === 'collapsed-group') {
+                  return <div key={slot.id} className="data-sheet__cell data-sheet-pane__group-filler" style={{ width: slot.width }} />
+                }
+                const column = COLUMNS.find((candidate) => candidate.id === slot.id)
+                if (!column) return null
+                return (
+                  <div
+                    key={column.id}
+                    className="data-sheet__cell data-sheet-pane__header-cell"
+                    style={{ width: slot.width }}
+                  >
+                    {column.label}
+                    <div
+                      className="data-sheet-pane__resize-handle"
+                      onPointerDown={(event) => handleResizePointerDown(column.id, event)}
+                      onPointerMove={handleResizePointerMove}
+                      onPointerUp={handleResizePointerUp}
+                    />
+                  </div>
+                )
+              })}
             </div>
           </div>
 
@@ -462,34 +548,41 @@ export function DataSheetPane() {
                 )
               })}
 
-              {behaviourBlocks.map((block) => (
-                <Block
-                  key={block.id}
-                  block={block}
-                  left={columnOffsets[block.column]}
-                  width={columnWidths[block.column]}
-                  viewportStartIndex={viewportStartIndex}
-                  viewportEndIndex={viewportEndIndex}
-                />
-              ))}
-              {trackingBlocks.map((block) => (
-                <Block
-                  key={block.id}
-                  block={block}
-                  left={columnOffsets[block.column]}
-                  width={columnWidths[block.column]}
-                  viewportStartIndex={viewportStartIndex}
-                  viewportEndIndex={viewportEndIndex}
-                />
-              ))}
+              {behaviourBlocks.map((block) => {
+                // Column belongs to a collapsed group — nothing to draw it against.
+                if (columnOffsets[block.column] === undefined) return null
+                return (
+                  <Block
+                    key={block.id}
+                    block={block}
+                    left={columnOffsets[block.column]}
+                    width={columnWidths[block.column]}
+                    viewportStartIndex={viewportStartIndex}
+                    viewportEndIndex={viewportEndIndex}
+                  />
+                )
+              })}
+              {trackingBlocks.map((block) => {
+                if (columnOffsets[block.column] === undefined) return null
+                return (
+                  <Block
+                    key={block.id}
+                    block={block}
+                    left={columnOffsets[block.column]}
+                    width={columnWidths[block.column]}
+                    viewportStartIndex={viewportStartIndex}
+                    viewportEndIndex={viewportEndIndex}
+                  />
+                )
+              })}
 
               {currentIndex >= 0 && (
                 <div
                   className="data-sheet-pane__playhead"
                   style={{
                     top: currentIndex * ROW_HEIGHT + ROW_HEIGHT / 2,
-                    left: columnOffsets.behaviour,
-                    width: totalContentWidth - columnOffsets.behaviour,
+                    left: columnOffsets.time + columnWidths.time,
+                    width: totalContentWidth - (columnOffsets.time + columnWidths.time),
                   }}
                 />
               )}

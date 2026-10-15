@@ -145,6 +145,46 @@
   color: #b8b8b8;
 }
 
+/* Spans a file's lanes, one level above the ordinary lane labels — like an Ableton group
+   track header. Click toggles collapse. Its height must match
+   .timeline-pane__group-row-spacer below so the legend and tracks columns stay aligned. */
+.timeline-pane__group-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  background: #262626;
+  border-bottom: 1px solid #141414;
+  font-size: 11px;
+  color: #b8b8b8;
+  cursor: pointer;
+  user-select: none;
+}
+
+.timeline-pane__group-header:hover {
+  background: #2e2e2e;
+}
+
+.timeline-pane__group-chevron {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: #8a8a8a;
+}
+
+.timeline-pane__group-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Blank row in the tracks column matching .timeline-pane__group-header's height, so a
+   group's lane rows start at the same vertical position in both columns. */
+.timeline-pane__group-row-spacer {
+  height: 24px;
+  border-bottom: 1px solid #141414;
+}
+
 .timeline-pane__tracks-scroll {
   flex: 1 1 auto;
   min-width: 0;

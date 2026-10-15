@@ -111,6 +111,45 @@
   padding: 6px 8px;
 }
 
+/* Spans a file's columns, one level above the ordinary column header row — like an
+   Ableton group track header. Click toggles collapse (see .data-sheet-pane__group-cell). */
+.data-sheet-pane__row--group-header {
+  flex: 0 0 auto;
+  background: #262626;
+  border-bottom: 1px solid #141414;
+  font-size: 11px;
+  color: #b8b8b8;
+}
+
+.data-sheet-pane__group-cell {
+  padding: 5px 8px;
+  gap: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.data-sheet-pane__group-cell:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.data-sheet-pane__group-chevron {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: #8a8a8a;
+}
+
+.data-sheet-pane__group-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Dead space under a collapsed group's header label — its columns aren't in leafSlots at
+   all while collapsed, so there's nothing to render here but a matching-width filler,
+   keeping both header rows a constant height regardless of collapse state. */
+.data-sheet-pane__group-filler {
+  background: #1a1a1a;
+}
+
 /* No scrollbar of its own — its scrollLeft is only ever set programmatically, in lockstep
    with the body below, so a column's header stays aligned with its data no matter how far
    you've scrolled horizontally. overflow:hidden (rather than visible) is what lets content
