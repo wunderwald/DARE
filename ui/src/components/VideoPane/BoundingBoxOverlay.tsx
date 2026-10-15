@@ -104,8 +104,13 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
     }
 
     update()
+    // Observes both: the video's own rendered box can stay the same size while still
+    // shifting position within the stage (e.g. the stage's height changes but the video
+    // stays width-constrained, so it just re-centers vertically) — that alone wouldn't
+    // fire a video-only observer, leaving `rect` stale relative to the stage.
     const observer = new ResizeObserver(update)
     observer.observe(video)
+    observer.observe(stage)
     video.addEventListener('loadedmetadata', update)
     return () => {
       observer.disconnect()
