@@ -88,6 +88,10 @@
 }
 
 .data-sheet-pane__table {
+  /* Single source of truth for the Time column's width, shared by the header's grid and
+     the body's absolutely-positioned rows/blocks so the two always line up exactly. */
+  --data-sheet-time-width: 76px;
+
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -96,7 +100,7 @@
 
 .data-sheet-pane__row {
   display: grid;
-  grid-template-columns: 76px 1fr 1fr;
+  grid-template-columns: var(--data-sheet-time-width) 1fr 1fr;
 }
 
 .data-sheet-pane__row--header {
@@ -112,15 +116,18 @@
   padding: 6px 8px;
 }
 
-.data-sheet-pane__row--current {
-  background: #2a3f5f;
-}
-
 .data-sheet-pane__scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+}
+
+/* Positioning context for the body: frame rows (virtualized) and event blocks (not
+   virtualized — there are only ever a handful) are all absolutely positioned within it by
+   row index * ROW_HEIGHT, so they line up regardless of which ones are actually rendered. */
+.data-sheet-pane__content {
+  position: relative;
 }
 
 .data-sheet__cell {
@@ -137,29 +144,78 @@
 .data-sheet__cell--time {
   font: 11px ui-monospace, Menlo, monospace;
   color: #a8a8a8;
+}
+
+.data-sheet-pane__time-row {
+  position: absolute;
+  left: 0;
+  width: var(--data-sheet-time-width);
+  box-sizing: border-box;
   cursor: pointer;
 }
 
-.data-sheet__cell--clickable {
-  cursor: pointer;
-}
-
-.data-sheet__cell--clickable:hover {
+.data-sheet-pane__time-row:hover {
   background: rgba(255, 255, 255, 0.06);
 }
 
-.data-sheet__cell-label {
+.data-sheet-pane__time-row--current {
+  background: #2a3f5f;
+}
+
+/* One block per event, spanning from its first row to its last — not one mark per frame. */
+.data-sheet__block {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 12px;
+  color: #fff;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.45);
+}
+
+.data-sheet__block:hover {
+  filter: brightness(1.15);
+}
+
+/* unusable/unclear: same dimmed treatment used for these everywhere else (Timeline, bbox overlay). */
+.data-sheet__block--flagged {
+  filter: grayscale(0.85) brightness(0.65);
+}
+
+.data-sheet__block--flagged:hover {
+  filter: grayscale(0.85) brightness(0.8);
+}
+
+.data-sheet__block--behaviour {
+  left: var(--data-sheet-time-width);
+  right: calc((100% - var(--data-sheet-time-width)) / 2);
+}
+
+.data-sheet__block--tracking {
+  left: calc(var(--data-sheet-time-width) + (100% - var(--data-sheet-time-width)) / 2);
+  right: 0;
+}
+
+.data-sheet__block-label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.data-sheet__chip {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  flex: 0 0 auto;
-}
-
-.data-sheet__chip--flagged {
-  filter: grayscale(0.85) brightness(0.65);
+/* Current-frame marker spanning the two event columns — the Time column gets its own
+   highlighted cell instead (.data-sheet-pane__time-row--current), matching how the rest of
+   the app marks "now" (Timeline, Video, Spectrogram) with a thin line rather than a filled band. */
+.data-sheet-pane__playhead {
+  position: absolute;
+  left: var(--data-sheet-time-width);
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
+  background: #ff5c5c;
+  pointer-events: none;
+  z-index: 5;
 }

@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, UIEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
-import type { AnnotationFrame } from '../../store/timelineStore'
-import { findFrameIndexAtTime } from '../../store/timelineSelectors'
+import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timelineSelectors'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { parseAnnotationCsv } from '../TimelinePane/annotationCsv'
-import { analysisClassColor, buildAnalysisClassColorMap, stateColor } from '../TimelinePane/eventColors'
+import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from '../TimelinePane/eventColors'
 import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
 import './DataSheetPane.css'
 
@@ -42,22 +41,39 @@ function useElementHeight<T extends HTMLElement>() {
   return [refCallback, height] as const
 }
 
-interface CellProps {
-  label: string | null
+interface EventBlock {
+  id: string
+  column: 'behaviour' | 'tracking'
+  label: string
   color: string
   flagged: boolean
-  onClick?: () => void
+  tooltip: string
+  startIndex: number
+  endIndex: number
+  onClick: () => void
 }
 
-function Cell({ label, color, flagged, onClick }: CellProps) {
+function Block({ block }: { block: EventBlock }) {
+  const className = [
+    'data-sheet__block',
+    `data-sheet__block--${block.column}`,
+    block.flagged && 'data-sheet__block--flagged',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <div className={onClick ? 'data-sheet__cell data-sheet__cell--clickable' : 'data-sheet__cell'} onClick={onClick}>
-      {label !== null && (
-        <>
-          <span className={flagged ? 'data-sheet__chip data-sheet__chip--flagged' : 'data-sheet__chip'} style={{ background: color }} />
-          <span className="data-sheet__cell-label">{label}</span>
-        </>
-      )}
+    <div
+      className={className}
+      style={{
+        top: block.startIndex * ROW_HEIGHT,
+        height: (block.endIndex - block.startIndex + 1) * ROW_HEIGHT,
+        background: block.color,
+      }}
+      title={block.tooltip}
+      onClick={block.onClick}
+    >
+      <span className="data-sheet__block-label">{block.label}</span>
     </div>
   )
 }
@@ -73,6 +89,7 @@ export function DataSheetPane() {
 
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
+  const trackingEvents = useTimelineStore((state) => state.trackingEvents)
   const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
   const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
   const currentTime = usePlaybackStore((state) => state.currentTime)
@@ -81,6 +98,57 @@ export function DataSheetPane() {
 
   const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
+
+  // One block per event (not per frame) — found fresh from `frames` each time via
+  // findRowRangeForEvent, so an edited event's block always reflects its current
+  // boundary rather than relying on frameStart/frameEnd. There are only ever a
+  // handful of events (tens to low hundreds), so unlike the frame rows below,
+  // these don't need to be virtualized.
+  const trackingBlocks = useMemo<EventBlock[]>(() => {
+    const blocks: EventBlock[] = []
+    for (const event of trackingEvents) {
+      const range = findRowRangeForEvent(frames, event)
+      if (!range) continue
+      blocks.push({
+        id: event.id,
+        column: 'tracking',
+        label: event.state,
+        color: trackingColor(event.category),
+        flagged: event.unusable || event.unclear,
+        tooltip: `${event.state}  ${formatTime(event.start)}–${formatTime(event.end)}`,
+        startIndex: range.startIndex,
+        endIndex: range.endIndex,
+        onClick: () => {
+          controller?.seek(event.start)
+          focusEventDetails('tracking')
+        },
+      })
+    }
+    return blocks
+  }, [frames, trackingEvents, controller, focusEventDetails])
+
+  const behaviourBlocks = useMemo<EventBlock[]>(() => {
+    const blocks: EventBlock[] = []
+    for (const event of behaviourEvents) {
+      const range = findRowRangeForEvent(frames, event)
+      if (!range) continue
+      blocks.push({
+        id: event.id,
+        column: 'behaviour',
+        label: event.behaviour,
+        color: analysisClassColor(analysisClassColors, event.analysisClass),
+        flagged: event.unusable || event.unclear,
+        tooltip: `${event.behaviour}${event.analysisClass ? ` (${event.analysisClass})` : ''}  ${formatTime(event.start)}–${formatTime(event.end)}`,
+        startIndex: range.startIndex,
+        endIndex: range.endIndex,
+        onClick: () => {
+          controller?.seek(event.start)
+          focusEventDetails('behaviour')
+        },
+      })
+    }
+    return blocks
+  }, [frames, behaviourEvents, analysisClassColors, controller, focusEventDetails])
 
   // Combines the scroll-ref callback (for the height observer above) with
   // capturing the actual element, since the auto-scroll effect and the
@@ -138,11 +206,6 @@ export function DataSheetPane() {
     }
   }
 
-  const handleRowClick = (frame: AnnotationFrame, lane?: 'tracking' | 'behaviour') => {
-    controller?.seek(frame.timeS)
-    if (lane) focusEventDetails(lane)
-  }
-
   const totalHeight = frames.length * ROW_HEIGHT
   const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN)
   const visibleCount = Math.ceil(containerHeight / ROW_HEIGHT) + OVERSCAN * 2
@@ -184,38 +247,39 @@ export function DataSheetPane() {
           </div>
 
           <div ref={setScrollElement} className="data-sheet-pane__scroll" onScroll={handleScroll}>
-            <div style={{ height: startIndex * ROW_HEIGHT }} />
-            {visibleFrames.map((frame, i) => {
-              const index = startIndex + i
-              return (
-                <div
-                  key={frame.frameIdx}
-                  className={
-                    index === currentIndex
-                      ? 'data-sheet-pane__row data-sheet-pane__row--current'
-                      : 'data-sheet-pane__row'
-                  }
-                  style={{ height: ROW_HEIGHT }}
-                >
-                  <div className="data-sheet__cell data-sheet__cell--time" onClick={() => handleRowClick(frame)}>
+            <div className="data-sheet-pane__content" style={{ height: totalHeight }}>
+              {visibleFrames.map((frame, i) => {
+                const index = startIndex + i
+                return (
+                  <div
+                    key={frame.frameIdx}
+                    className={
+                      index === currentIndex
+                        ? 'data-sheet__cell data-sheet__cell--time data-sheet-pane__time-row data-sheet-pane__time-row--current'
+                        : 'data-sheet__cell data-sheet__cell--time data-sheet-pane__time-row'
+                    }
+                    style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
+                    onClick={() => controller?.seek(frame.timeS)}
+                  >
                     {formatTime(frame.timeS)}
                   </div>
-                  <Cell
-                    label={frame.behaviour}
-                    color={analysisClassColor(analysisClassColors, frame.analysisClass)}
-                    flagged={frame.unusable || frame.unclear}
-                    onClick={frame.behaviour !== null ? () => handleRowClick(frame, 'behaviour') : undefined}
-                  />
-                  <Cell
-                    label={frame.bbox !== null ? frame.state : null}
-                    color={stateColor(frame.state)}
-                    flagged={frame.unusable || frame.unclear}
-                    onClick={frame.bbox !== null ? () => handleRowClick(frame, 'tracking') : undefined}
-                  />
-                </div>
-              )
-            })}
-            <div style={{ height: Math.max(0, totalHeight - endIndex * ROW_HEIGHT) }} />
+                )
+              })}
+
+              {behaviourBlocks.map((block) => (
+                <Block key={block.id} block={block} />
+              ))}
+              {trackingBlocks.map((block) => (
+                <Block key={block.id} block={block} />
+              ))}
+
+              {currentIndex >= 0 && (
+                <div
+                  className="data-sheet-pane__playhead"
+                  style={{ top: currentIndex * ROW_HEIGHT + ROW_HEIGHT / 2 }}
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

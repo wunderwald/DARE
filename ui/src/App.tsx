@@ -2,12 +2,12 @@ import './App.css'
 import { DockviewLayout } from './components/DockviewLayout/DockviewLayout'
 import { TitleBar } from './components/TitleBar/TitleBar'
 import { useTransportShortcuts } from './hooks/useTransportShortcuts'
-//import { useDevTestData } from './hooks/useDevTestData'
+import { useDevTestData } from './hooks/useDevTestData'
 import { useAudioDecoder } from './hooks/useAudioDecoder'
 
 function App() {
   useTransportShortcuts()
-  //useDevTestData()
+  useDevTestData()
   useAudioDecoder()
 
   return (

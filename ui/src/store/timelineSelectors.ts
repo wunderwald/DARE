@@ -36,6 +36,30 @@ export function findActiveEvent<T extends RangedEvent>(events: T[], time: number
 }
 
 /**
+ * The inclusive row-index range of `frames` covered by an event's [start, end) time span —
+ * found fresh from `frames` rather than trusting the event's own frameStart/frameEnd, which
+ * only reflect where it stood at CSV-parse time and go stale the moment its boundary is cut
+ * or dragged (an edited boundary can also land between two frames rather than exactly on
+ * one, which the two "nudge forward" loops below account for). Returns null if the event's
+ * span doesn't actually contain any frame (e.g. an edit shrank it past the point of being
+ * meaningful) rather than drawing a degenerate block.
+ */
+export function findRowRangeForEvent(
+  frames: AnnotationFrame[],
+  event: RangedEvent,
+): { startIndex: number; endIndex: number } | null {
+  let startIndex = findFrameIndexAtTime(frames, event.start)
+  if (startIndex < 0) return null
+  while (startIndex < frames.length && frames[startIndex].timeS < event.start) startIndex += 1
+  if (startIndex >= frames.length || frames[startIndex].timeS >= event.end) return null
+
+  let endIndex = startIndex
+  while (endIndex + 1 < frames.length && frames[endIndex + 1].timeS < event.end) endIndex += 1
+
+  return { startIndex, endIndex }
+}
+
+/**
  * Up to `size` frames centered on `centerIndex`, clamped to the array bounds
  * (so a center near either end still returns as many frames as possible,
  * just off-center). Returns the slice plus the center frame's offset within it.
