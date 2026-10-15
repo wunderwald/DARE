@@ -166,13 +166,9 @@
 .data-sheet__block {
   position: absolute;
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  padding: 0 8px;
-  font-size: 12px;
   color: #fff;
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
-  overflow: hidden;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
   border-bottom: 1px solid rgba(0, 0, 0, 0.45);
@@ -201,9 +197,39 @@
   right: 0;
 }
 
+/* Sticky instead of just vertically centered in the block's own box: a short event's
+   label sits at its natural position, but a long event's label stays on screen as you
+   scroll through it, clamped to the block's own top/bottom edges like any sticky element
+   (so it still scrolls away normally once the block itself leaves view). */
+.data-sheet__block-label-wrap {
+  position: sticky;
+  top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  overflow: hidden;
+}
+
 .data-sheet__block-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Shown only when the block's start/end actually lies beyond the currently visible rows —
+   makes it unambiguous that the event continues further, not just that the block is tall. */
+.data-sheet__block-continues {
+  flex: 0 0 auto;
+  font-size: 9px;
+  line-height: 1;
+}
+
+.data-sheet__block-continues--bottom {
+  position: sticky;
+  bottom: 2px;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 8px;
 }
 
 /* Current-frame marker spanning the two event columns — the Time column gets its own

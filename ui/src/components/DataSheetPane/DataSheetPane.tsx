@@ -53,7 +53,15 @@ interface EventBlock {
   onClick: () => void
 }
 
-function Block({ block }: { block: EventBlock }) {
+interface BlockProps {
+  block: EventBlock
+  /** The actually-visible row range (no overscan padding) — used only to decide whether to
+   * show the "continues beyond what's visible" arrows, not to decide what gets rendered. */
+  viewportStartIndex: number
+  viewportEndIndex: number
+}
+
+function Block({ block, viewportStartIndex, viewportEndIndex }: BlockProps) {
   const className = [
     'data-sheet__block',
     `data-sheet__block--${block.column}`,
@@ -61,6 +69,9 @@ function Block({ block }: { block: EventBlock }) {
   ]
     .filter(Boolean)
     .join(' ')
+
+  const continuesAbove = block.startIndex < viewportStartIndex
+  const continuesBelow = block.endIndex > viewportEndIndex
 
   return (
     <div
@@ -73,7 +84,15 @@ function Block({ block }: { block: EventBlock }) {
       title={block.tooltip}
       onClick={block.onClick}
     >
-      <span className="data-sheet__block-label">{block.label}</span>
+      {/* Sticky rather than vertically centered in the block's own (possibly much taller
+          than the viewport) box, so the label stays on screen no matter how far into a
+          long event you've scrolled — it can only ever sit within this block's own bounds,
+          so it still scrolls away normally once the block itself leaves view. */}
+      <div className="data-sheet__block-label-wrap">
+        {continuesAbove && <span className="data-sheet__block-continues">▲</span>}
+        <span className="data-sheet__block-label">{block.label}</span>
+      </div>
+      {continuesBelow && <div className="data-sheet__block-continues data-sheet__block-continues--bottom">▼</div>}
     </div>
   )
 }
@@ -207,7 +226,12 @@ export function DataSheetPane() {
   }
 
   const totalHeight = frames.length * ROW_HEIGHT
-  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN)
+  // The true visible row range (no overscan padding) — only used to decide whether a
+  // block's "continues beyond what's visible" arrows should show.
+  const viewportStartIndex = Math.floor(scrollTop / ROW_HEIGHT)
+  const viewportEndIndex = Math.ceil((scrollTop + containerHeight) / ROW_HEIGHT) - 1
+
+  const startIndex = Math.max(0, viewportStartIndex - OVERSCAN)
   const visibleCount = Math.ceil(containerHeight / ROW_HEIGHT) + OVERSCAN * 2
   const endIndex = Math.min(frames.length, startIndex + visibleCount)
   const visibleFrames = frames.slice(startIndex, endIndex)
@@ -267,10 +291,20 @@ export function DataSheetPane() {
               })}
 
               {behaviourBlocks.map((block) => (
-                <Block key={block.id} block={block} />
+                <Block
+                  key={block.id}
+                  block={block}
+                  viewportStartIndex={viewportStartIndex}
+                  viewportEndIndex={viewportEndIndex}
+                />
               ))}
               {trackingBlocks.map((block) => (
-                <Block key={block.id} block={block} />
+                <Block
+                  key={block.id}
+                  block={block}
+                  viewportStartIndex={viewportStartIndex}
+                  viewportEndIndex={viewportEndIndex}
+                />
               ))}
 
               {currentIndex >= 0 && (
