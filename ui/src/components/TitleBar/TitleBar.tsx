@@ -6,7 +6,11 @@ import { useLayoutStore } from '../../store/layoutStore'
 import { fetchDefaultLayout } from '../../panes/layoutPersistence'
 import './TitleBar.css'
 
-const addablePanes = paneRegistry.filter((definition) => definition.removable)
+// Every registered pane is listed, including the non-removable Video Player — it's
+// always docked (singleton, never closed), so the same singleton+docked check below that
+// greys out I/O once it's already open naturally keeps Video permanently greyed out too,
+// rather than hiding it from the menu entirely.
+const addablePanes = paneRegistry
 
 export function TitleBar() {
   const [menuOpen, setMenuOpen] = useState(false)
