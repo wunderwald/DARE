@@ -12,23 +12,44 @@
                 {
                   "type": "leaf",
                   "data": {
-                    "views": ["pane-video"],
+                    "views": [
+                      "pane-video"
+                    ],
                     "activeView": "pane-video",
                     "id": "1"
                   },
-                  "size": 1280
+                  "size": 1153
                 },
                 {
-                  "type": "leaf",
-                  "data": {
-                    "views": ["pane-data-sheet"],
-                    "activeView": "pane-data-sheet",
-                    "id": "4"
-                  },
-                  "size": 320
+                  "type": "branch",
+                  "data": [
+                    {
+                      "type": "leaf",
+                      "data": {
+                        "views": [
+                          "pane-io"
+                        ],
+                        "activeView": "pane-io",
+                        "id": "5"
+                      },
+                      "size": 256
+                    },
+                    {
+                      "type": "leaf",
+                      "data": {
+                        "views": [
+                          "pane-data-sheet"
+                        ],
+                        "activeView": "pane-data-sheet",
+                        "id": "4"
+                      },
+                      "size": 300
+                    }
+                  ],
+                  "size": 359
                 }
               ],
-              "size": 683
+              "size": 556
             },
             {
               "type": "branch",
@@ -36,32 +57,36 @@
                 {
                   "type": "leaf",
                   "data": {
-                    "views": ["pane-timeline"],
+                    "views": [
+                      "pane-timeline"
+                    ],
                     "activeView": "pane-timeline",
                     "id": "2"
                   },
-                  "size": 1067
+                  "size": 1008
                 },
                 {
                   "type": "leaf",
                   "data": {
-                    "views": ["pane-event-details"],
+                    "views": [
+                      "pane-event-details"
+                    ],
                     "activeView": "pane-event-details",
                     "id": "3"
                   },
-                  "size": 533
+                  "size": 504
                 }
               ],
-              "size": 284
+              "size": 273
             }
           ],
-          "size": 1600
+          "size": 1512
         }
       ],
-      "size": 967
+      "size": 829
     },
-    "width": 1600,
-    "height": 967,
+    "width": 1512,
+    "height": 829,
     "orientation": "HORIZONTAL"
   },
   "panels": {
@@ -77,18 +102,6 @@
       },
       "title": "Video Player"
     },
-    "pane-timeline": {
-      "id": "pane-timeline",
-      "contentComponent": "timeline",
-      "tabComponent": "props.defaultTabComponent",
-      "params": {
-        "title": "Timeline",
-        "icon": "timeline",
-        "removable": true,
-        "readOnly": true
-      },
-      "title": "Timeline"
-    },
     "pane-data-sheet": {
       "id": "pane-data-sheet",
       "contentComponent": "dataSheet",
@@ -101,6 +114,18 @@
       },
       "title": "Data Sheet"
     },
+    "pane-timeline": {
+      "id": "pane-timeline",
+      "contentComponent": "timeline",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Timeline",
+        "icon": "timeline",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Timeline"
+    },
     "pane-event-details": {
       "id": "pane-event-details",
       "contentComponent": "eventDetails",
@@ -112,7 +137,19 @@
         "readOnly": false
       },
       "title": "Event Details"
+    },
+    "pane-io": {
+      "id": "pane-io",
+      "contentComponent": "ioPane",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "I/O",
+        "icon": "io",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "I/O"
     }
   },
-  "activeGroup": "2"
+  "activeGroup": "5"
 }
