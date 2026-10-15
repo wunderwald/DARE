@@ -140,13 +140,6 @@ button.timeline-pane__filter-button {
   min-width: 26px;
 }
 
-.timeline-pane__filename {
-  font-size: 12px;
-  color: #8f8f8f;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .timeline-pane__placeholder {
   flex: 1 1 auto;

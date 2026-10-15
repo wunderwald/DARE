@@ -386,8 +386,6 @@ export function TimelinePane() {
   return (
     <div className="timeline-pane">
       <div className="timeline-pane__toolbar">
-        <span className="timeline-pane__filename">{csvFileName ?? 'No events loaded'}</span>
-
         <div className="timeline-pane__filter" ref={filterMenuRef}>
           <button
             type="button"
