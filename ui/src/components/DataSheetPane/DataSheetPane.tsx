@@ -13,6 +13,24 @@ const ROW_HEIGHT = 24
 // Extra rows rendered above/below the visible window so fast scrolling
 // doesn't show blank space for a frame before the next render catches up.
 const OVERSCAN = 6
+// Enforced while dragging a resize handle — keeps a column from shrinking to
+// the point of being useless once there are more of them to fit.
+const MIN_COLUMN_WIDTH = 60
+
+interface ColumnDef {
+  id: string
+  label: string
+  defaultWidth: number
+}
+
+// Ordered left-to-right. Adding a future column is just adding an entry here — resizing,
+// the minimum width, and horizontal scrolling below are all generic over however many
+// there are, rather than assuming exactly these two event columns.
+const COLUMNS: ColumnDef[] = [
+  { id: 'time', label: 'Time', defaultWidth: 76 },
+  { id: 'behaviour', label: 'Behaviour', defaultWidth: 160 },
+  { id: 'tracking', label: 'Tracking', defaultWidth: 160 },
+]
 
 function formatTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
@@ -43,7 +61,8 @@ function useElementHeight<T extends HTMLElement>() {
 
 interface EventBlock {
   id: string
-  column: 'behaviour' | 'tracking'
+  /** Which column (by id) this event belongs in — used to look up its left/width. */
+  column: string
   label: string
   color: string
   flagged: boolean
@@ -55,20 +74,16 @@ interface EventBlock {
 
 interface BlockProps {
   block: EventBlock
+  left: number
+  width: number
   /** The actually-visible row range (no overscan padding) — used only to decide whether to
    * show the "continues beyond what's visible" arrows, not to decide what gets rendered. */
   viewportStartIndex: number
   viewportEndIndex: number
 }
 
-function Block({ block, viewportStartIndex, viewportEndIndex }: BlockProps) {
-  const className = [
-    'data-sheet__block',
-    `data-sheet__block--${block.column}`,
-    block.flagged && 'data-sheet__block--flagged',
-  ]
-    .filter(Boolean)
-    .join(' ')
+function Block({ block, left, width, viewportStartIndex, viewportEndIndex }: BlockProps) {
+  const className = block.flagged ? 'data-sheet__block data-sheet__block--flagged' : 'data-sheet__block'
 
   const continuesAbove = block.startIndex < viewportStartIndex
   const continuesBelow = block.endIndex > viewportEndIndex
@@ -79,6 +94,8 @@ function Block({ block, viewportStartIndex, viewportEndIndex }: BlockProps) {
       style={{
         top: block.startIndex * ROW_HEIGHT,
         height: (block.endIndex - block.startIndex + 1) * ROW_HEIGHT,
+        left,
+        width,
         background: block.color,
       }}
       title={block.tooltip}
@@ -101,9 +118,17 @@ export function DataSheetPane() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [scrollRefCallback, containerHeight] = useElementHeight<HTMLDivElement>()
   const scrollElementRef = useRef<HTMLDivElement | null>(null)
+  // The header's own horizontal scroll is never user-driven (see the CSS: overflow is
+  // hidden there) — it only ever moves because the body's onScroll below sets it, so
+  // there's no feedback loop to guard against.
+  const headerScrollRef = useRef<HTMLDivElement>(null)
 
   const [scrollTop, setScrollTop] = useState(0)
   const [autoScroll, setAutoScroll] = useState(true)
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() =>
+    Object.fromEntries(COLUMNS.map((column) => [column.id, column.defaultWidth])),
+  )
+  const resizeStateRef = useRef<{ columnId: string; startX: number; startWidth: number } | null>(null)
 
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
@@ -116,6 +141,24 @@ export function DataSheetPane() {
 
   const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
+
+  // Each column's left offset is the running sum of the widths before it — never a
+  // percentage of available space, so columns don't get squeezed as more are added;
+  // once they no longer all fit, the scroll container below just grows a scrollbar.
+  const columnOffsets = useMemo(() => {
+    const offsets: Record<string, number> = {}
+    let cumulative = 0
+    for (const column of COLUMNS) {
+      offsets[column.id] = cumulative
+      cumulative += columnWidths[column.id]
+    }
+    return offsets
+  }, [columnWidths])
+
+  const totalContentWidth = useMemo(
+    () => COLUMNS.reduce((sum, column) => sum + columnWidths[column.id], 0),
+    [columnWidths],
+  )
 
   // One block per event (not per frame) — found fresh from `frames` each time via
   // findRowRangeForEvent, so an edited event's block always reflects its current
@@ -195,6 +238,9 @@ export function DataSheetPane() {
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     setScrollTop(event.currentTarget.scrollTop)
+    // The header has no scrollbar of its own (see the CSS) — this is the only thing
+    // that ever moves it horizontally, keeping it in lockstep with the body.
+    if (headerScrollRef.current) headerScrollRef.current.scrollLeft = event.currentTarget.scrollLeft
   }
 
   // Deliberately not driven by the 'scroll' event itself: resizing the pane can make the
@@ -213,6 +259,24 @@ export function DataSheetPane() {
   const handlePointerDownScrollIntent = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return
     if (autoScroll) setAutoScroll(false)
+  }
+
+  const handleResizePointerDown = (columnId: string, event: ReactPointerEvent<HTMLDivElement>) => {
+    event.stopPropagation()
+    resizeStateRef.current = { columnId, startX: event.clientX, startWidth: columnWidths[columnId] }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const handleResizePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const resize = resizeStateRef.current
+    if (!resize) return
+    const newWidth = Math.max(MIN_COLUMN_WIDTH, resize.startWidth + (event.clientX - resize.startX))
+    setColumnWidths((widths) => ({ ...widths, [resize.columnId]: newWidth }))
+  }
+
+  const handleResizePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    resizeStateRef.current = null
+    event.currentTarget.releasePointerCapture(event.pointerId)
   }
 
   const handlePickCsv = () => fileInputRef.current?.click()
@@ -271,10 +335,24 @@ export function DataSheetPane() {
         <div className="data-sheet-pane__placeholder">Open a CSV to see the data sheet</div>
       ) : (
         <div className="data-sheet-pane__table">
-          <div className="data-sheet-pane__row data-sheet-pane__row--header">
-            <div className="data-sheet__cell data-sheet__cell--time">Time</div>
-            <div className="data-sheet__cell">Behaviour</div>
-            <div className="data-sheet__cell">Tracking</div>
+          <div ref={headerScrollRef} className="data-sheet-pane__header-scroll">
+            <div className="data-sheet-pane__row data-sheet-pane__row--header" style={{ width: totalContentWidth }}>
+              {COLUMNS.map((column) => (
+                <div
+                  key={column.id}
+                  className="data-sheet__cell data-sheet-pane__header-cell"
+                  style={{ width: columnWidths[column.id] }}
+                >
+                  {column.label}
+                  <div
+                    className="data-sheet-pane__resize-handle"
+                    onPointerDown={(event) => handleResizePointerDown(column.id, event)}
+                    onPointerMove={handleResizePointerMove}
+                    onPointerUp={handleResizePointerUp}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
           <div
@@ -284,7 +362,7 @@ export function DataSheetPane() {
             onWheel={handleWheelScrollIntent}
             onPointerDown={handlePointerDownScrollIntent}
           >
-            <div className="data-sheet-pane__content" style={{ height: totalHeight }}>
+            <div className="data-sheet-pane__content" style={{ height: totalHeight, width: totalContentWidth }}>
               {visibleFrames.map((frame, i) => {
                 const index = startIndex + i
                 return (
@@ -295,7 +373,7 @@ export function DataSheetPane() {
                         ? 'data-sheet__cell data-sheet__cell--time data-sheet-pane__time-row data-sheet-pane__time-row--current'
                         : 'data-sheet__cell data-sheet__cell--time data-sheet-pane__time-row'
                     }
-                    style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
+                    style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT, left: columnOffsets.time, width: columnWidths.time }}
                     onClick={() => controller?.seek(frame.timeS)}
                   >
                     {formatTime(frame.timeS)}
@@ -307,6 +385,8 @@ export function DataSheetPane() {
                 <Block
                   key={block.id}
                   block={block}
+                  left={columnOffsets[block.column]}
+                  width={columnWidths[block.column]}
                   viewportStartIndex={viewportStartIndex}
                   viewportEndIndex={viewportEndIndex}
                 />
@@ -315,6 +395,8 @@ export function DataSheetPane() {
                 <Block
                   key={block.id}
                   block={block}
+                  left={columnOffsets[block.column]}
+                  width={columnWidths[block.column]}
                   viewportStartIndex={viewportStartIndex}
                   viewportEndIndex={viewportEndIndex}
                 />
@@ -323,7 +405,11 @@ export function DataSheetPane() {
               {currentIndex >= 0 && (
                 <div
                   className="data-sheet-pane__playhead"
-                  style={{ top: currentIndex * ROW_HEIGHT + ROW_HEIGHT / 2 }}
+                  style={{
+                    top: currentIndex * ROW_HEIGHT + ROW_HEIGHT / 2,
+                    left: columnOffsets.behaviour,
+                    width: totalContentWidth - columnOffsets.behaviour,
+                  }}
                 />
               )}
             </div>

@@ -88,10 +88,6 @@
 }
 
 .data-sheet-pane__table {
-  /* Single source of truth for the Time column's width, shared by the header's grid and
-     the body's absolutely-positioned rows/blocks so the two always line up exactly. */
-  --data-sheet-time-width: 76px;
-
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -99,8 +95,7 @@
 }
 
 .data-sheet-pane__row {
-  display: grid;
-  grid-template-columns: var(--data-sheet-time-width) 1fr 1fr;
+  display: flex;
 }
 
 .data-sheet-pane__row--header {
@@ -116,16 +111,51 @@
   padding: 6px 8px;
 }
 
+/* No scrollbar of its own — its scrollLeft is only ever set programmatically, in lockstep
+   with the body below, so a column's header stays aligned with its data no matter how far
+   you've scrolled horizontally. overflow:hidden (rather than visible) is what lets content
+   wider than this strip be clipped correctly while that still works. */
+.data-sheet-pane__header-scroll {
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.data-sheet-pane__header-cell {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+}
+
+/* Drag target for resizing the column to its left, centered on the boundary between it and
+   the next column. Generic over however many columns there are. */
+.data-sheet-pane__resize-handle {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 3;
+}
+
+.data-sheet-pane__resize-handle:hover,
+.data-sheet-pane__resize-handle:active {
+  background: rgba(106, 155, 255, 0.5);
+}
+
 .data-sheet-pane__scroll {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: auto;
 }
 
 /* Positioning context for the body: frame rows (virtualized) and event blocks (not
    virtualized — there are only ever a handful) are all absolutely positioned within it by
-   row index * ROW_HEIGHT, so they line up regardless of which ones are actually rendered. */
+   row index * ROW_HEIGHT and by column left/width (both computed in JS, not CSS, so they
+   stay exactly in sync with the header above regardless of how many columns there are or
+   how they've been resized). Width is set explicitly (rather than filling the scroll
+   container) specifically so columns that don't all fit trigger a horizontal scrollbar
+   instead of being squeezed smaller than their set width. */
 .data-sheet-pane__content {
   position: relative;
 }
@@ -148,8 +178,6 @@
 
 .data-sheet-pane__time-row {
   position: absolute;
-  left: 0;
-  width: var(--data-sheet-time-width);
   box-sizing: border-box;
   cursor: pointer;
 }
@@ -195,16 +223,6 @@
   filter: grayscale(0.85) brightness(0.8);
 }
 
-.data-sheet__block--behaviour {
-  left: var(--data-sheet-time-width);
-  right: calc((100% - var(--data-sheet-time-width)) / 2);
-}
-
-.data-sheet__block--tracking {
-  left: calc(var(--data-sheet-time-width) + (100% - var(--data-sheet-time-width)) / 2);
-  right: 0;
-}
-
 /* Sticky instead of just vertically centered in the block's own box: a short event's
    label sits at its natural position, but a long event's label stays on screen as you
    scroll through it, clamped to the block's own top/bottom edges like any sticky element
@@ -244,13 +262,11 @@
   padding: 0 8px;
 }
 
-/* Current-frame marker spanning the two event columns — the Time column gets its own
+/* Current-frame marker spanning the event columns — the Time column gets its own
    highlighted cell instead (.data-sheet-pane__time-row--current), matching how the rest of
    the app marks "now" (Timeline, Video, Spectrogram) with a thin line rather than a filled band. */
 .data-sheet-pane__playhead {
   position: absolute;
-  left: var(--data-sheet-time-width);
-  right: 0;
   height: 2px;
   margin-top: -1px;
   background: #ff5c5c;
