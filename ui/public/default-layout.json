@@ -63,7 +63,7 @@
                     "activeView": "pane-timeline",
                     "id": "2"
                   },
-                  "size": 1008
+                  "size": 1153
                 },
                 {
                   "type": "leaf",
@@ -74,7 +74,7 @@
                     "activeView": "pane-event-details",
                     "id": "3"
                   },
-                  "size": 504
+                  "size": 359
                 }
               ],
               "size": 273
@@ -101,6 +101,18 @@
         "readOnly": true
       },
       "title": "Video Player"
+    },
+    "pane-io": {
+      "id": "pane-io",
+      "contentComponent": "ioPane",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "I/O",
+        "icon": "io",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "I/O"
     },
     "pane-data-sheet": {
       "id": "pane-data-sheet",
@@ -137,18 +149,6 @@
         "readOnly": false
       },
       "title": "Event Details"
-    },
-    "pane-io": {
-      "id": "pane-io",
-      "contentComponent": "ioPane",
-      "tabComponent": "props.defaultTabComponent",
-      "params": {
-        "title": "I/O",
-        "icon": "io",
-        "removable": true,
-        "readOnly": true
-      },
-      "title": "I/O"
     }
   },
   "activeGroup": "5"
