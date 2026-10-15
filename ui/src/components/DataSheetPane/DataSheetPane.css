@@ -71,18 +71,34 @@
   position: relative;
 }
 
-.data-sheet-pane__filter > button {
+/* "button" prefixed so this beats the generic .data-sheet-pane__toolbar button rule's own
+   padding (same specificity, declared later) — a bare .data-sheet-pane__filter-button
+   class is actually lower-specificity than that descendant selector and would otherwise
+   lose the override. box-sizing is pinned too so the padding we do keep (0) can't
+   inflate the box beyond width/height either way. */
+button.data-sheet-pane__filter-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
   background: #2a2a2a;
   border: none;
   border-radius: 4px;
   color: #d8d8d8;
-  padding: 5px 10px;
-  font-size: 12px;
+  padding: 0;
   cursor: pointer;
 }
 
-.data-sheet-pane__filter > button:hover,
-.data-sheet-pane__filter > button[aria-expanded='true'] {
+.data-sheet-pane__filter-button svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+button.data-sheet-pane__filter-button:hover,
+button.data-sheet-pane__filter-button[aria-expanded='true'] {
   background: #383838;
 }
 

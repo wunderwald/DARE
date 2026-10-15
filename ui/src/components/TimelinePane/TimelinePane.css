@@ -63,6 +63,27 @@
   position: relative;
 }
 
+/* "button" prefixed on both rules below so this beats the generic
+   .timeline-pane__toolbar button rule's own padding (same specificity, declared later) —
+   a bare .timeline-pane__filter-button class is actually lower-specificity than that
+   descendant selector and would otherwise lose the override. box-sizing is pinned too so
+   the padding we do keep (0) can't inflate the box beyond width/height either way. */
+button.timeline-pane__filter-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.timeline-pane__filter-button svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
 .timeline-pane__filter-dropdown {
   position: absolute;
   top: calc(100% + 4px);

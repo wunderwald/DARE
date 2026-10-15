@@ -5,6 +5,7 @@ import { useTimelineStore } from '../../store/timelineStore'
 import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
+import { FilterIcon } from '../icons/FilterIcon'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { parseAnnotationCsv } from './annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from './eventColors'
@@ -421,10 +422,13 @@ export function TimelinePane() {
         <div className="timeline-pane__filter" ref={filterMenuRef}>
           <button
             type="button"
+            className="timeline-pane__filter-button"
             aria-expanded={filterMenuOpen}
+            aria-label="Filter lanes"
+            title="Filter lanes"
             onClick={() => setFilterMenuOpen((open) => !open)}
           >
-            Filter
+            <FilterIcon />
           </button>
           {filterMenuOpen && (
             <div className="timeline-pane__filter-dropdown">

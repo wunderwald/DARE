@@ -5,6 +5,7 @@ import { useTimelineStore } from '../../store/timelineStore'
 import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timelineSelectors'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
+import { FilterIcon } from '../icons/FilterIcon'
 import { parseAnnotationCsv } from '../TimelinePane/annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from '../TimelinePane/eventColors'
 import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
@@ -500,10 +501,13 @@ export function DataSheetPane() {
         <div className="data-sheet-pane__filter" ref={filterMenuRef}>
           <button
             type="button"
+            className="data-sheet-pane__filter-button"
             aria-expanded={filterMenuOpen}
+            aria-label="Filter columns"
+            title="Filter columns"
             onClick={() => setFilterMenuOpen((open) => !open)}
           >
-            Filter
+            <FilterIcon />
           </button>
           {filterMenuOpen && (
             <div className="data-sheet-pane__filter-dropdown">
