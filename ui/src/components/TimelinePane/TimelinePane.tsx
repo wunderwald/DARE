@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, PointerEvent as ReactPointerEvent, SVGProps } from 'react'
+import type { PointerEvent as ReactPointerEvent, SVGProps } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
@@ -7,9 +7,7 @@ import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
 import type { EventLane } from '../../store/eventDetailsStore'
-import { parseAnnotationCsv } from './annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from './eventColors'
-import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
 import './TimelinePane.css'
 
 const MIN_ZOOM = 1
@@ -153,7 +151,6 @@ function TriStateCheckbox({ checked, indeterminate, onChange }: TriStateCheckbox
 }
 
 export function TimelinePane() {
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const [scrollRefCallback, viewportWidth, scrollRef] = useElementWidth<HTMLDivElement>()
   const rulerRef = useRef<HTMLDivElement>(null)
   const isScrubbing = useRef(false)
@@ -178,7 +175,6 @@ export function TimelinePane() {
   const frames = useTimelineStore((state) => state.frames)
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
   const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
-  const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
   const splitTrackingEvent = useTimelineStore((state) => state.splitTrackingEvent)
   const splitBehaviourEvent = useTimelineStore((state) => state.splitBehaviourEvent)
   const resizeTrackingEventEdge = useTimelineStore((state) => state.resizeTrackingEventEdge)
@@ -236,23 +232,6 @@ export function TimelinePane() {
 
   const contentWidth = viewportWidth * zoom
   const pixelsPerSecond = duration > 0 ? contentWidth / duration : 0
-
-  const handlePickCsv = () => fileInputRef.current?.click()
-
-  const handleCsvChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-
-    const text = await file.text()
-    try {
-      const parsed = parseAnnotationCsv(text)
-      loadAnnotations(file.name, parsed)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      window.alert(`Could not load "${file.name}": ${message}`)
-    }
-  }
 
   // Zoom to an explicit level around a fixed screen position (the cursor,
   // or the viewport centre for the toolbar buttons) so the timeline
@@ -407,17 +386,7 @@ export function TimelinePane() {
   return (
     <div className="timeline-pane">
       <div className="timeline-pane__toolbar">
-        <button type="button" onClick={handlePickCsv}>
-          Open CSV…
-        </button>
         <span className="timeline-pane__filename">{csvFileName ?? 'No events loaded'}</span>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".csv,text/csv"
-          hidden
-          onChange={handleCsvChange}
-        />
 
         <div className="timeline-pane__filter" ref={filterMenuRef}>
           <button
@@ -500,16 +469,6 @@ export function TimelinePane() {
             +
           </button>
         </div>
-      </div>
-
-      <div className="timeline-pane__export">
-        <span>Export:</span>
-        <button type="button" disabled={frames.length === 0} onClick={exportExtendedCsv}>
-          Extended CSV
-        </button>
-        <button type="button" disabled={frames.length === 0} onClick={exportEventsJson}>
-          JSON Events
-        </button>
       </div>
 
       {duration > 0 ? (

@@ -9,6 +9,7 @@ export type PaneIconKind =
   | 'timeline'
   | 'spectrogram'
   | 'oscillogram'
+  | 'io'
 
 type IconProps = SVGProps<SVGSVGElement>
 
@@ -101,6 +102,16 @@ function OscillogramIcon(props: IconProps) {
   )
 }
 
+function IOIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M10 3v9" />
+      <path d="M6.5 8.5 10 12l3.5-3.5" />
+      <path d="M4 14v1.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V14" />
+    </svg>
+  )
+}
+
 export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Element> = {
   grid: GridIcon,
   notes: NotesIcon,
@@ -110,4 +121,5 @@ export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Ele
   timeline: TimelineIcon,
   spectrogram: SpectrogramIcon,
   oscillogram: OscillogramIcon,
+  io: IOIcon,
 }

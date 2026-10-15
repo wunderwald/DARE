@@ -8,6 +8,7 @@ import { OscillogramPane } from '../components/OscillogramPane/OscillogramPane'
 import { TextPane } from '../components/TextPane/TextPane'
 import { EventDetailsPane } from '../components/EventDetailsPane/EventDetailsPane'
 import { DataSheetPane } from '../components/DataSheetPane/DataSheetPane'
+import { IOPane } from '../components/IOPane/IOPane'
 
 /** MIME type used to identify an "add pane" drag started from the View menu. */
 export const PANE_DRAG_MIME_TYPE = 'application/x-dare-pane'
@@ -42,6 +43,16 @@ export const paneRegistry: PaneDefinition[] = [
     singleton: true,
     readOnly: true,
     render: VideoPane,
+  },
+  {
+    component: 'ioPane',
+    paneId: 'pane-io',
+    title: 'I/O',
+    icon: 'io',
+    removable: true,
+    singleton: true,
+    readOnly: true,
+    render: IOPane,
   },
   {
     component: 'timeline',

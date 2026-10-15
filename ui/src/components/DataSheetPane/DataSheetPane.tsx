@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, PointerEvent as ReactPointerEvent, UIEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent, UIEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timelineSelectors'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
-import { parseAnnotationCsv } from '../TimelinePane/annotationCsv'
 import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from '../TimelinePane/eventColors'
-import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
 import './DataSheetPane.css'
 
 const ROW_HEIGHT = 24
@@ -226,7 +224,6 @@ function TriStateCheckbox({ checked, indeterminate, onChange }: TriStateCheckbox
 }
 
 export function DataSheetPane() {
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const [scrollRefCallback, containerSize] = useElementSize<HTMLDivElement>()
   const containerHeight = containerSize.height
   const scrollElementRef = useRef<HTMLDivElement | null>(null)
@@ -254,7 +251,6 @@ export function DataSheetPane() {
   const frames = useTimelineStore((state) => state.frames)
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
   const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
-  const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const controller = usePlaybackStore((state) => state.controller)
   const focusEventDetails = useFocusEventDetails()
@@ -461,23 +457,6 @@ export function DataSheetPane() {
     event.currentTarget.releasePointerCapture(event.pointerId)
   }
 
-  const handlePickCsv = () => fileInputRef.current?.click()
-
-  const handleCsvChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-
-    const text = await file.text()
-    try {
-      const parsed = parseAnnotationCsv(text)
-      loadAnnotations(file.name, parsed)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      window.alert(`Could not load "${file.name}": ${message}`)
-    }
-  }
-
   const totalHeight = frames.length * ROW_HEIGHT
   // The true visible row range (no overscan padding) — only used to decide whether a
   // block's "continues beyond what's visible" arrows should show.
@@ -492,11 +471,7 @@ export function DataSheetPane() {
   return (
     <div className="data-sheet-pane">
       <div className="data-sheet-pane__toolbar">
-        <button type="button" onClick={handlePickCsv}>
-          Open CSV…
-        </button>
         <span className="data-sheet-pane__filename">{csvFileName ?? 'No events loaded'}</span>
-        <input ref={fileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleCsvChange} />
 
         <div className="data-sheet-pane__filter" ref={filterMenuRef}>
           <button
@@ -550,16 +525,6 @@ export function DataSheetPane() {
           <input type="checkbox" checked={autoScroll} onChange={(event) => setAutoScroll(event.target.checked)} />
           Auto-scroll
         </label>
-      </div>
-
-      <div className="data-sheet-pane__export">
-        <span>Export:</span>
-        <button type="button" disabled={frames.length === 0} onClick={exportExtendedCsv}>
-          Extended CSV
-        </button>
-        <button type="button" disabled={frames.length === 0} onClick={exportEventsJson}>
-          JSON Events
-        </button>
       </div>
 
       {frames.length === 0 ? (
