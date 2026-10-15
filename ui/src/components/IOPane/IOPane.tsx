@@ -44,11 +44,21 @@ export function IOPane() {
     [csvFileName],
   )
 
-  // The bounding-box source is set by file id — if a different (or no) CSV gets loaded,
-  // that id no longer refers to anything real, so VideoPane would otherwise keep showing
-  // an overlay for a file that's no longer loaded.
+  // The very first file ever loaded auto-activates as the bounding-box source (there's
+  // nothing else it could conflict with yet). Loading a replacement file afterward does
+  // NOT carry activation over to it — instead, since its id no longer matches whatever
+  // was active, that stale reference just gets cleared, leaving the new file deactivated
+  // until the user turns it on again via its own "Show bounding boxes" button.
+  const previousCsvFileNameRef = useRef<string | null>(null)
   useEffect(() => {
-    if (bboxSourceFileId !== null && bboxSourceFileId !== csvFileName) setBboxSource(null)
+    const previousCsvFileName = previousCsvFileNameRef.current
+    previousCsvFileNameRef.current = csvFileName
+
+    if (previousCsvFileName === null && csvFileName !== null) {
+      setBboxSource(csvFileName)
+    } else if (bboxSourceFileId !== null && bboxSourceFileId !== csvFileName) {
+      setBboxSource(null)
+    }
   }, [csvFileName, bboxSourceFileId, setBboxSource])
 
   const handlePickCsv = () => csvFileInputRef.current?.click()
@@ -106,18 +116,24 @@ export function IOPane() {
               const isBoundingBoxSource = bboxSourceFileId === file.id
               return (
                 <div key={file.id} className="io-pane__file-row">
-                  <div className="io-pane__file-tags">
-                    {file.tags.map((tag) => (
-                      <span key={tag} className="io-pane__file-tag">
-                        {tag}
-                      </span>
-                    ))}
+                  <div className="io-pane__file-group">
+                    <span className="io-pane__file-name">{file.name}</span>
+                    <div className="io-pane__file-tags">
+                      {file.tags.map((tag) => (
+                        <span key={tag} className="io-pane__file-tag">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                  <span className="io-pane__file-name">{file.name}</span>
-                  <div className="io-pane__file-actions">
+
+                  <div className="io-pane__file-group">
                     <button type="button" disabled title="Not implemented yet">
                       Modify columns
                     </button>
+                  </div>
+
+                  <div className="io-pane__file-group">
                     <button
                       type="button"
                       className={

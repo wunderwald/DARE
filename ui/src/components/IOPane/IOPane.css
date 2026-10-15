@@ -68,11 +68,25 @@
 
 .io-pane__file-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
   background: #242424;
   border-radius: 6px;
+}
+
+/* One of the three stacked rows (name+tag / modify columns / bbox controls) — the
+   divider on all but the first makes each row read as its own group rather than one
+   wall of controls. */
+.io-pane__file-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.io-pane__file-group + .io-pane__file-group {
+  padding-top: 8px;
+  border-top: 1px solid #1b1b1b;
 }
 
 .io-pane__file-tags {
@@ -101,15 +115,8 @@
   white-space: nowrap;
 }
 
-.io-pane__file-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-.io-pane__file-actions button,
-.io-pane__file-actions select {
+.io-pane__file-group button,
+.io-pane__file-group select {
   background: #2a2a2a;
   border: none;
   border-radius: 4px;
@@ -120,11 +127,11 @@
   white-space: nowrap;
 }
 
-.io-pane__file-actions button:hover:not(:disabled) {
+.io-pane__file-group button:hover:not(:disabled) {
   background: #383838;
 }
 
-.io-pane__file-actions button:disabled {
+.io-pane__file-group button:disabled {
   opacity: 0.4;
   cursor: default;
 }
