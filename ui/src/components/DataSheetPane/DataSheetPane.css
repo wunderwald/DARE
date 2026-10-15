@@ -29,14 +29,6 @@
   background: #383838;
 }
 
-.data-sheet-pane__filename {
-  font-size: 12px;
-  color: #8f8f8f;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .data-sheet-pane__filter {
   position: relative;
 }
@@ -192,6 +184,15 @@ button.data-sheet-pane__filter-button[aria-expanded='true'] {
 .data-sheet-pane__group-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The 'time' column is never part of a group (see the groups useMemo), so this cell holds
+   its place in the group-header row without being part of any group — it needs its own
+   (non-gray) background, otherwise it'd be transparent and show the row's own
+   .data-sheet-pane__row--group-header background through, making a group's bar look like
+   it spans the Time column too even though it doesn't actually include it. */
+.data-sheet-pane__group-row-spacer {
+  background: #1e1e1e;
 }
 
 /* Dead space under a collapsed group's header label — its columns aren't in leafSlots at

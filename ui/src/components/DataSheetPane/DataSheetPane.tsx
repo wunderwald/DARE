@@ -471,8 +471,6 @@ export function DataSheetPane() {
   return (
     <div className="data-sheet-pane">
       <div className="data-sheet-pane__toolbar">
-        <span className="data-sheet-pane__filename">{csvFileName ?? 'No events loaded'}</span>
-
         <div className="data-sheet-pane__filter" ref={filterMenuRef}>
           <button
             type="button"
@@ -533,7 +531,7 @@ export function DataSheetPane() {
         <div className="data-sheet-pane__table">
           <div ref={headerScrollRef} className="data-sheet-pane__header-scroll">
             <div className="data-sheet-pane__row data-sheet-pane__row--group-header" style={{ width: totalContentWidth }}>
-              <div className="data-sheet__cell" style={{ width: columnWidths.time }} />
+              <div className="data-sheet__cell data-sheet-pane__group-row-spacer" style={{ width: columnWidths.time }} />
               {groups.map((group) => {
                 const visibleColumnIds = group.columnIds.filter((id) => !hiddenColumnIds.has(id))
                 const collapsed = visibleColumnIds.length === 0
