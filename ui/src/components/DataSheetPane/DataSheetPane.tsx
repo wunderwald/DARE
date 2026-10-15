@@ -23,15 +23,25 @@ interface ColumnDef {
   id: string
   label: string
   defaultWidth: number
+  /** Per-column floor for both the initial fit-to-pane shrink and manual drag-resize —
+   * usually MIN_COLUMN_WIDTH, but Time overrides it to its own full default width (see
+   * below) so its formatted time text doesn't get clipped before the event columns give
+   * up any of their own space. */
+  minWidth: number
 }
 
 // Ordered left-to-right. Adding a future column is just adding an entry here — resizing,
 // the minimum width, and horizontal scrolling below are all generic over however many
 // there are, rather than assuming exactly these two event columns.
+//
+// Time's minWidth equals its defaultWidth rather than the generic MIN_COLUMN_WIDTH: unlike
+// Behaviour/Tracking (whose blocks are just a colored fill — fine to squeeze thin), Time
+// renders actual digits that clip unreadably below their natural width, and it should keep
+// "enough space" whenever the other two columns can still absorb the shrinkage instead.
 const COLUMNS: ColumnDef[] = [
-  { id: 'time', label: 'Time', defaultWidth: 76 },
-  { id: 'behaviour', label: 'Behaviour', defaultWidth: 160 },
-  { id: 'tracking', label: 'Tracking', defaultWidth: 160 },
+  { id: 'time', label: 'Time', defaultWidth: 76, minWidth: 76 },
+  { id: 'behaviour', label: 'Behaviour', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH },
+  { id: 'tracking', label: 'Tracking', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH },
 ]
 
 // Fixed width for a collapsed group's header cell — unlike MIN_COLUMN_WIDTH (sized for
@@ -63,16 +73,18 @@ interface LeafSlot {
 /**
  * Column widths for the first time the table becomes visible at a known pane width: the
  * defaults if they already fit, otherwise shrunk proportionally to exactly fill the pane —
- * but only down to MIN_COLUMN_WIDTH each. If the pane isn't even wide enough to give every
- * column the minimum, there's no sensible way to make everything fit, so every column just
- * gets the minimum and horizontal scrolling (see the CSS) takes over instead.
+ * but only down to each column's own minWidth (see COLUMNS). If the pane isn't even wide
+ * enough to give every column its minimum, there's no sensible way to make everything fit,
+ * so every column just gets its minimum and horizontal scrolling (see the CSS) takes over
+ * instead.
  *
  * Shrinking happens in rounds rather than a single proportional pass: clamping one column
- * up to the minimum can push another, previously-fine column's share below the minimum too
- * (its "fair share" of a smaller remaining pool is smaller) — each round clamps whichever
- * columns are newly below minimum and shrinks the remaining pool accordingly, stopping once
- * a round clamps nothing. The final round hands the last column whatever's left over from
- * flooring the others, so the total always matches containerWidth exactly.
+ * up to its minimum can push another, previously-fine column's share below its own minimum
+ * too (its "fair share" of a smaller remaining pool is smaller) — each round clamps
+ * whichever columns are newly below their minimum and shrinks the remaining pool
+ * accordingly, stopping once a round clamps nothing. The final round hands the last column
+ * whatever's left over from flooring the others, so the total always matches
+ * containerWidth exactly.
  */
 function computeInitialColumnWidths(containerWidth: number): Record<string, number> {
   const totalDefault = COLUMNS.reduce((sum, column) => sum + column.defaultWidth, 0)
@@ -80,9 +92,9 @@ function computeInitialColumnWidths(containerWidth: number): Record<string, numb
     return Object.fromEntries(COLUMNS.map((column) => [column.id, column.defaultWidth]))
   }
 
-  const totalMin = COLUMNS.length * MIN_COLUMN_WIDTH
+  const totalMin = COLUMNS.reduce((sum, column) => sum + column.minWidth, 0)
   if (containerWidth < totalMin) {
-    return Object.fromEntries(COLUMNS.map((column) => [column.id, MIN_COLUMN_WIDTH]))
+    return Object.fromEntries(COLUMNS.map((column) => [column.id, column.minWidth]))
   }
 
   const widths = new Map(COLUMNS.map((column) => [column.id, column.defaultWidth]))
@@ -96,10 +108,10 @@ function computeInitialColumnWidths(containerWidth: number): Record<string, numb
     let anyNewlyFixed = false
     for (const column of flexible) {
       const share = Math.floor(remainingWidth * (column.defaultWidth / flexibleDefaultTotal))
-      if (share < MIN_COLUMN_WIDTH) {
-        widths.set(column.id, MIN_COLUMN_WIDTH)
+      if (share < column.minWidth) {
+        widths.set(column.id, column.minWidth)
         fixed.add(column.id)
-        remainingWidth -= MIN_COLUMN_WIDTH
+        remainingWidth -= column.minWidth
         anyNewlyFixed = true
       }
     }
@@ -448,7 +460,8 @@ export function DataSheetPane() {
   const handleResizePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const resize = resizeStateRef.current
     if (!resize) return
-    const newWidth = Math.max(MIN_COLUMN_WIDTH, resize.startWidth + (event.clientX - resize.startX))
+    const minWidth = COLUMNS.find((column) => column.id === resize.columnId)?.minWidth ?? MIN_COLUMN_WIDTH
+    const newWidth = Math.max(minWidth, resize.startWidth + (event.clientX - resize.startX))
     setColumnWidths((widths) => ({ ...widths, [resize.columnId]: newWidth }))
   }
 
