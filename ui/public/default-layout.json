@@ -18,7 +18,7 @@
                     "activeView": "pane-video",
                     "id": "1"
                   },
-                  "size": 844
+                  "size": 912
                 },
                 {
                   "type": "leaf",
@@ -29,7 +29,7 @@
                     "activeView": "pane-data-sheet",
                     "id": "4"
                   },
-                  "size": 271
+                  "size": 288
                 },
                 {
                   "type": "leaf",
@@ -40,10 +40,10 @@
                     "activeView": "pane-io",
                     "id": "5"
                   },
-                  "size": 397
+                  "size": 312
                 }
               ],
-              "size": 587
+              "size": 611
             },
             {
               "type": "branch",
@@ -71,7 +71,7 @@
                   "size": 359
                 }
               ],
-              "size": 242
+              "size": 218
             }
           ],
           "size": 1512
@@ -96,18 +96,6 @@
       },
       "title": "Video Player"
     },
-    "pane-io": {
-      "id": "pane-io",
-      "contentComponent": "ioPane",
-      "tabComponent": "props.defaultTabComponent",
-      "params": {
-        "title": "I/O",
-        "icon": "io",
-        "removable": true,
-        "readOnly": true
-      },
-      "title": "I/O"
-    },
     "pane-data-sheet": {
       "id": "pane-data-sheet",
       "contentComponent": "dataSheet",
@@ -119,6 +107,18 @@
         "readOnly": true
       },
       "title": "Data Sheet"
+    },
+    "pane-io": {
+      "id": "pane-io",
+      "contentComponent": "ioPane",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "I/O",
+        "icon": "io",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "I/O"
     },
     "pane-timeline": {
       "id": "pane-timeline",
@@ -145,5 +145,5 @@
       "title": "Event Details"
     }
   },
-  "activeGroup": "4"
+  "activeGroup": "5"
 }
