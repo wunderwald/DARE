@@ -18,38 +18,32 @@
                     "activeView": "pane-video",
                     "id": "1"
                   },
-                  "size": 1153
+                  "size": 844
                 },
                 {
-                  "type": "branch",
-                  "data": [
-                    {
-                      "type": "leaf",
-                      "data": {
-                        "views": [
-                          "pane-io"
-                        ],
-                        "activeView": "pane-io",
-                        "id": "5"
-                      },
-                      "size": 256
-                    },
-                    {
-                      "type": "leaf",
-                      "data": {
-                        "views": [
-                          "pane-data-sheet"
-                        ],
-                        "activeView": "pane-data-sheet",
-                        "id": "4"
-                      },
-                      "size": 300
-                    }
-                  ],
-                  "size": 359
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-data-sheet"
+                    ],
+                    "activeView": "pane-data-sheet",
+                    "id": "4"
+                  },
+                  "size": 271
+                },
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-io"
+                    ],
+                    "activeView": "pane-io",
+                    "id": "5"
+                  },
+                  "size": 397
                 }
               ],
-              "size": 556
+              "size": 587
             },
             {
               "type": "branch",
@@ -77,7 +71,7 @@
                   "size": 359
                 }
               ],
-              "size": 273
+              "size": 242
             }
           ],
           "size": 1512
@@ -151,5 +145,5 @@
       "title": "Event Details"
     }
   },
-  "activeGroup": "5"
+  "activeGroup": "4"
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import type { ChangeEvent } from 'react'
+import type { ChangeEvent, SVGProps } from 'react'
 import { useTimelineStore } from '../../store/timelineStore'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useBoundingBoxStore } from '../../store/boundingBoxStore'
@@ -13,6 +13,29 @@ interface FileEntry {
   name: string
   tags: string[]
   hasTrackingData: boolean
+  categories: string[]
+}
+
+function CategoriesIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <rect x="3" y="4" width="6" height="6" rx="1" />
+      <rect x="11" y="4" width="6" height="6" rx="1" />
+      <rect x="3" y="12" width="6" height="4" rx="1" />
+      <rect x="11" y="12" width="6" height="4" rx="1" />
+    </svg>
+  )
+}
+
+function BoundingBoxIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M4 7V4h3" />
+      <path d="M13 4h3v3" />
+      <path d="M16 13v3h-3" />
+      <path d="M7 16H4v-3" />
+    </svg>
+  )
 }
 
 // The single home for loading/exporting data — previously duplicated between
@@ -39,8 +62,14 @@ export function IOPane() {
   // TODO(loading overhaul): hasTrackingData is hardcoded true because every file loaded
   // today is assumed to include tracking events. Once loading supports multiple files,
   // this needs to become something the user declares per file at load time instead.
+  // categories mirrors the column/lane set DataSheetPane and TimelinePane group under this
+  // same file (see ColumnGroup/LaneGroup there) — fixed to these two for now, but variable
+  // per file once "Modify columns" actually does something.
   const files = useMemo<FileEntry[]>(
-    () => (csvFileName ? [{ id: csvFileName, name: csvFileName, tags: ['csv'], hasTrackingData: true }] : []),
+    () =>
+      csvFileName
+        ? [{ id: csvFileName, name: csvFileName, tags: ['csv'], hasTrackingData: true, categories: ['Tracking', 'Behaviour'] }]
+        : [],
     [csvFileName],
   )
 
@@ -132,12 +161,17 @@ export function IOPane() {
                   </div>
 
                   <div className="io-pane__file-group">
+                    <CategoriesIcon className="io-pane__file-group-icon" />
+                    <span className="io-pane__file-category-count">
+                      {file.categories.length} data {file.categories.length === 1 ? 'category' : 'categories'}
+                    </span>
                     <button type="button" disabled title="Not implemented yet">
-                      Modify columns
+                      Manage
                     </button>
                   </div>
 
                   <div className="io-pane__file-group">
+                    <BoundingBoxIcon className="io-pane__file-group-icon" />
                     <button
                       type="button"
                       className={
