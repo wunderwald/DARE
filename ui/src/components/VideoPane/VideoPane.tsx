@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import type { VideoController } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
@@ -62,7 +62,6 @@ function StepForwardIcon() {
 export function VideoPane() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const scrubberRef = useRef<HTMLDivElement>(null)
   const isScrubbing = useRef(false)
 
@@ -71,7 +70,6 @@ export function VideoPane() {
   const annotationFrameCount = useTimelineStore((state) => state.frames.length)
 
   const videoUrl = usePlaybackStore((state) => state.videoUrl)
-  const videoFileName = usePlaybackStore((state) => state.videoFileName)
   const isPlaying = usePlaybackStore((state) => state.isPlaying)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const duration = usePlaybackStore((state) => state.duration)
@@ -158,14 +156,6 @@ export function VideoPane() {
     }
   }, [videoUrl])
 
-  const handlePickFile = () => fileInputRef.current?.click()
-
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (file) usePlaybackStore.getState().setVideoFile(file)
-    event.target.value = ''
-  }
-
   // Scrubber: a draggable dot on a progress bar, seeking the same shared
   // controller the timeline uses, so both playheads move together.
   const timeFromClientX = useCallback(
@@ -201,12 +191,6 @@ export function VideoPane() {
   return (
     <div className="video-pane">
       <div className="video-pane__toolbar">
-        <button type="button" onClick={handlePickFile}>
-          Open Video…
-        </button>
-        <span className="video-pane__filename">{videoFileName ?? 'No video loaded'}</span>
-        <input ref={fileInputRef} type="file" accept="video/*" hidden onChange={handleFileChange} />
-
         <div className="video-pane__bbox-controls">
           {showBoundingBoxes && annotationFrameCount > 0 && (
             <select

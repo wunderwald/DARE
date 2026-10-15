@@ -24,6 +24,10 @@
   gap: 10px;
 }
 
+.io-pane__row + .io-pane__row {
+  margin-top: 8px;
+}
+
 .io-pane__row button {
   background: #2a2a2a;
   border: none;
