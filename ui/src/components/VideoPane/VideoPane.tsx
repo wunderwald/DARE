@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import type { VideoController } from '../../store/playbackStore'
-import { useTimelineStore } from '../../store/timelineStore'
-import type { EventLane } from '../../store/eventDetailsStore'
+import { useBoundingBoxStore } from '../../store/boundingBoxStore'
 import { BoundingBoxOverlay } from './BoundingBoxOverlay'
 import './VideoPane.css'
 
@@ -65,9 +64,10 @@ export function VideoPane() {
   const scrubberRef = useRef<HTMLDivElement>(null)
   const isScrubbing = useRef(false)
 
-  const [showBoundingBoxes, setShowBoundingBoxes] = useState(true)
-  const [boundingBoxLane, setBoundingBoxLane] = useState<EventLane>('tracking')
-  const annotationFrameCount = useTimelineStore((state) => state.frames.length)
+  // Owned by the I/O pane's Files section now — VideoPane just reads which file (if any)
+  // is the active bounding-box source and which of its categories to show.
+  const showBoundingBoxes = useBoundingBoxStore((state) => state.sourceFileId !== null)
+  const boundingBoxLane = useBoundingBoxStore((state) => state.lane)
 
   const videoUrl = usePlaybackStore((state) => state.videoUrl)
   const isPlaying = usePlaybackStore((state) => state.isPlaying)
@@ -190,34 +190,6 @@ export function VideoPane() {
 
   return (
     <div className="video-pane">
-      <div className="video-pane__toolbar">
-        <div className="video-pane__bbox-controls">
-          {showBoundingBoxes && annotationFrameCount > 0 && (
-            <select
-              className="video-pane__bbox-lane"
-              value={boundingBoxLane}
-              onChange={(event) => setBoundingBoxLane(event.target.value as EventLane)}
-              title="Which lane's event data to show when hovering a bounding box"
-            >
-              <option value="tracking">Tracking</option>
-              <option value="behaviour">Behaviour</option>
-            </select>
-          )}
-          <label
-            className="video-pane__bbox-toggle"
-            title={annotationFrameCount === 0 ? 'No annotation data loaded' : undefined}
-          >
-            <input
-              type="checkbox"
-              checked={showBoundingBoxes}
-              disabled={annotationFrameCount === 0}
-              onChange={(event) => setShowBoundingBoxes(event.target.checked)}
-            />
-            Show bounding boxes
-          </label>
-        </div>
-      </div>
-
       <div ref={stageRef} className="video-pane__stage">
         {videoUrl ? (
           <video ref={videoRef} src={videoUrl} className="video-pane__video" playsInline />
