@@ -162,10 +162,18 @@
   background: #2a3f5f;
 }
 
-/* One block per event, spanning from its first row to its last — not one mark per frame. */
+/* One block per event, spanning from its first row to its last — not one mark per frame.
+   display:flex + flex-direction:column so the bottom "continues" indicator's *natural*
+   (non-stuck) position is already at the very bottom of the block (via margin-top:auto
+   below) — position:sticky with a `bottom` offset only ever pulls an element up from
+   further down; an element that's merely sitting near the top in normal flow (which it
+   would be in a plain block layout, right after the label) never needs to move, so its
+   sticky `bottom` rule silently never engages. */
 .data-sheet__block {
   position: absolute;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   color: #fff;
   text-shadow: 0 0 3px rgba(0, 0, 0, 0.7);
   font-size: 12px;
@@ -227,6 +235,10 @@
 .data-sheet__block-continues--bottom {
   position: sticky;
   bottom: 2px;
+  /* Pushes this element down to the bottom of the (flex column) block in normal flow,
+     which is what lets the sticky `bottom` rule above actually engage — see the note on
+     .data-sheet__block. */
+  margin-top: auto;
   display: flex;
   justify-content: flex-end;
   padding: 0 8px;

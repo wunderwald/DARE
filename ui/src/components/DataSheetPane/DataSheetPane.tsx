@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, UIEvent } from 'react'
+import type { ChangeEvent, PointerEvent as ReactPointerEvent, UIEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timelineSelectors'
@@ -101,7 +101,6 @@ export function DataSheetPane() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [scrollRefCallback, containerHeight] = useElementHeight<HTMLDivElement>()
   const scrollElementRef = useRef<HTMLDivElement | null>(null)
-  const isProgrammaticScroll = useRef(false)
 
   const [scrollTop, setScrollTop] = useState(0)
   const [autoScroll, setAutoScroll] = useState(true)
@@ -180,11 +179,7 @@ export function DataSheetPane() {
     [scrollRefCallback],
   )
 
-  // Keeps the current row centered while auto-scroll is on. Setting
-  // scrollTop here would otherwise be indistinguishable from the user
-  // scrolling by hand, which is exactly what should turn auto-scroll off —
-  // the isProgrammaticScroll flag (cleared next frame, once the resulting
-  // native 'scroll' event has already fired) tells handleScroll to ignore it.
+  // Keeps the current row centered while auto-scroll is on.
   useEffect(() => {
     if (!autoScroll) return
     const element = scrollElementRef.current
@@ -195,16 +190,28 @@ export function DataSheetPane() {
     const clamped = Math.min(Math.max(0, target), maxScrollTop)
 
     if (Math.abs(element.scrollTop - clamped) < 1) return
-    isProgrammaticScroll.current = true
     element.scrollTop = clamped
-    requestAnimationFrame(() => {
-      isProgrammaticScroll.current = false
-    })
   }, [autoScroll, currentIndex, containerHeight, frames.length])
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     setScrollTop(event.currentTarget.scrollTop)
-    if (isProgrammaticScroll.current) return
+  }
+
+  // Deliberately not driven by the 'scroll' event itself: resizing the pane can make the
+  // browser clamp an out-of-range scrollTop on its own (firing a native scroll event)
+  // before the effect above even gets a chance to re-center for the new size, which was
+  // previously mistaken for the user scrolling away and turned auto-scroll off. Wheel and
+  // pointerdown (covers dragging the scrollbar thumb, and touch) are unambiguous signals
+  // that the user is actually the one scrolling. Pointerdown also bubbles up from clicking
+  // a row/block to seek, though — those aren't a scroll, so only count a pointerdown that
+  // lands directly on the scroll container itself (the scrollbar isn't a separate element
+  // from the DOM's perspective, so grabbing it does land there) rather than on a child.
+  const handleWheelScrollIntent = () => {
+    if (autoScroll) setAutoScroll(false)
+  }
+
+  const handlePointerDownScrollIntent = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return
     if (autoScroll) setAutoScroll(false)
   }
 
@@ -270,7 +277,13 @@ export function DataSheetPane() {
             <div className="data-sheet__cell">Tracking</div>
           </div>
 
-          <div ref={setScrollElement} className="data-sheet-pane__scroll" onScroll={handleScroll}>
+          <div
+            ref={setScrollElement}
+            className="data-sheet-pane__scroll"
+            onScroll={handleScroll}
+            onWheel={handleWheelScrollIntent}
+            onPointerDown={handlePointerDownScrollIntent}
+          >
             <div className="data-sheet-pane__content" style={{ height: totalHeight }}>
               {visibleFrames.map((frame, i) => {
                 const index = startIndex + i
