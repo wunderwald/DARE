@@ -13,7 +13,10 @@ export function FilterIcon(props: SVGProps<SVGSVGElement>) {
       strokeLinejoin="round"
       {...props}
     >
-      <path d="M3 4h14l-5.5 7v5l-3 1.3v-6.3Z" />
+      <path d="M3 6h3M9 6h8M3 10h8M15 10h2M3 14h4M11 14h6" />
+      <circle cx="6" cy="6" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="10" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="14" r="1.5" fill="currentColor" stroke="none" />
     </svg>
   )
 }
