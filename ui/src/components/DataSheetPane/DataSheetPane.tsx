@@ -13,9 +13,11 @@ const ROW_HEIGHT = 24
 // Extra rows rendered above/below the visible window so fast scrolling
 // doesn't show blank space for a frame before the next render catches up.
 const OVERSCAN = 6
-// Enforced while dragging a resize handle — keeps a column from shrinking to
-// the point of being useless once there are more of them to fit.
-const MIN_COLUMN_WIDTH = 60
+// Enforced both while dragging a resize handle and when fitting columns to the pane on
+// first load (see computeInitialColumnWidths) — keeps a column from shrinking to the
+// point of being useless once there are more of them to fit. Same as the row height, so a
+// column can never get narrower than a row is tall.
+const MIN_COLUMN_WIDTH = ROW_HEIGHT
 
 interface ColumnDef {
   id: string
@@ -32,31 +34,95 @@ const COLUMNS: ColumnDef[] = [
   { id: 'tracking', label: 'Tracking', defaultWidth: 160 },
 ]
 
+/**
+ * Column widths for the first time the table becomes visible at a known pane width: the
+ * defaults if they already fit, otherwise shrunk proportionally to exactly fill the pane —
+ * but only down to MIN_COLUMN_WIDTH each. If the pane isn't even wide enough to give every
+ * column the minimum, there's no sensible way to make everything fit, so every column just
+ * gets the minimum and horizontal scrolling (see the CSS) takes over instead.
+ *
+ * Shrinking happens in rounds rather than a single proportional pass: clamping one column
+ * up to the minimum can push another, previously-fine column's share below the minimum too
+ * (its "fair share" of a smaller remaining pool is smaller) — each round clamps whichever
+ * columns are newly below minimum and shrinks the remaining pool accordingly, stopping once
+ * a round clamps nothing. The final round hands the last column whatever's left over from
+ * flooring the others, so the total always matches containerWidth exactly.
+ */
+function computeInitialColumnWidths(containerWidth: number): Record<string, number> {
+  const totalDefault = COLUMNS.reduce((sum, column) => sum + column.defaultWidth, 0)
+  if (totalDefault <= containerWidth) {
+    return Object.fromEntries(COLUMNS.map((column) => [column.id, column.defaultWidth]))
+  }
+
+  const totalMin = COLUMNS.length * MIN_COLUMN_WIDTH
+  if (containerWidth < totalMin) {
+    return Object.fromEntries(COLUMNS.map((column) => [column.id, MIN_COLUMN_WIDTH]))
+  }
+
+  const widths = new Map(COLUMNS.map((column) => [column.id, column.defaultWidth]))
+  const fixed = new Set<string>()
+  let remainingWidth = containerWidth
+
+  while (fixed.size < COLUMNS.length) {
+    const flexible = COLUMNS.filter((column) => !fixed.has(column.id))
+    const flexibleDefaultTotal = flexible.reduce((sum, column) => sum + column.defaultWidth, 0)
+
+    let anyNewlyFixed = false
+    for (const column of flexible) {
+      const share = Math.floor(remainingWidth * (column.defaultWidth / flexibleDefaultTotal))
+      if (share < MIN_COLUMN_WIDTH) {
+        widths.set(column.id, MIN_COLUMN_WIDTH)
+        fixed.add(column.id)
+        remainingWidth -= MIN_COLUMN_WIDTH
+        anyNewlyFixed = true
+      }
+    }
+
+    if (!anyNewlyFixed) {
+      let distributed = 0
+      flexible.forEach((column, index) => {
+        const isLast = index === flexible.length - 1
+        const width = isLast
+          ? remainingWidth - distributed
+          : Math.floor(remainingWidth * (column.defaultWidth / flexibleDefaultTotal))
+        widths.set(column.id, width)
+        distributed += width
+      })
+      break
+    }
+  }
+
+  return Object.fromEntries(widths)
+}
+
 function formatTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   const secs = (seconds % 60).toFixed(2).padStart(5, '0')
   return `${minutes}:${secs}`
 }
 
-/** Measures a conditionally-rendered element's height, kept live via ResizeObserver.
- * A callback ref rather than useRef + a mount-only effect, since the tracked element
- * (the scroll body) only exists once a CSV is loaded. */
-function useElementHeight<T extends HTMLElement>() {
+/** Measures a conditionally-rendered element's size, kept live via ResizeObserver. A
+ * callback ref rather than useRef + a mount-only effect, since the tracked element (the
+ * scroll body) only exists once a CSV is loaded. Width is needed too now, not just height
+ * — for fitting columns to the pane on first load (see computeInitialColumnWidths). */
+function useElementSize<T extends HTMLElement>() {
   const observerRef = useRef<ResizeObserver | null>(null)
-  const [height, setHeight] = useState(0)
+  const [size, setSize] = useState({ width: 0, height: 0 })
 
   const refCallback = useCallback((element: T | null) => {
     observerRef.current?.disconnect()
     observerRef.current = null
     if (!element) return
 
-    setHeight(element.clientHeight)
-    const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height))
+    setSize({ width: element.clientWidth, height: element.clientHeight })
+    const observer = new ResizeObserver(([entry]) => {
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
+    })
     observer.observe(element)
     observerRef.current = observer
   }, [])
 
-  return [refCallback, height] as const
+  return [refCallback, size] as const
 }
 
 interface EventBlock {
@@ -116,8 +182,10 @@ function Block({ block, left, width, viewportStartIndex, viewportEndIndex }: Blo
 
 export function DataSheetPane() {
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [scrollRefCallback, containerHeight] = useElementHeight<HTMLDivElement>()
+  const [scrollRefCallback, containerSize] = useElementSize<HTMLDivElement>()
+  const containerHeight = containerSize.height
   const scrollElementRef = useRef<HTMLDivElement | null>(null)
+  const hasFitColumnsRef = useRef(false)
   // The header's own horizontal scroll is never user-driven (see the CSS: overflow is
   // hidden there) — it only ever moves because the body's onScroll below sets it, so
   // there's no feedback loop to guard against.
@@ -221,6 +289,19 @@ export function DataSheetPane() {
     },
     [scrollRefCallback],
   )
+
+  // Fits columns to the pane the first time its width is known (see
+  // computeInitialColumnWidths) — a one-time thing, not a continuous "always refit on
+  // resize" behavior, so it doesn't fight with the user's own manual resizing afterward.
+  // An effect (rather than the render-time-adjustment pattern used elsewhere in this file)
+  // because this genuinely synchronizes with an external system — the pane's measured DOM
+  // width — rather than deriving from props/state already available during render.
+  useEffect(() => {
+    if (hasFitColumnsRef.current) return
+    if (containerSize.width <= 0) return
+    hasFitColumnsRef.current = true
+    setColumnWidths(computeInitialColumnWidths(containerSize.width))
+  }, [containerSize.width])
 
   // Keeps the current row centered while auto-scroll is on.
   useEffect(() => {
