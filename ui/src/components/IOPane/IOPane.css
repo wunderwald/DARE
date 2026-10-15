@@ -187,11 +187,15 @@ button.io-pane__file-delete:hover {
   cursor: default;
 }
 
-.io-pane__file-bbox-toggle--active {
+/* "button" prefixed so this beats the generic .io-pane__file-group button rule's own
+   background/color (same specificity, declared later) — a bare
+   .io-pane__file-bbox-toggle--active class is lower-specificity and was silently losing
+   to it, which is why the active (white) state never actually showed up. */
+button.io-pane__file-bbox-toggle--active {
   background: #fff;
   color: #141414;
 }
 
-.io-pane__file-bbox-toggle--active:hover {
+button.io-pane__file-bbox-toggle--active:hover {
   background: #e4e4e4;
 }
