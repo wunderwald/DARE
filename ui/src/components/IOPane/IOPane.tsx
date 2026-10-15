@@ -101,8 +101,12 @@ export function IOPane() {
           <button type="button" onClick={handlePickCsv}>
             Open CSV…
           </button>
-          <span className="io-pane__filename">{csvFileName ?? 'No events loaded'}</span>
           <input ref={csvFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleCsvChange} />
+        </div>
+        <div className="io-pane__row">
+          <button type="button" disabled title="Not implemented yet">
+            Open Sensor Data…
+          </button>
         </div>
       </div>
 

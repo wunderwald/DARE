@@ -20,6 +20,7 @@
 
 .io-pane__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -47,7 +48,14 @@
   cursor: default;
 }
 
+/* flex-shrink:0 (rather than the default) is what actually makes this wrap onto its own
+   line below the button when space runs out, via .io-pane__row's flex-wrap — a shrinkable
+   item (the default once overflow:hidden is set, per the flex spec's automatic-minimum-
+   size rule) would just keep compressing in place via the ellipsis below instead of ever
+   wrapping. max-width caps it back down if the name alone is still wider than the row. */
 .io-pane__filename {
+  flex: 0 0 auto;
+  max-width: 100%;
   font-size: 12px;
   color: #8f8f8f;
   overflow: hidden;
@@ -80,6 +88,7 @@
    wall of controls. */
 .io-pane__file-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -137,10 +146,10 @@
 }
 
 .io-pane__file-bbox-toggle--active {
-  background: #3a6fd8;
-  color: #fff;
+  background: #fff;
+  color: #141414;
 }
 
 .io-pane__file-bbox-toggle--active:hover {
-  background: #4278de;
+  background: #e4e4e4;
 }
