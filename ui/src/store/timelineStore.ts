@@ -82,6 +82,9 @@ interface TimelineState {
     fileName: string,
     data: { session: string | null; frames: AnnotationFrame[]; trackingEvents: TrackingEvent[]; behaviourEvents: BehaviourEvent[] },
   ) => void
+  /** Clears the loaded CSV back to the initial empty state — the "bin" button in the I/O
+   * pane's Files list. */
+  unloadAnnotations: () => void
   /** Splits the event at `atTime` into two, unless that's within one frame of either edge. */
   splitTrackingEvent: (eventId: string, atTime: number) => void
   splitBehaviourEvent: (eventId: string, atTime: number) => void
@@ -110,6 +113,15 @@ export const useTimelineStore = create<TimelineState>((set) => ({
       frames: data.frames,
       trackingEvents: data.trackingEvents,
       behaviourEvents: data.behaviourEvents,
+    }),
+
+  unloadAnnotations: () =>
+    set({
+      csvFileName: null,
+      session: null,
+      frames: [],
+      trackingEvents: [],
+      behaviourEvents: [],
     }),
 
   splitTrackingEvent: (eventId, atTime) =>

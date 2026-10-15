@@ -38,6 +38,17 @@ function BoundingBoxIcon(props: SVGProps<SVGSVGElement>) {
   )
 }
 
+function TrashIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <path d="M2.5 6h15" />
+      <path d="M7.5 6V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2" />
+      <path d="M4.5 6l.8 12a1 1 0 0 0 1 .9h7.4a1 1 0 0 0 1-.9l.8-12" />
+      <path d="M8 9v6M12 9v6" />
+    </svg>
+  )
+}
+
 // The single home for loading/exporting data — previously duplicated between
 // TimelinePane/DataSheetPane (CSV picker + export buttons) and VideoPane (video picker +
 // bounding-box controls).
@@ -48,6 +59,7 @@ export function IOPane() {
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
   const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
+  const unloadAnnotations = useTimelineStore((state) => state.unloadAnnotations)
   const videoFileName = usePlaybackStore((state) => state.videoFileName)
   const setVideoFile = usePlaybackStore((state) => state.setVideoFile)
   const bboxSourceFileId = useBoundingBoxStore((state) => state.sourceFileId)
@@ -107,6 +119,11 @@ export function IOPane() {
     }
   }
 
+  // TODO(loading overhaul): unloads the one CSV outright, since that's all the store can
+  // hold today — once multiple files are loadable this needs to unload specifically the
+  // file matching `fileId`, not the whole store.
+  const handleUnloadFile = (_fileId: string) => unloadAnnotations()
+
   const handlePickVideo = () => videoFileInputRef.current?.click()
 
   const handleVideoChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -158,6 +175,15 @@ export function IOPane() {
                         </span>
                       ))}
                     </div>
+                    <button
+                      type="button"
+                      className="io-pane__file-delete"
+                      title="Unload this file"
+                      aria-label="Unload this file"
+                      onClick={() => handleUnloadFile(file.id)}
+                    >
+                      <TrashIcon />
+                    </button>
                   </div>
 
                   <div className="io-pane__file-group">
