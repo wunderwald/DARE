@@ -8,7 +8,7 @@ import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timeline
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
-import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
+import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import { assignEventStackRows, stackDepthOf } from '../../utils/eventStacking'
 import './DataSheetPane.css'
@@ -278,21 +278,19 @@ export function DataSheetPane() {
   const controller = usePlaybackStore((state) => state.controller)
   const focusEventDetails = useFocusEventDetails()
 
-  // One color map per behaviour lane — lanes are independent by construction (most
-  // visibly true for Loopy's per-category lanes), so each gets its own key->color
-  // assignment rather than every lane's keys competing over one shared color sequence.
+  // One color map per lane, each with its own hue (laneHue) — lanes are independent by
+  // construction (most visibly true for Loopy's per-category lanes), so each gets its own
+  // hue rather than every lane's keys competing over one shared band; within a lane,
+  // distinct keys vary by saturation instead (see buildKeyColorMap).
   const behaviourColors = useMemo(
     () =>
       new Map(
-        Object.entries(behaviourLanes).map(([laneId, events]) => [
-          laneId,
-          buildKeyColorMap(events.map((event) => event.key), BEHAVIOUR_HUE_RANGE),
-        ]),
+        Object.entries(behaviourLanes).map(([laneId, events]) => [laneId, buildKeyColorMap(events.map((event) => event.key), laneHue(laneId))]),
       ),
     [behaviourLanes],
   )
   const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), TRACKING_HUE_RANGE),
+    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), laneHue('tracking')),
     [trackingEvents],
   )
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])

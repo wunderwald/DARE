@@ -5,7 +5,7 @@ import { useTimelineStore } from '../../store/timelineStore'
 import type { GenericEvent } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf } from '../../store/timelineSelectors'
 import { DEFAULT_BEHAVIOUR_LANE_ID } from '../../utils/csvImport/genericAnnotationParser'
-import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
+import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
 import type { EventLane } from '../../store/eventDetailsStore'
 import './BoundingBoxOverlay.css'
 
@@ -130,11 +130,11 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
     [behaviourEvents, currentTime, frameDuration],
   )
   const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((candidate) => candidate.key), TRACKING_HUE_RANGE),
+    () => buildKeyColorMap((trackingEvents ?? []).map((candidate) => candidate.key), laneHue('tracking')),
     [trackingEvents],
   )
   const behaviourColors = useMemo(
-    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key), BEHAVIOUR_HUE_RANGE),
+    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key), laneHue(DEFAULT_BEHAVIOUR_LANE_ID)),
     [behaviourEvents],
   )
 

@@ -6,7 +6,7 @@ import { useTimelineStore } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
-import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
+import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
 import './EventDetailsPane.css'
@@ -168,10 +168,7 @@ function LaneDetails({ lane }: { lane: EventLane }) {
   const fps = usePlaybackStore((state) => state.fps)
 
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
-  const colors = useMemo(
-    () => buildKeyColorMap((events ?? []).map((event) => event.key), lane === 'tracking' ? TRACKING_HUE_RANGE : BEHAVIOUR_HUE_RANGE),
-    [events, lane],
-  )
+  const colors = useMemo(() => buildKeyColorMap((events ?? []).map((event) => event.key), laneHue(lane)), [events, lane])
   // pointTolerance: a zero-duration event (e.g. a Loopy row with a blank Stop) is only
   // ever an exact floating-point equality match for currentTime otherwise — which real
   // playback time essentially never is, even right after clicking straight to it.

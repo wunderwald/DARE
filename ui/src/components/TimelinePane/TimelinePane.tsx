@@ -7,7 +7,7 @@ import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
 import type { EventLane } from '../../store/eventDetailsStore'
-import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from './eventColors'
+import { buildKeyColorMap, keyColor, laneHue } from './eventColors'
 import { laneDisplayLabel } from './laneLabels'
 import { assignEventStackRows, stackDepthOf } from '../../utils/eventStacking'
 import './TimelinePane.css'
@@ -226,21 +226,19 @@ export function TimelinePane() {
     })
   }, [])
 
-  // Each lane's events are colored by their key, assigned in first-seen order, per lane —
-  // one map per behaviour lane (rather than one shared across all of them) so unrelated
-  // Loopy categories don't compete over the same color sequence.
+  // Each lane's events are colored by their key, assigned in first-seen order — one map
+  // per lane, each with its own hue (laneHue), so unrelated lanes (most visibly Loopy's
+  // per-category ones) don't compete over the same hue; within a lane, distinct keys vary
+  // by saturation instead (see buildKeyColorMap).
   const behaviourColors = useMemo(
     () =>
       new Map(
-        Object.entries(behaviourLanes).map(([laneId, events]) => [
-          laneId,
-          buildKeyColorMap(events.map((event) => event.key), BEHAVIOUR_HUE_RANGE),
-        ]),
+        Object.entries(behaviourLanes).map(([laneId, events]) => [laneId, buildKeyColorMap(events.map((event) => event.key), laneHue(laneId))]),
       ),
     [behaviourLanes],
   )
   const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), TRACKING_HUE_RANGE),
+    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), laneHue('tracking')),
     [trackingEvents],
   )
 
