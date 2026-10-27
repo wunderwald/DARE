@@ -1,0 +1,8 @@
+,Scoring,Start,Start_Frame,Stop,Stop_Frame,Subject,Behaviour,Value,Partner,Initiation,Termination,Modifiers
+0,2020-05-08_11-50-00_am_af_Munia_Palmyre_Focal_Part1_IORT_RSS_AwaniBapat,0.0,0,106.0,2650.0,Munia,focal_duration,focal_duration,,,,
+1,2020-05-08_11-50-00_am_af_Munia_Palmyre_Focal_Part1_IORT_RSS_AwaniBapat,18.12,453,24.96,624.0,Munia,out_of_sight,out_of_sight,,,,
+2,2020-05-08_11-50-00_am_af_Munia_Palmyre_Focal_Part1_IORT_RSS_AwaniBapat,25.68,642,47.6,1190.0,Munia,spatial_associations,contact_sit,Asakusa,emit,emit,
+3,2020-05-08_11-50-00_am_af_Munia_Palmyre_Focal_Part1_IORT_RSS_AwaniBapat,26.16,654,,,Munia,interactions_over_items_event,request/beg,Asakusa,receive,,food+success
+4,2020-05-08_11-50-00_am_af_Munia_Palmyre_Focal_Part1_IORT_RSS_AwaniBapat,29.28,732,,,Munia,interactions_over_items_event,request/beg,Asakusa,receive,,food+success
+5,2020-05-08_11-50-00_am_af_Munia_Palmyre_Focal_Part1_IORT_RSS_AwaniBapat,31.16,779,,,Munia,interactions_over_items_event,request/beg,Asakusa,receive,,food+attempt
+6,2020-05-08_11-50-00_am_af_Munia_Palmyre_Focal_Part1_IORT_RSS_AwaniBapat,47.96,1199,106.0,2650.0,Munia,out_of_sight,out_of_sight,,,,
