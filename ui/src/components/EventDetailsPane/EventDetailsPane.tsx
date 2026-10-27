@@ -6,7 +6,7 @@ import { useTimelineStore } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
-import { buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
+import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
 import type { PaneParams } from '../PaneTab/PaneTab'
 import './EventDetailsPane.css'
 
@@ -166,7 +166,10 @@ function LaneDetails({ lane }: { lane: EventLane }) {
   const videoDuration = usePlaybackStore((state) => state.duration)
 
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
-  const colors = useMemo(() => buildKeyColorMap((events ?? []).map((event) => event.key)), [events])
+  const colors = useMemo(
+    () => buildKeyColorMap((events ?? []).map((event) => event.key), lane === 'tracking' ? TRACKING_HUE_RANGE : BEHAVIOUR_HUE_RANGE),
+    [events, lane],
+  )
   const event = useMemo(() => findActiveEvent(events ?? [], currentTime), [events, currentTime])
 
   const [editingRange, setEditingRange] = useState(false)

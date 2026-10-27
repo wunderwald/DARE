@@ -7,7 +7,7 @@ import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
 import type { EventLane } from '../../store/eventDetailsStore'
-import { buildKeyColorMap, keyColor } from './eventColors'
+import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from './eventColors'
 import './TimelinePane.css'
 
 const MIN_ZOOM = 1
@@ -219,9 +219,12 @@ export function TimelinePane() {
   }, [])
 
   // Each lane's events are colored by their key, assigned in first-seen order, per lane.
-  const behaviourColors = useMemo(() => buildKeyColorMap(behaviourEvents.map((event) => event.key)), [behaviourEvents])
+  const behaviourColors = useMemo(
+    () => buildKeyColorMap(behaviourEvents.map((event) => event.key), BEHAVIOUR_HUE_RANGE),
+    [behaviourEvents],
+  )
   const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key)),
+    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), TRACKING_HUE_RANGE),
     [trackingEvents],
   )
 

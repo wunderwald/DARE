@@ -268,9 +268,12 @@ export function DataSheetPane() {
   const controller = usePlaybackStore((state) => state.controller)
   const focusEventDetails = useFocusEventDetails()
 
-  const behaviourColors = useMemo(() => buildKeyColorMap(behaviourEvents.map((event) => event.key)), [behaviourEvents])
+  const behaviourColors = useMemo(
+    () => buildKeyColorMap(behaviourEvents.map((event) => event.key), BEHAVIOUR_HUE_RANGE),
+    [behaviourEvents],
+  )
   const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key)),
+    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), TRACKING_HUE_RANGE),
     [trackingEvents],
   )
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])

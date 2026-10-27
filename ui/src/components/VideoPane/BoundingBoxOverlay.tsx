@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime } from '../../store/timelineSelectors'
-import { buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
+import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
 import type { EventLane } from '../../store/eventDetailsStore'
 import './BoundingBoxOverlay.css'
 
@@ -114,11 +114,11 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   const event = useMemo(() => findActiveEvent(trackingEvents ?? [], currentTime), [trackingEvents, currentTime])
   const behaviourEvent = useMemo(() => findActiveEvent(behaviourEvents, currentTime), [behaviourEvents, currentTime])
   const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((candidate) => candidate.key)),
+    () => buildKeyColorMap((trackingEvents ?? []).map((candidate) => candidate.key), TRACKING_HUE_RANGE),
     [trackingEvents],
   )
   const behaviourColors = useMemo(
-    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key)),
+    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key), BEHAVIOUR_HUE_RANGE),
     [behaviourEvents],
   )
 
