@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 
 interface TagListProps {
   label: string
@@ -18,6 +19,7 @@ interface TagListProps {
 export function TagList({ label, help, tags, options, onAdd, onRemove }: TagListProps) {
   const [draft, setDraft] = useState('')
   const listId = useId()
+  const [helpOpen, setHelpOpen, helpRef] = useDismissableMenu<HTMLSpanElement>()
   const availableOptions = options.filter((option) => !tags.includes(option))
 
   const commitDraft = () => {
@@ -44,8 +46,21 @@ export function TagList({ label, help, tags, options, onAdd, onRemove }: TagList
     <div className="import-dialog__tag-list">
       <div className="import-dialog__tag-list-label">
         <span>{label}</span>
-        <span className="import-dialog__help" tabIndex={0} title={help}>
-          ?
+        <span className="import-dialog__help-wrap" ref={helpRef}>
+          <button
+            type="button"
+            className="import-dialog__help"
+            onClick={() => setHelpOpen((open) => !open)}
+            aria-expanded={helpOpen}
+            aria-label={`Help: ${label}`}
+          >
+            ?
+          </button>
+          {helpOpen && (
+            <div className="import-dialog__help-popover" role="tooltip">
+              {help}
+            </div>
+          )}
         </span>
       </div>
       <div className="import-dialog__tag-list-tags">

@@ -13,8 +13,8 @@ import { downloadTextFile } from '../../utils/downloadTextFile'
 import { TagList } from './TagList'
 import './ImportCsvDialog.css'
 
-const CATEGORICAL_HELP = 'Stays the same for a whole event — when its value changes, the event splits into two.'
-const NUMERICAL_HELP = 'Can change frame by frame within one event. Shown as a small graph over time, never splits an event.'
+const CATEGORICAL_HELP = 'Stays the same for a whole event. When its value changes, the event splits into two.'
+const NUMERICAL_HELP = 'Can change frame by frame within one event. Shown as a small graph over time, does not split events.'
 
 const TIME_UNIT_OPTIONS: { value: TimeUnit; label: string }[] = [
   { value: 'seconds', label: 'Seconds' },
