@@ -119,8 +119,16 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   const hasCurrentFrame = frame !== null && Math.abs(currentTime - frame.timeS) <= frameDuration
   const bbox = hasCurrentFrame ? (frame!.tracking?.bbox ?? null) : null
 
-  const event = useMemo(() => findActiveEvent(trackingEvents ?? [], currentTime), [trackingEvents, currentTime])
-  const behaviourEvent = useMemo(() => findActiveEvent(behaviourEvents, currentTime), [behaviourEvents, currentTime])
+  // pointTolerance: a zero-duration event (e.g. a Loopy row with a blank Stop) is only
+  // ever an exact floating-point equality match for currentTime otherwise.
+  const event = useMemo(
+    () => findActiveEvent(trackingEvents ?? [], currentTime, frameDuration),
+    [trackingEvents, currentTime, frameDuration],
+  )
+  const behaviourEvent = useMemo(
+    () => findActiveEvent(behaviourEvents, currentTime, frameDuration),
+    [behaviourEvents, currentTime, frameDuration],
+  )
   const trackingColors = useMemo(
     () => buildKeyColorMap((trackingEvents ?? []).map((candidate) => candidate.key), TRACKING_HUE_RANGE),
     [trackingEvents],

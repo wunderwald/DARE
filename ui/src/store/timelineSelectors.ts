@@ -22,14 +22,6 @@ interface RangedEvent {
   end: number
 }
 
-function coversTime(event: RangedEvent, time: number): boolean {
-  // A genuine zero-duration ("point") event — e.g. a Loopy row with a blank Stop — has no
-  // real span for `time < end` to ever be true against; it's "active" only exactly at its
-  // own instant.
-  if (event.start === event.end) return event.start === time
-  return event.start <= time && time < event.end
-}
-
 /**
  * The event (if any) whose span covers `time` (events must be sorted by start ascending).
  * Events in one lane aren't guaranteed non-overlapping (same-category rows in a Loopy file
@@ -39,8 +31,18 @@ function coversTime(event: RangedEvent, time: number): boolean {
  * one that's actually still active, favoring the latest-starting ("most specific") match.
  * For non-overlapping data (the common case) this is still O(log n): the binary search's
  * own candidate is always the right one, with no backward walk needed.
+ *
+ * `pointTolerance` (seconds, default 0) governs zero-duration ("point") events — e.g. a
+ * Loopy row with a blank Stop. Such an event has no real span to land inside via the walk
+ * above, so with tolerance 0 it can only ever match `time` by exact floating-point
+ * equality — which real playback time essentially never does, even right after seeking
+ * straight to it (seek/frame rounding). Pass the caller's frame duration (see
+ * frameDurationOf below) so a point event registers as active within one frame of its own
+ * instant instead. Checked only among the couple of candidates adjacent to the binary
+ * search's landing point, sufficient since point events are sparse relative to any sane
+ * tolerance window.
  */
-export function findActiveEvent<T extends RangedEvent>(events: T[], time: number): T | null {
+export function findActiveEvent<T extends RangedEvent>(events: T[], time: number, pointTolerance = 0): T | null {
   if (events.length === 0) return null
 
   let lo = 0
@@ -54,9 +56,22 @@ export function findActiveEvent<T extends RangedEvent>(events: T[], time: number
   for (let i = lo; i >= 0; i -= 1) {
     const candidate = events[i]
     if (candidate.start > time) break
-    if (coversTime(candidate, time)) return candidate
+    if (candidate.start !== candidate.end && time < candidate.end) return candidate
   }
-  return null
+
+  if (pointTolerance <= 0) return null
+
+  let best: T | null = null
+  let bestDistance = pointTolerance
+  for (const candidate of [events[lo - 1], events[lo], events[lo + 1]]) {
+    if (!candidate || candidate.start !== candidate.end) continue
+    const distance = Math.abs(candidate.start - time)
+    if (distance <= bestDistance) {
+      best = candidate
+      bestDistance = distance
+    }
+  }
+  return best
 }
 
 /**

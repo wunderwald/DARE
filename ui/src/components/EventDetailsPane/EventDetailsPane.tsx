@@ -3,7 +3,7 @@ import type { SVGProps } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
-import { findActiveEvent, findFrameIndexAtTime, frameWindow } from '../../store/timelineSelectors'
+import { findActiveEvent, findFrameIndexAtTime, frameDurationOf, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
@@ -165,13 +165,20 @@ function LaneDetails({ lane }: { lane: EventLane }) {
   const frames = useTimelineStore((state) => state.frames)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const videoDuration = usePlaybackStore((state) => state.duration)
+  const fps = usePlaybackStore((state) => state.fps)
 
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
   const colors = useMemo(
     () => buildKeyColorMap((events ?? []).map((event) => event.key), lane === 'tracking' ? TRACKING_HUE_RANGE : BEHAVIOUR_HUE_RANGE),
     [events, lane],
   )
-  const event = useMemo(() => findActiveEvent(events ?? [], currentTime), [events, currentTime])
+  // pointTolerance: a zero-duration event (e.g. a Loopy row with a blank Stop) is only
+  // ever an exact floating-point equality match for currentTime otherwise — which real
+  // playback time essentially never is, even right after clicking straight to it.
+  const event = useMemo(
+    () => findActiveEvent(events ?? [], currentTime, frameDurationOf(frames, fps)),
+    [events, currentTime, frames, fps],
+  )
 
   const [editingRange, setEditingRange] = useState(false)
   const [startInput, setStartInput] = useState('')
