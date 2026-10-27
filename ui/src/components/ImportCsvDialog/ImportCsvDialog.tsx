@@ -158,8 +158,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
           <section className="import-dialog__section">
             <h3 className="import-dialog__section-title">Preset</h3>
             <div className="import-dialog__field-row">
-              <label>Factory presets</label>
-              <select value={selectedPresetName} onChange={(e) => applyPreset(e.target.value)}>
+              <select aria-label="Factory presets" value={selectedPresetName} onChange={(e) => applyPreset(e.target.value)}>
                 {FACTORY_PRESETS.map((preset) => (
                   <option key={preset.name} value={preset.name}>
                     {preset.name}
