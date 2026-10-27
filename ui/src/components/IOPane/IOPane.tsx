@@ -209,7 +209,7 @@ export function IOPane() {
         </div>
       </div>
 
-      <div className="io-pane__section">
+      <div className="io-pane__section io-pane__section--files">
         <div className="io-pane__section-label">Files</div>
         {files.length === 0 ? (
           <div className="io-pane__files-empty">No files loaded</div>
@@ -239,11 +239,8 @@ export function IOPane() {
                   <div className="io-pane__file-group">
                     <CategoriesIcon className="io-pane__file-group-icon" />
                     <span className="io-pane__file-category-count">
-                      {file.categories.length} data {file.categories.length === 1 ? 'category' : 'categories'}
+                      {file.categories.length} event {file.categories.length === 1 ? 'category' : 'categories'}
                     </span>
-                    <button type="button" disabled title="Not implemented yet">
-                      Manage
-                    </button>
                   </div>
 
                   {file.hasTrackingData && (
