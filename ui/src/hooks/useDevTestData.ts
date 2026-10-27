@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { usePlaybackStore } from '../store/playbackStore'
-import { useTimelineStore } from '../store/timelineStore'
-import { parseAnnotationCsv } from '../components/TimelinePane/annotationCsv'
+import { importCsvWithLegacyStandardMapping } from '../utils/csvImport/loadCsv'
 
 const TEST_VIDEO_URL = '/test-data/1I7A2261.mov'
 const TEST_CSV_URL = '/test-data/1I7A2261.csv'
@@ -30,7 +29,7 @@ export function useDevTestData() {
       .then((response) => (response.ok ? response.text() : null))
       .then((text) => {
         if (!text) return
-        useTimelineStore.getState().loadAnnotations(TEST_CSV_URL.split('/').pop()!, parseAnnotationCsv(text))
+        importCsvWithLegacyStandardMapping(TEST_CSV_URL.split('/').pop()!, text)
       })
       .catch(() => {})
   }, [])
