@@ -168,19 +168,26 @@ function deriveBehaviourEvents(base) {
 /** Applies both perturbations independently per event: PROB_DIFF_CATEGORY may swap the
  * label for another one already seen in BASE; PROB_DIFF_TIMING may nudge one random edge
  * by an offset scaled to the event's own duration, clamped against its immediate neighbors
- * (computed from the ORIGINAL, pre-perturbation boundaries, so edits don't cascade). */
+ * (computed from the ORIGINAL, pre-perturbation boundaries, so edits don't cascade).
+ * Returns the perturbed events plus how many actually ended up different from BASE (either
+ * perturbation can independently land as a no-op — a "swap" to the same label can't happen,
+ * but a timing nudge can still clamp back to the original boundary) — the real count, not
+ * just the nominal probabilities, since with a modest event count the two can diverge. */
 function perturbEvents(events, probCategory, probTiming, step) {
   const distinctLabels = [...new Set(events.map((event) => event.label))]
+  let changedCount = 0
 
-  return events.map((event, i) => {
-    const perturbed = { ...event }
+  const perturbed = events.map((event, i) => {
+    const result = { ...event }
+    let changed = false
 
     if (probCategory > 0 && distinctLabels.length > 1 && Math.random() < probCategory) {
       let candidate
       do {
         candidate = distinctLabels[Math.floor(Math.random() * distinctLabels.length)]
       } while (candidate === event.label)
-      perturbed.label = candidate
+      result.label = candidate
+      changed = true
     }
 
     if (probTiming > 0 && Math.random() < probTiming) {
@@ -192,16 +199,20 @@ function perturbEvents(events, probCategory, probTiming, step) {
       const minDuration = step
 
       if (Math.random() < 0.5) {
-        perturbed.start = Math.min(Math.max(event.start + offset, prevEnd), event.end - minDuration)
+        result.start = Math.min(Math.max(event.start + offset, prevEnd), event.end - minDuration)
       } else {
-        perturbed.end = Math.max(Math.min(event.end + offset, nextStart), event.start + minDuration)
+        result.end = Math.max(Math.min(event.end + offset, nextStart), event.start + minDuration)
       }
-      perturbed.frameStart = Math.round(perturbed.start / step)
-      perturbed.frameEnd = Math.round(perturbed.end / step)
+      result.frameStart = Math.round(result.start / step)
+      result.frameEnd = Math.round(result.end / step)
+      if (result.start !== event.start || result.end !== event.end) changed = true
     }
 
-    return perturbed
+    if (changed) changedCount += 1
+    return result
   })
+
+  return { perturbed, changedCount }
 }
 
 // ---------------------------------------------------------------------------
@@ -370,7 +381,7 @@ function main() {
   const base = parseBaseCsv(basePath)
   const baseEvents = deriveBehaviourEvents(base)
   if (baseEvents.length === 0) throw new Error(`No behaviour events found in ${basePath} (the "behaviour" column is entirely blank)`)
-  const perturbedEvents = perturbEvents(baseEvents, probCategory, probTiming, base.step)
+  const { perturbed: perturbedEvents, changedCount } = perturbEvents(baseEvents, probCategory, probTiming, base.step)
 
   const lastRow = base.rows[base.rows.length - 1]
   const targetDuration = base.rows.length > 0 ? Number(lastRow[base.timeIdx]) + base.step : 0
@@ -390,9 +401,11 @@ function main() {
     writeSolomonOutput(outPath, ref, perturbedEvents, targetDuration)
   }
 
+  const changedPct = (100 * changedCount) / baseEvents.length
   console.log(`Wrote ${outPath}`)
   console.log(`  ${baseEvents.length} behaviour events from BASE (target duration ${targetDuration.toFixed(2)}s)`)
   console.log(`  category swap p=${probCategory}, timing jitter p=${probTiming}`)
+  console.log(`  ${changedCount}/${baseEvents.length} events actually differ from BASE (${changedPct.toFixed(1)}%)`)
 }
 
 try {
