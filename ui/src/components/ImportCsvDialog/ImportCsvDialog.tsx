@@ -3,10 +3,11 @@ import { usePlaybackStore } from '../../store/playbackStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import type { PendingImportFile } from '../../store/importDialogStore'
 import type { ColumnMapping, ProvenanceTag, TimeUnit, TrackingColumnMapping } from '../../types/annotation'
-import { emptyColumnMapping } from '../../utils/csvImport/columnMapping'
+import { emptyColumnMapping, missingMappingColumns } from '../../utils/csvImport/columnMapping'
 import { importCsv } from '../../utils/csvImport/loadCsv'
 import { parseGenericAnnotationCsv } from '../../utils/csvImport/genericAnnotationParser'
 import { FACTORY_PRESETS, presetMatchesHeaders } from '../../utils/csvImport/importPresets'
+import { ColumnSelect } from './ColumnSelect'
 import { TagList } from './TagList'
 import './ImportCsvDialog.css'
 
@@ -114,10 +115,16 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
     ? headers.filter((h) => h !== mapping.timeColumn && h !== tracking.keyColumn && !tracking.bboxColumns.includes(h) && !tracking.categoricalColumns.includes(h))
     : []
 
+  // Columns the current mapping references (a preset's or hand-picked) that this file's
+  // header row doesn't actually have — e.g. a preset built for a different file. Drives the
+  // red highlighting on every dropdown/tag below and gates Import until they're all fixed.
+  const missingColumns = useMemo(() => missingMappingColumns(mapping, headers), [mapping, headers])
+  const missingColumnSet = useMemo(() => new Set(missingColumns.map((c) => c.trim().toLowerCase())), [missingColumns])
+  const isMissing = (value: string) => value !== '' && missingColumnSet.has(value.trim().toLowerCase())
+
   // The one real full parse in the whole flow — "Import" just commits this
-  // already-computed result rather than re-parsing. Wrapped in try/catch because a loaded
-  // preset (or a hand-edited mapping) can reference a column name that isn't actually in
-  // this file's header row — that must surface as a banner, not a crash.
+  // already-computed result rather than re-parsing. Wrapped in try/catch as a last-resort
+  // safety net — missingColumns above is what should actually prevent a bad parse attempt.
   const parsed = useMemo(() => {
     try {
       return parseGenericAnnotationCsv(text, mapping, videoFps)
@@ -138,7 +145,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
 
   const fieldsComplete =
     mapping.timeColumn !== '' && mapping.behaviour.keyColumn !== '' && (!tracking || (tracking.keyColumn !== '' && tracking.bboxColumns.every((c) => c !== '')))
-  const canImport = fieldsComplete && parsed !== null
+  const canImport = fieldsComplete && missingColumns.length === 0 && parsed !== null
 
   const handleConfirm = () => {
     if (!canImport) return
@@ -173,16 +180,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
             <div className="import-dialog__field-row-pair">
               <div className="import-dialog__field-row">
                 <label>Time column</label>
-                <select value={mapping.timeColumn} onChange={(e) => setTimeColumn(e.target.value)}>
-                  <option value="" disabled>
-                    Choose…
-                  </option>
-                  {headers.map((header) => (
-                    <option key={header} value={header}>
-                      {header}
-                    </option>
-                  ))}
-                </select>
+                <ColumnSelect headers={headers} value={mapping.timeColumn} onChange={setTimeColumn} isMissing={isMissing} />
               </div>
               <div className="import-dialog__field-row">
                 <label>Unit</label>
@@ -202,22 +200,14 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
             <h3 className="import-dialog__section-title">Behaviour</h3>
             <div className="import-dialog__field-row">
               <label>Key column</label>
-              <select value={mapping.behaviour.keyColumn} onChange={(e) => setBehaviourKey(e.target.value)}>
-                <option value="" disabled>
-                  Choose…
-                </option>
-                {headers.map((header) => (
-                  <option key={header} value={header}>
-                    {header}
-                  </option>
-                ))}
-              </select>
+              <ColumnSelect headers={headers} value={mapping.behaviour.keyColumn} onChange={setBehaviourKey} isMissing={isMissing} />
             </div>
             <TagList
               label="Categorical metadata"
               help={CATEGORICAL_HELP}
               tags={mapping.behaviour.categoricalColumns}
               options={behaviourCategoricalOptions}
+              isMissing={isMissing}
               onAdd={addBehaviourCategorical}
               onRemove={removeBehaviourCategorical}
             />
@@ -226,6 +216,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
               help={NUMERICAL_HELP}
               tags={mapping.behaviour.numericalColumns}
               options={behaviourNumericalOptions}
+              isMissing={isMissing}
               onAdd={addBehaviourNumerical}
               onRemove={removeBehaviourNumerical}
             />
@@ -242,32 +233,21 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
               <>
                 <div className="import-dialog__field-row">
                   <label>Key column</label>
-                  <select value={tracking.keyColumn} onChange={(e) => setTrackingKey(e.target.value)}>
-                    <option value="" disabled>
-                      Choose…
-                    </option>
-                    {headers.map((header) => (
-                      <option key={header} value={header}>
-                        {header}
-                      </option>
-                    ))}
-                  </select>
+                  <ColumnSelect headers={headers} value={tracking.keyColumn} onChange={setTrackingKey} isMissing={isMissing} />
                 </div>
 
                 <div className="import-dialog__field-row">
                   <label>Coordinates (x0, y0, x1, y1)</label>
                   <div className="import-dialog__coords">
                     {([0, 1, 2, 3] as const).map((index) => (
-                      <select key={index} value={tracking.bboxColumns[index]} onChange={(e) => setTrackingCoord(index, e.target.value)}>
-                        <option value="" disabled>
-                          …
-                        </option>
-                        {headers.map((header) => (
-                          <option key={header} value={header}>
-                            {header}
-                          </option>
-                        ))}
-                      </select>
+                      <ColumnSelect
+                        key={index}
+                        headers={headers}
+                        value={tracking.bboxColumns[index]}
+                        onChange={(value) => setTrackingCoord(index, value)}
+                        isMissing={isMissing}
+                        placeholder="…"
+                      />
                     ))}
                   </div>
                 </div>
@@ -277,6 +257,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
                   help={CATEGORICAL_HELP}
                   tags={tracking.categoricalColumns}
                   options={trackingCategoricalOptions}
+                  isMissing={isMissing}
                   onAdd={addTrackingCategorical}
                   onRemove={removeTrackingCategorical}
                 />
@@ -285,6 +266,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
                   help={NUMERICAL_HELP}
                   tags={tracking.numericalColumns}
                   options={trackingNumericalOptions}
+                  isMissing={isMissing}
                   onAdd={addTrackingNumerical}
                   onRemove={removeTrackingNumerical}
                 />
@@ -299,10 +281,16 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
             </div>
           </div>
 
-          {fieldsComplete && parsed === null && (
+          {missingColumns.length > 0 && (
             <div className="import-dialog__banner import-dialog__banner--error">
-              These column choices don't match this file — one of the selected columns isn't in its header row. Check the
-              {selectedPresetName ? ` "${selectedPresetName}" preset's` : ''} column names above, or pick them manually.
+              Not in this file's header row: {missingColumns.join(', ')}. Fix the fields highlighted in red above before
+              importing.
+            </div>
+          )}
+
+          {missingColumns.length === 0 && fieldsComplete && parsed === null && (
+            <div className="import-dialog__banner import-dialog__banner--error">
+              This file couldn't be parsed with the current column choices.
             </div>
           )}
 

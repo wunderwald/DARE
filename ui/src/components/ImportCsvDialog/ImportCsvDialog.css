@@ -124,6 +124,14 @@
   font-size: 12px;
 }
 
+/* `select.` (not just `.`) to match the specificity of the two rules above, which it must
+   override regardless of which of them also applies to a given <select>. */
+select.import-dialog__column-select--missing {
+  border-color: #e05a5a;
+  color: #ff9c9c;
+  background: rgba(224, 90, 90, 0.1);
+}
+
 /* One of these per lane (Behaviour / Tracking) — the clearly-separated container each
    lane's own fields live in, so it's unambiguous which lane a given control belongs to. */
 .import-dialog__section {
@@ -231,6 +239,12 @@
   font-size: 11.5px;
   color: #e4e4e4;
   white-space: nowrap;
+}
+
+.import-dialog__tag--missing {
+  background: rgba(224, 90, 90, 0.18);
+  color: #ff9c9c;
+  box-shadow: inset 0 0 0 1px rgba(224, 90, 90, 0.5);
 }
 
 .import-dialog__tag button {

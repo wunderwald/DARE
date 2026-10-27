@@ -8,6 +8,9 @@ interface TagListProps {
   /** Suggestions offered for autocomplete/the + button — already-added tags are excluded
    * by the caller (each tag list's own `tags`, filtered out of its own options). */
   options: string[]
+  /** True for a tag (e.g. from a preset built for a different file) that isn't actually a
+   * column in the currently loaded file — rendered as a red chip. */
+  isMissing: (tag: string) => boolean
   onAdd: (tag: string) => void
   onRemove: (tag: string) => void
 }
@@ -16,7 +19,7 @@ interface TagListProps {
  * via a native datalist) and either press Enter or pick the suggestion to add it, or click
  * a chip's own × to remove it. Restricted to exact matches against `options` — this isn't
  * free-text, every tag has to be a real column in the file. */
-export function TagList({ label, help, tags, options, onAdd, onRemove }: TagListProps) {
+export function TagList({ label, help, tags, options, isMissing, onAdd, onRemove }: TagListProps) {
   const [draft, setDraft] = useState('')
   const listId = useId()
   const [helpOpen, setHelpOpen, helpRef] = useDismissableMenu<HTMLSpanElement>()
@@ -65,7 +68,7 @@ export function TagList({ label, help, tags, options, onAdd, onRemove }: TagList
       </div>
       <div className="import-dialog__tag-list-tags">
         {tags.map((tag) => (
-          <span key={tag} className="import-dialog__tag">
+          <span key={tag} className={isMissing(tag) ? 'import-dialog__tag import-dialog__tag--missing' : 'import-dialog__tag'}>
             {tag}
             <button type="button" onClick={() => onRemove(tag)} aria-label={`Remove ${tag}`}>
               ×
