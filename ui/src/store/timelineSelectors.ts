@@ -61,6 +61,17 @@ export function findRowRangeForEvent<T extends TimedFrame>(
   return { startIndex, endIndex }
 }
 
+/** The "typical" duration of one frame, for edit-snap granularity (splitEvent/
+ * resizeEventEdge) and bbox-staleness checks. Prefers 1/fps — the real sampling rate,
+ * known whenever a video is loaded, which CSV import is already gated behind — over the
+ * gap between the first two frames, which is only a reasonable proxy for periodic
+ * per-frame data (plain CSV, Solomon Coder) and meaningless for sparse/synthetic frames
+ * (Loopy's frames are just event-boundary timestamps, not real samples). */
+export function frameDurationOf<T extends TimedFrame>(frames: T[], fps: number): number {
+  if (fps > 0) return 1 / fps
+  return frames.length > 1 ? frames[1].timeS - frames[0].timeS : 0.04
+}
+
 /**
  * Up to `size` frames centered on `centerIndex`, clamped to the array bounds
  * (so a center near either end still returns as many frames as possible,

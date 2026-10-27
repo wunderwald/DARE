@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { RefObject } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
-import { findActiveEvent, findFrameIndexAtTime } from '../../store/timelineSelectors'
+import { findActiveEvent, findFrameIndexAtTime, frameDurationOf } from '../../store/timelineSelectors'
+import { DEFAULT_BEHAVIOUR_LANE_ID } from '../../utils/csvImport/genericAnnotationParser'
 import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
 import type { EventLane } from '../../store/eventDetailsStore'
 import './BoundingBoxOverlay.css'
@@ -56,8 +57,9 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
 
   const frames = useTimelineStore((state) => state.frames)
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
-  const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
+  const behaviourEvents = useTimelineStore((state) => state.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? [])
   const currentTime = usePlaybackStore((state) => state.currentTime)
+  const fps = usePlaybackStore((state) => state.fps)
 
   // Keeps the overlay's pixel box (and the video's native resolution, for
   // converting bbox coordinates to percentages) in sync with the <video>
@@ -107,7 +109,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   // Frames are contiguous samples, so a valid frame at the current time is
   // always within about one frame's duration of it — anything further off
   // means currentTime has run past the CSV's covered range entirely.
-  const frameDuration = frames.length > 1 ? frames[1].timeS - frames[0].timeS : 0.1
+  const frameDuration = frameDurationOf(frames, fps)
   const hasCurrentFrame = frame !== null && Math.abs(currentTime - frame.timeS) <= frameDuration
   const bbox = hasCurrentFrame ? (frame!.tracking?.bbox ?? null) : null
 

@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { resizeEventEdge, setEventNote, setEventValidation, splitEventAt } from './timelineEdits'
+import { frameDurationOf } from './timelineSelectors'
+import { usePlaybackStore } from './playbackStore'
 import type { ColumnMapping, EventLane, FileTags, GenericEvent, GenericFrame } from '../types/annotation'
 
 export type { GenericEvent, GenericFrame } from '../types/annotation'
@@ -7,7 +9,7 @@ export type { GenericEvent, GenericFrame } from '../types/annotation'
 interface LoadedAnnotations {
   session: string | null
   frames: GenericFrame[]
-  behaviourEvents: GenericEvent[]
+  behaviourLanes: Record<string, GenericEvent[]>
   trackingEvents: GenericEvent[] | null
   rawHeaders: string[]
   rawRows: string[][]
@@ -22,7 +24,9 @@ interface TimelineState {
   rawRows: string[][]
   tags: FileTags | null
   frames: GenericFrame[]
-  behaviourEvents: GenericEvent[]
+  /** Keyed by lane id — exactly one entry (DEFAULT_BEHAVIOUR_LANE_ID = 'behaviour') for
+   * plain CSV and Solomon Coder imports, one entry per distinct category for Loopy. */
+  behaviourLanes: Record<string, GenericEvent[]>
   /** null when the loaded file declared it has no tracking data. */
   trackingEvents: GenericEvent[] | null
 
@@ -40,19 +44,22 @@ interface TimelineState {
   setEventNote: (lane: EventLane, eventId: string, note: string) => void
 }
 
-/** Reads/writes whichever of trackingEvents/behaviourEvents `lane` names — the one place
- * the lane branching happens, instead of it being duplicated at every call site. A
- * tracking edit is a no-op if the file has no tracking lane. */
+/** Reads/writes whichever of trackingEvents/behaviourLanes[lane] `lane` names — the one
+ * place the lane branching happens, instead of it being duplicated at every call site. A
+ * tracking edit is a no-op if the file has no tracking lane; an edit against an unknown
+ * (e.g. stale, from a since-replaced file) lane id is likewise a no-op. */
 function updateLaneEvents(
   state: TimelineState,
   lane: EventLane,
   update: (events: GenericEvent[]) => GenericEvent[],
-): Pick<TimelineState, 'trackingEvents' | 'behaviourEvents'> {
+): Pick<TimelineState, 'trackingEvents' | 'behaviourLanes'> {
   if (lane === 'tracking') {
-    if (state.trackingEvents === null) return { trackingEvents: null, behaviourEvents: state.behaviourEvents }
-    return { trackingEvents: update(state.trackingEvents), behaviourEvents: state.behaviourEvents }
+    if (state.trackingEvents === null) return { trackingEvents: null, behaviourLanes: state.behaviourLanes }
+    return { trackingEvents: update(state.trackingEvents), behaviourLanes: state.behaviourLanes }
   }
-  return { trackingEvents: state.trackingEvents, behaviourEvents: update(state.behaviourEvents) }
+  const laneEvents = state.behaviourLanes[lane]
+  if (laneEvents === undefined) return { trackingEvents: state.trackingEvents, behaviourLanes: state.behaviourLanes }
+  return { trackingEvents: state.trackingEvents, behaviourLanes: { ...state.behaviourLanes, [lane]: update(laneEvents) } }
 }
 
 export const useTimelineStore = create<TimelineState>((set) => ({
@@ -63,7 +70,7 @@ export const useTimelineStore = create<TimelineState>((set) => ({
   rawRows: [],
   tags: null,
   frames: [],
-  behaviourEvents: [],
+  behaviourLanes: {},
   trackingEvents: null,
 
   loadAnnotations: (fileName, data, tags) =>
@@ -75,7 +82,7 @@ export const useTimelineStore = create<TimelineState>((set) => ({
       rawRows: data.rawRows,
       tags,
       frames: data.frames,
-      behaviourEvents: data.behaviourEvents,
+      behaviourLanes: data.behaviourLanes,
       trackingEvents: data.trackingEvents,
     }),
 
@@ -88,17 +95,21 @@ export const useTimelineStore = create<TimelineState>((set) => ({
       rawRows: [],
       tags: null,
       frames: [],
-      behaviourEvents: [],
+      behaviourLanes: {},
       trackingEvents: null,
     }),
 
   splitEvent: (lane, eventId, atTime) =>
-    set((state) => updateLaneEvents(state, lane, (events) => splitEventAt(events, eventId, atTime, frameDurationOf(state.frames)))),
+    set((state) =>
+      updateLaneEvents(state, lane, (events) =>
+        splitEventAt(events, eventId, atTime, frameDurationOf(state.frames, usePlaybackStore.getState().fps)),
+      ),
+    ),
 
   resizeEventEdge: (lane, eventId, edge, time, minTime, maxTime) =>
     set((state) =>
       updateLaneEvents(state, lane, (events) =>
-        resizeEventEdge(events, eventId, edge, time, frameDurationOf(state.frames), minTime, maxTime),
+        resizeEventEdge(events, eventId, edge, time, frameDurationOf(state.frames, usePlaybackStore.getState().fps), minTime, maxTime),
       ),
     ),
 
@@ -108,7 +119,3 @@ export const useTimelineStore = create<TimelineState>((set) => ({
   setEventNote: (lane, eventId, note) =>
     set((state) => updateLaneEvents(state, lane, (events) => setEventNote(events, eventId, note))),
 }))
-
-function frameDurationOf(frames: GenericFrame[]): number {
-  return frames.length > 1 ? frames[1].timeS - frames[0].timeS : 0.04
-}
