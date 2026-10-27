@@ -18,8 +18,13 @@ export interface TrackingColumnMapping extends LaneColumnMapping {
   noDetectionSentinel?: string
 }
 
+/** How to interpret the raw text in the time column. 'frames' needs the video's frame rate
+ * to convert to seconds — see parseTimeValue in utils/csvImport/timeConversion.ts. */
+export type TimeUnit = 'seconds' | 'milliseconds' | 'timecode' | 'frames'
+
 export interface ColumnMapping {
   timeColumn: string
+  timeUnit: TimeUnit
   behaviour: LaneColumnMapping
   /** null means the file declared it has no tracking data. */
   tracking: TrackingColumnMapping | null

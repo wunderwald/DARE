@@ -1,3 +1,8 @@
+.import-dialog__card,
+.import-dialog__card * {
+  box-sizing: border-box;
+}
+
 .import-dialog__backdrop {
   position: fixed;
   inset: 0;
@@ -52,6 +57,8 @@
   gap: 14px;
   padding: 18px;
   overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
 }
 
 .import-dialog__field-row {
@@ -68,6 +75,8 @@
 }
 
 .import-dialog__field-row select {
+  width: 100%;
+  min-width: 0;
   background: #2a2a2a;
   border: 1px solid #333;
   border-radius: 4px;
@@ -85,10 +94,34 @@
   cursor: pointer;
 }
 
+.import-dialog__field-row-pair {
+  display: flex;
+  gap: 8px;
+}
+
+.import-dialog__field-row-pair > .import-dialog__field-row {
+  flex: 1;
+  min-width: 0;
+}
+
 .import-dialog__coords {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* minmax(0, 1fr), not 1fr — a bare 1fr track still won't shrink a <select> below its
+     intrinsic content width (the longest header name among its options), which is what
+     was pushing the dialog wider than the viewport. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+}
+
+.import-dialog__coords select {
+  width: 100%;
+  min-width: 0;
+  background: #2a2a2a;
+  border: 1px solid #333;
+  border-radius: 4px;
+  color: #d8d8d8;
+  padding: 6px 8px;
+  font-size: 12px;
 }
 
 /* One of these per lane (Behaviour / Tracking) — the clearly-separated container each
@@ -201,26 +234,6 @@
   outline: none;
 }
 
-.import-dialog__tag-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  background: #2a2a2a;
-  border: none;
-  border-radius: 50%;
-  color: #d8d8d8;
-  font-size: 13px;
-  cursor: pointer;
-  flex: 0 0 auto;
-}
-
-.import-dialog__tag-add:hover {
-  background: #383838;
-}
-
 .import-dialog__summary {
   display: flex;
   flex-direction: column;
@@ -274,11 +287,19 @@
   color: #141414;
 }
 
-.import-dialog__actions {
+.import-dialog__footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding-top: 4px;
+  padding: 12px 18px;
+  background: #202020;
+  border-top: 1px solid #141414;
+  flex: 0 0 auto;
+}
+
+.import-dialog__actions {
+  display: flex;
+  gap: 8px;
 }
 
 .import-dialog__actions button {

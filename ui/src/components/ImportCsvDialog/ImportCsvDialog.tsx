@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import type { PendingImportFile } from '../../store/importDialogStore'
-import type { ColumnMapping, ProvenanceTag, TrackingColumnMapping } from '../../types/annotation'
+import type { ColumnMapping, ProvenanceTag, TimeUnit, TrackingColumnMapping } from '../../types/annotation'
 import { emptyColumnMapping, isLegacyStandardSchema, legacyStandardColumnMapping } from '../../utils/csvImport/columnMapping'
 import { importCsv } from '../../utils/csvImport/loadCsv'
 import { parseGenericAnnotationCsv } from '../../utils/csvImport/genericAnnotationParser'
@@ -11,6 +11,13 @@ import './ImportCsvDialog.css'
 
 const CATEGORICAL_HELP = 'Stays the same for a whole event — when its value changes, the event splits into two.'
 const NUMERICAL_HELP = 'Can change frame by frame within one event. Shown as a small graph over time, never splits an event.'
+
+const TIME_UNIT_OPTIONS: { value: TimeUnit; label: string }[] = [
+  { value: 'seconds', label: 'Seconds' },
+  { value: 'milliseconds', label: 'Milliseconds' },
+  { value: 'timecode', label: 'Timecode (HH:MM:SS)' },
+  { value: 'frames', label: 'Frames (video frame rate)' },
+]
 
 function formatSeconds(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
@@ -30,6 +37,7 @@ export function ImportCsvDialog() {
 function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFile }) {
   const close = useImportDialogStore((state) => state.close)
   const videoDuration = usePlaybackStore((state) => state.duration)
+  const videoFps = usePlaybackStore((state) => state.fps)
   const { headers, text } = pendingFile
 
   const [mapping, setMapping] = useState<ColumnMapping>(() =>
@@ -40,6 +48,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
   const tracking = mapping.tracking
 
   const setTimeColumn = (value: string) => setMapping((m) => ({ ...m, timeColumn: value }))
+  const setTimeUnit = (value: TimeUnit) => setMapping((m) => ({ ...m, timeUnit: value }))
   const setBehaviourKey = (value: string) => setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, keyColumn: value } }))
   const addBehaviourCategorical = (c: string) =>
     setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, categoricalColumns: [...m.behaviour.categoricalColumns, c] } }))
@@ -94,7 +103,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
 
   // The one real full parse in the whole flow — "Import" just commits this
   // already-computed result rather than re-parsing.
-  const parsed = useMemo(() => parseGenericAnnotationCsv(text, mapping), [text, mapping])
+  const parsed = useMemo(() => parseGenericAnnotationCsv(text, mapping, videoFps), [text, mapping, videoFps])
   const csvExtent = parsed.frames.length > 0 ? parsed.frames[parsed.frames.length - 1].timeS : 0
   // Half a second of slack so float rounding on either side doesn't trip a spurious warning.
   const durationMismatch =
@@ -122,19 +131,35 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
         </div>
 
         <div className="import-dialog__step">
-          <div className="import-dialog__field-row">
-            <label>Time column</label>
-            <select value={mapping.timeColumn} onChange={(e) => setTimeColumn(e.target.value)}>
-              <option value="" disabled>
-                Choose…
-              </option>
-              {headers.map((header) => (
-                <option key={header} value={header}>
-                  {header}
-                </option>
-              ))}
-            </select>
-          </div>
+          <section className="import-dialog__section">
+            <h3 className="import-dialog__section-title">Time</h3>
+            <div className="import-dialog__field-row-pair">
+              <div className="import-dialog__field-row">
+                <label>Time column</label>
+                <select value={mapping.timeColumn} onChange={(e) => setTimeColumn(e.target.value)}>
+                  <option value="" disabled>
+                    Choose…
+                  </option>
+                  {headers.map((header) => (
+                    <option key={header} value={header}>
+                      {header}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="import-dialog__field-row">
+                <label>Unit</label>
+                <select value={mapping.timeUnit} onChange={(e) => setTimeUnit(e.target.value as TimeUnit)}>
+                  {TIME_UNIT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value} disabled={option.value === 'frames' && videoFps <= 0}>
+                      {option.label}
+                      {option.value === 'frames' && videoFps <= 0 ? ' — video frame rate unknown' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </section>
 
           <section className="import-dialog__section">
             <h3 className="import-dialog__section-title">Behaviour</h3>
@@ -266,13 +291,15 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
           </div>
         </div>
 
-        <div className="import-dialog__actions">
-          <button type="button" onClick={close}>
-            Cancel
-          </button>
-          <button type="button" disabled={!canImport} onClick={handleConfirm}>
-            Import
-          </button>
+        <div className="import-dialog__footer">
+          <div className="import-dialog__actions">
+            <button type="button" onClick={close}>
+              Cancel
+            </button>
+            <button type="button" disabled={!canImport} onClick={handleConfirm}>
+              Import
+            </button>
+          </div>
         </div>
       </div>
     </div>

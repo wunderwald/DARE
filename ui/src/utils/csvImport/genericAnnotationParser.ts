@@ -1,5 +1,6 @@
 import type { ColumnMapping, GenericEvent, GenericFrame, LaneColumnMapping, TrackingColumnMapping } from '../../types/annotation'
 import { parseCsvTable } from './csvTable'
+import { parseTimeValue } from './timeConversion'
 
 export interface ParsedGenericAnnotations {
   session: string | null
@@ -33,7 +34,7 @@ function parseNumber(raw: string): number | null {
   return value === '' ? null : Number(value)
 }
 
-function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping): GenericFrame[] {
+function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping, frameRate: number): GenericFrame[] {
   const index = buildColumnIndex(headers)
   const timeIdx = requireColumnIndex(index, mapping.timeColumn)
   const behaviourKeyIdx = requireColumnIndex(index, mapping.behaviour.keyColumn)
@@ -89,7 +90,7 @@ function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping
 
     return {
       frameIdx: i,
-      timeS: Number(cell(timeIdx)),
+      timeS: parseTimeValue(cell(timeIdx), mapping.timeUnit, frameRate),
       behaviour: {
         key: behaviourKeyRaw === '' ? null : behaviourKeyRaw,
         categorical: behaviourCategorical,
@@ -221,7 +222,7 @@ function buildTrackingEvents(frames: GenericFrame[], mapping: TrackingColumnMapp
 /** Parses a CSV's full text against a user- (or auto-) chosen column mapping into the
  * generic frame/event model, plus the raw rows/headers (kept for raw-passthrough export
  * — see exportAnnotations.ts). */
-export function parseGenericAnnotationCsv(text: string, mapping: ColumnMapping): ParsedGenericAnnotations {
+export function parseGenericAnnotationCsv(text: string, mapping: ColumnMapping, frameRate = 0): ParsedGenericAnnotations {
   const { headers, rows } = parseCsvTable(text)
   if (rows.length === 0) {
     return {
@@ -235,7 +236,7 @@ export function parseGenericAnnotationCsv(text: string, mapping: ColumnMapping):
     }
   }
 
-  const frames = buildFrames(headers, rows, mapping)
+  const frames = buildFrames(headers, rows, mapping, frameRate)
   const typicalStep = computeTypicalStep(frames)
   const behaviourEvents = buildBehaviourEvents(frames, mapping.behaviour, typicalStep)
   const trackingEvents = mapping.tracking ? buildTrackingEvents(frames, mapping.tracking, typicalStep) : null

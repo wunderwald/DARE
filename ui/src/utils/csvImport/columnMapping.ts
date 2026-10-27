@@ -52,6 +52,7 @@ export function isLegacyStandardSchema(headers: string[]): boolean {
 export function legacyStandardColumnMapping(): ColumnMapping {
   return {
     timeColumn: 'time_s',
+    timeUnit: 'seconds',
     behaviour: {
       keyColumn: 'behaviour',
       categoricalColumns: ['analysis_class', 'unusable', 'unclear', 'is_test', 'test_id', 'test_stratum'],
@@ -72,6 +73,7 @@ export function legacyStandardColumnMapping(): ColumnMapping {
 export function emptyColumnMapping(): ColumnMapping {
   return {
     timeColumn: '',
+    timeUnit: 'seconds',
     behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
     tracking: null,
   }
