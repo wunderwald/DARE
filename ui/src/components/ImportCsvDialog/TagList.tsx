@@ -12,9 +12,9 @@ interface TagListProps {
 }
 
 /** A text field populated with chips: type a column name (autocompleted against `options`
- * via a native datalist) and press Enter or the + button to add it, or click a chip's own
- * × to remove it. Restricted to exact matches against `options` — this isn't free-text,
- * every tag has to be a real column in the file. */
+ * via a native datalist) and either press Enter or pick the suggestion to add it, or click
+ * a chip's own × to remove it. Restricted to exact matches against `options` — this isn't
+ * free-text, every tag has to be a real column in the file. */
 export function TagList({ label, help, tags, options, onAdd, onRemove }: TagListProps) {
   const [draft, setDraft] = useState('')
   const listId = useId()
@@ -25,6 +25,18 @@ export function TagList({ label, help, tags, options, onAdd, onRemove }: TagList
     if (value !== '' && availableOptions.includes(value)) {
       onAdd(value)
       setDraft('')
+    }
+  }
+
+  // Picking a suggestion from the datalist fires a change event with the exact option
+  // text — commit right away so there's no separate add step, while free typing that
+  // hasn't (yet) landed on a full match just keeps updating the draft.
+  const handleChange = (value: string) => {
+    if (availableOptions.includes(value)) {
+      onAdd(value)
+      setDraft('')
+    } else {
+      setDraft(value)
     }
   }
 
@@ -50,7 +62,7 @@ export function TagList({ label, help, tags, options, onAdd, onRemove }: TagList
           list={listId}
           value={draft}
           placeholder={tags.length === 0 ? 'Add column…' : ''}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => handleChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return
             event.preventDefault()
@@ -62,9 +74,6 @@ export function TagList({ label, help, tags, options, onAdd, onRemove }: TagList
             <option key={option} value={option} />
           ))}
         </datalist>
-        <button type="button" className="import-dialog__tag-add" onClick={commitDraft} title="Add column" aria-label="Add column">
-          +
-        </button>
       </div>
     </div>
   )
