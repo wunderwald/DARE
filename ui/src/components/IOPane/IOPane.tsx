@@ -209,7 +209,7 @@ export function IOPane() {
         </div>
       </div>
 
-      <div className="io-pane__section io-pane__section--files">
+      <div className="io-pane__section">
         <div className="io-pane__section-label">Files</div>
         {files.length === 0 ? (
           <div className="io-pane__files-empty">No files loaded</div>

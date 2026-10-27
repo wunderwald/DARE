@@ -1,28 +1,15 @@
-/* Grid, not flex, for the outer layout: Import/Export sections take their own natural
-   ("auto") row height, the Files section's row gets exactly whatever's left ("1fr") and
-   never more — a nested flex min-height:0 chain can (and here, did) fail to actually
-   constrain a child's height in combination with padding+overflow on the same element;
-   a grid `1fr` track is a harder constraint that doesn't depend on that interaction. */
+/* Plain top-to-bottom flow — every section (Import/Files/Export) just takes its own
+   natural height, in order; the pane as a whole scrolls once that total exceeds the
+   available height. No pinning, no section gets special treatment. */
 .io-pane {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   height: 100%;
   padding: 14px;
   background: #1e1e1e;
   color: #d8d8d8;
-  overflow: hidden;
-}
-
-/* The only section allowed to grow/shrink and scroll — Import/Export stay their own
-   natural (fixed) height via the plain .io-pane__section rule below having no size
-   properties of its own. min-height:0 is still needed here too: a grid item's default
-   minimum size is also "auto" (its content's natural size), which would let this row
-   grow past its 1fr share exactly like the flex case did without it. */
-.io-pane__section--files {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  overflow-y: auto;
 }
 
 .io-pane__section-label {
@@ -89,12 +76,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* The section label above stays put; this is what actually scrolls once there are more
-     loaded files than fit — flex:1 1 auto + min-height:0 is what lets it shrink below its
-     natural content height inside the column instead of just pushing Export off-screen. */
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
 }
 
 .io-pane__file-row {
