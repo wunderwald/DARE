@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import type { PendingImportFile } from '../../store/importDialogStore'
 import type { ColumnMapping, ProvenanceTag, TimeUnit, TrackingColumnMapping } from '../../types/annotation'
-import { emptyColumnMapping, isLegacyStandardSchema, legacyStandardColumnMapping } from '../../utils/csvImport/columnMapping'
+import { emptyColumnMapping } from '../../utils/csvImport/columnMapping'
 import { importCsv } from '../../utils/csvImport/loadCsv'
 import { parseGenericAnnotationCsv } from '../../utils/csvImport/genericAnnotationParser'
+import { FACTORY_PRESETS, exportPresetJson, parsePresetJson, presetMatchesHeaders } from '../../utils/csvImport/importPresets'
+import type { ImportPreset } from '../../utils/csvImport/importPresets'
+import { downloadTextFile } from '../../utils/downloadTextFile'
 import { TagList } from './TagList'
 import './ImportCsvDialog.css'
 
@@ -40,10 +44,50 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
   const videoFps = usePlaybackStore((state) => state.fps)
   const { headers, text } = pendingFile
 
+  const defaultPreset = FACTORY_PRESETS[0]
   const [mapping, setMapping] = useState<ColumnMapping>(() =>
-    isLegacyStandardSchema(headers) ? legacyStandardColumnMapping() : emptyColumnMapping(),
+    presetMatchesHeaders(defaultPreset, headers) ? defaultPreset.mapping : emptyColumnMapping(),
   )
   const [provenance, setProvenance] = useState<ProvenanceTag>('ai-generated')
+
+  // The preset dropdown's own selection — independent of whether `mapping` still actually
+  // matches that preset, since the user is free to tweak individual columns afterward.
+  const [selectedPresetName, setSelectedPresetName] = useState(defaultPreset.name)
+  const [exportName, setExportName] = useState(defaultPreset.name)
+  const [loadedPresets, setLoadedPresets] = useState<ImportPreset[]>([])
+  const [presetError, setPresetError] = useState<string | null>(null)
+  const presetFileInputRef = useRef<HTMLInputElement>(null)
+  const allPresets = [...FACTORY_PRESETS, ...loadedPresets]
+
+  const applyPreset = (name: string) => {
+    const preset = allPresets.find((p) => p.name === name)
+    if (!preset) return
+    setSelectedPresetName(name)
+    setExportName(name)
+    setMapping(preset.mapping)
+    setPresetError(null)
+  }
+
+  const handleLoadPresetFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const preset = parsePresetJson(await file.text())
+      setLoadedPresets((presets) => [...presets.filter((p) => p.name !== preset.name), preset])
+      setSelectedPresetName(preset.name)
+      setExportName(preset.name)
+      setMapping(preset.mapping)
+      setPresetError(null)
+    } catch (error) {
+      setPresetError(error instanceof Error ? error.message : 'Could not load that preset file.')
+    }
+  }
+
+  const handleExportPreset = () => {
+    const name = exportName.trim() || 'Custom preset'
+    downloadTextFile(`${name.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}.json`, exportPresetJson(name, mapping), 'application/json')
+  }
 
   const tracking = mapping.tracking
 
@@ -102,12 +146,20 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
     : []
 
   // The one real full parse in the whole flow — "Import" just commits this
-  // already-computed result rather than re-parsing.
-  const parsed = useMemo(() => parseGenericAnnotationCsv(text, mapping, videoFps), [text, mapping, videoFps])
-  const csvExtent = parsed.frames.length > 0 ? parsed.frames[parsed.frames.length - 1].timeS : 0
+  // already-computed result rather than re-parsing. Wrapped in try/catch because a loaded
+  // preset (or a hand-edited mapping) can reference a column name that isn't actually in
+  // this file's header row — that must surface as a banner, not a crash.
+  const parsed = useMemo(() => {
+    try {
+      return parseGenericAnnotationCsv(text, mapping, videoFps)
+    } catch {
+      return null
+    }
+  }, [text, mapping, videoFps])
+  const csvExtent = parsed && parsed.frames.length > 0 ? parsed.frames[parsed.frames.length - 1].timeS : 0
   // Half a second of slack so float rounding on either side doesn't trip a spurious warning.
   const durationMismatch =
-    videoDuration > 0 && csvExtent > 0
+    parsed && videoDuration > 0 && csvExtent > 0
       ? csvExtent < videoDuration - 0.5
         ? 'shorter'
         : csvExtent > videoDuration + 0.5
@@ -115,9 +167,12 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
           : null
       : null
 
-  const canImport = mapping.timeColumn !== '' && mapping.behaviour.keyColumn !== '' && (!tracking || (tracking.keyColumn !== '' && tracking.bboxColumns.every((c) => c !== '')))
+  const fieldsComplete =
+    mapping.timeColumn !== '' && mapping.behaviour.keyColumn !== '' && (!tracking || (tracking.keyColumn !== '' && tracking.bboxColumns.every((c) => c !== '')))
+  const canImport = fieldsComplete && parsed !== null
 
   const handleConfirm = () => {
+    if (!canImport) return
     importCsv(pendingFile.name, text, mapping, { format: 'csv', provenance })
     close()
   }
@@ -131,6 +186,44 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
         </div>
 
         <div className="import-dialog__step">
+          <section className="import-dialog__section">
+            <h3 className="import-dialog__section-title">Preset</h3>
+            <div className="import-dialog__field-row">
+              <label>Factory presets</label>
+              <select value={selectedPresetName} onChange={(e) => applyPreset(e.target.value)}>
+                {allPresets.map((preset) => (
+                  <option key={preset.name} value={preset.name}>
+                    {preset.name}
+                    {FACTORY_PRESETS.includes(preset) ? '' : ' (loaded)'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="import-dialog__preset-actions">
+              <button type="button" onClick={() => presetFileInputRef.current?.click()}>
+                Load preset…
+              </button>
+              <input
+                ref={presetFileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="import-dialog__hidden-file-input"
+                onChange={handleLoadPresetFile}
+              />
+              <input
+                className="import-dialog__preset-name-input"
+                value={exportName}
+                onChange={(e) => setExportName(e.target.value)}
+                placeholder="Preset name"
+                aria-label="Preset name for export"
+              />
+              <button type="button" onClick={handleExportPreset}>
+                Export preset…
+              </button>
+            </div>
+            {presetError && <div className="import-dialog__banner import-dialog__banner--error">{presetError}</div>}
+          </section>
+
           <section className="import-dialog__section">
             <h3 className="import-dialog__section-title">Time</h3>
             <div className="import-dialog__field-row-pair">
@@ -258,9 +351,16 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
           <div className="import-dialog__summary">
             <div className="import-dialog__summary-row">
               <span>Rows</span>
-              <span>{parsed.frames.length}</span>
+              <span>{parsed ? parsed.frames.length : '—'}</span>
             </div>
           </div>
+
+          {fieldsComplete && parsed === null && (
+            <div className="import-dialog__banner import-dialog__banner--error">
+              These column choices don't match this file — one of the selected columns isn't in its header row. Check the
+              {selectedPresetName ? ` "${selectedPresetName}" preset's` : ''} column names above, or pick them manually.
+            </div>
+          )}
 
           {durationMismatch && (
             <div className="import-dialog__banner">

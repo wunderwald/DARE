@@ -1,42 +1,10 @@
 import type { ColumnMapping } from '../../types/annotation'
 
-/** The exact column set the original (pre-generalization) pipeline always produced. */
-export const LEGACY_STANDARD_COLUMNS = [
-  'session',
-  'frame_idx',
-  'native_frame',
-  'time_s',
-  'x0',
-  'y0',
-  'x1',
-  'y1',
-  'state',
-  'category',
-  'flags',
-  'n_traj',
-  'presence_agreement',
-  'agreement_median',
-  'behaviour',
-  'analysis_class',
-  'unusable',
-  'unclear',
-  'is_test',
-  'test_id',
-  'test_stratum',
-] as const
-
-/** True if `headers` contains every legacy standard column (case-insensitive) — a
- * superset match, not an exact one, so a file with one extra column (e.g. a notes
- * column some export tool tacked on) doesn't lose standard-schema auto-detection. */
-export function isLegacyStandardSchema(headers: string[]): boolean {
-  const normalized = new Set(headers.map((header) => header.trim().toLowerCase()))
-  return LEGACY_STANDARD_COLUMNS.every((column) => normalized.has(column))
-}
-
 /**
- * The column mapping matching the legacy standard schema — auto-filled by the import
- * dialog whenever `isLegacyStandardSchema` is true, and used directly (bypassing the
- * dialog) by useDevTestData.
+ * The column mapping matching the legacy standard schema — exposed to the import dialog as
+ * the "DARE AI Annotations" factory preset (see importPresets.ts, whose
+ * `presetMatchesHeaders` is what decides whether to auto-apply it for a given file), and
+ * used directly (bypassing the dialog) by useDevTestData.
  *
  * `unusable`/`unclear`/`is_test`/`test_id`/`test_stratum` appear in BOTH lanes' categorical
  * lists: in the original pipeline these five per-frame flags were part of both the
