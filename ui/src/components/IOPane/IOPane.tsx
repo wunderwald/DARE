@@ -3,15 +3,17 @@ import type { ChangeEvent, SVGProps } from 'react'
 import { useTimelineStore } from '../../store/timelineStore'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useBoundingBoxStore } from '../../store/boundingBoxStore'
+import { useImportDialogStore } from '../../store/importDialogStore'
 import type { EventLane } from '../../store/eventDetailsStore'
-import { parseAnnotationCsv } from '../TimelinePane/annotationCsv'
+import type { FileTags } from '../../types/annotation'
+import { peekCsvHeaders } from '../../utils/csvImport/csvTable'
 import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
 import './IOPane.css'
 
 interface FileEntry {
   id: string
   name: string
-  tags: string[]
+  tags: FileTags
   hasTrackingData: boolean
   categories: string[]
 }
@@ -58,32 +60,37 @@ export function IOPane() {
 
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
-  const loadAnnotations = useTimelineStore((state) => state.loadAnnotations)
+  const columnMapping = useTimelineStore((state) => state.columnMapping)
+  const tags = useTimelineStore((state) => state.tags)
   const unloadAnnotations = useTimelineStore((state) => state.unloadAnnotations)
+  const videoUrl = usePlaybackStore((state) => state.videoUrl)
   const videoFileName = usePlaybackStore((state) => state.videoFileName)
   const setVideoFile = usePlaybackStore((state) => state.setVideoFile)
   const bboxSourceFileId = useBoundingBoxStore((state) => state.sourceFileId)
   const bboxLane = useBoundingBoxStore((state) => state.lane)
   const setBboxSource = useBoundingBoxStore((state) => state.setSource)
   const setBboxLane = useBoundingBoxStore((state) => state.setLane)
+  const openImportDialog = useImportDialogStore((state) => state.open)
 
   // Only one file can ever be loaded today, so this list has at most one entry — but it's
   // a list (not a single optional record) so the Files section below is already shaped
-  // for the coming multi-file overhaul.
-  //
-  // TODO(loading overhaul): hasTrackingData is hardcoded true because every file loaded
-  // today is assumed to include tracking events. Once loading supports multiple files,
-  // this needs to become something the user declares per file at load time instead.
-  // categories mirrors the column/lane set DataSheetPane and TimelinePane group under this
-  // same file (see ColumnGroup/LaneGroup there) — fixed to these two for now, but variable
+  // for the coming multi-file overhaul. categories mirrors the column/lane set
+  // DataSheetPane and TimelinePane group under this same file (see ColumnGroup/LaneGroup
+  // there) — fixed to Behaviour (+ Tracking if the file declared it) for now, but variable
   // per file once "Modify columns" actually does something.
-  const files = useMemo<FileEntry[]>(
-    () =>
-      csvFileName
-        ? [{ id: csvFileName, name: csvFileName, tags: ['csv'], hasTrackingData: true, categories: ['Tracking', 'Behaviour'] }]
-        : [],
-    [csvFileName],
-  )
+  const files = useMemo<FileEntry[]>(() => {
+    if (!csvFileName || !columnMapping || !tags) return []
+    const hasTrackingData = columnMapping.tracking !== null
+    return [
+      {
+        id: csvFileName,
+        name: csvFileName,
+        tags,
+        hasTrackingData,
+        categories: ['Behaviour', ...(hasTrackingData ? ['Tracking'] : [])],
+      },
+    ]
+  }, [csvFileName, columnMapping, tags])
 
   // The very first file ever loaded auto-activates as the bounding-box source (there's
   // nothing else it could conflict with yet). Loading a replacement file afterward does
@@ -109,13 +116,12 @@ export function IOPane() {
     event.target.value = ''
     if (!file) return
 
-    const text = await file.text()
     try {
-      const parsed = parseAnnotationCsv(text)
-      loadAnnotations(file.name, parsed)
+      const text = await file.text()
+      openImportDialog({ name: file.name, text, headers: peekCsvHeaders(text) })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      window.alert(`Could not load "${file.name}": ${message}`)
+      window.alert(`Could not read "${file.name}": ${message}`)
     }
   }
 
@@ -144,7 +150,12 @@ export function IOPane() {
           <input ref={videoFileInputRef} type="file" accept="video/*" hidden onChange={handleVideoChange} />
         </div>
         <div className="io-pane__row">
-          <button type="button" onClick={handlePickCsv}>
+          <button
+            type="button"
+            onClick={handlePickCsv}
+            disabled={videoUrl === null}
+            title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
+          >
             Open CSV…
           </button>
           <input ref={csvFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleCsvChange} />
@@ -169,11 +180,8 @@ export function IOPane() {
                   <div className="io-pane__file-group">
                     <span className="io-pane__file-name">{file.name}</span>
                     <div className="io-pane__file-tags">
-                      {file.tags.map((tag) => (
-                        <span key={tag} className="io-pane__file-tag">
-                          {tag}
-                        </span>
-                      ))}
+                      <span className="io-pane__file-tag">{file.tags.format}</span>
+                      <span className="io-pane__file-tag">{file.tags.provenance}</span>
                     </div>
                     <button
                       type="button"

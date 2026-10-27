@@ -1,178 +1,114 @@
 import { create } from 'zustand'
 import { resizeEventEdge, setEventNote, setEventValidation, splitEventAt } from './timelineEdits'
+import type { ColumnMapping, EventLane, FileTags, GenericEvent, GenericFrame } from '../types/annotation'
 
+export type { GenericEvent, GenericFrame } from '../types/annotation'
 
-export interface AnnotationFrame {
-  frameIdx: number
-  /** Kept only for re-emitting a faithful "extended CSV" export later — not used for anything else. */
-  nativeFrame: number
-  timeS: number
-  /** null when no bounding box is available for this frame. */
-  bbox: [number, number, number, number] | null
-  state: string
-  category: string
-  flags: string[]
-  nTraj: number
-  presenceAgreement: number | null
-  agreementMedian: number | null
-  /** null when no behaviour is tagged for this frame. */
-  behaviour: string | null
-  analysisClass: string | null
-  unusable: boolean
-  unclear: boolean
-  isTest: boolean
-  testId: string | null
-  testStratum: string | null
-}
-
-export interface TrackingEvent {
-  id: string
-  start: number
-  end: number
-  frameStart: number
-  frameEnd: number
-  /** Tracking-quality label from the CSV's `category` column (e.g. single/high/conflict); drives coloring. */
-  category: string
-  /** `state` from the event's first frame; the displayed event name (state is per-frame and
-   * doesn't cause event splits, so frames within one event could technically disagree — this
-   * is a representative snapshot, not a guarantee). */
-  state: string
-  unusable: boolean
-  unclear: boolean
-  isTest: boolean
-  testId: string | null
-  testStratum: string | null
-  /** True once this event has been cut or had an edge dragged, as opposed to coming straight from the CSV. */
-  edited: boolean
-  /** null = not yet reviewed by a human; true/false = the reviewer's verdict (clicked Valid/Invalid). */
-  valid: boolean | null
-  /** Free-text reviewer note. Exported only against the event's first frame later, to avoid repeating it on every row. */
-  validationNote: string
-}
-
-export interface BehaviourEvent {
-  id: string
-  start: number
-  end: number
-  frameStart: number
-  frameEnd: number
-  behaviour: string
-  analysisClass: string | null
-  unusable: boolean
-  unclear: boolean
-  isTest: boolean
-  testId: string | null
-  testStratum: string | null
-  /** True once this event has been cut or had an edge dragged, as opposed to coming straight from the CSV. */
-  edited: boolean
-  /** null = not yet reviewed by a human; true/false = the reviewer's verdict (clicked Valid/Invalid). */
-  valid: boolean | null
-  /** Free-text reviewer note. Exported only against the event's first frame later, to avoid repeating it on every row. */
-  validationNote: string
+interface LoadedAnnotations {
+  session: string | null
+  frames: GenericFrame[]
+  behaviourEvents: GenericEvent[]
+  trackingEvents: GenericEvent[] | null
+  rawHeaders: string[]
+  rawRows: string[][]
+  mapping: ColumnMapping
 }
 
 interface TimelineState {
   csvFileName: string | null
   session: string | null
-  frames: AnnotationFrame[]
-  trackingEvents: TrackingEvent[]
-  behaviourEvents: BehaviourEvent[]
+  columnMapping: ColumnMapping | null
+  rawHeaders: string[]
+  rawRows: string[][]
+  tags: FileTags | null
+  frames: GenericFrame[]
+  behaviourEvents: GenericEvent[]
+  /** null when the loaded file declared it has no tracking data. */
+  trackingEvents: GenericEvent[] | null
 
-  loadAnnotations: (
-    fileName: string,
-    data: { session: string | null; frames: AnnotationFrame[]; trackingEvents: TrackingEvent[]; behaviourEvents: BehaviourEvent[] },
-  ) => void
+  loadAnnotations: (fileName: string, data: LoadedAnnotations, tags: FileTags) => void
   /** Clears the loaded CSV back to the initial empty state — the "bin" button in the I/O
    * pane's Files list. */
   unloadAnnotations: () => void
   /** Splits the event at `atTime` into two, unless that's within one frame of either edge. */
-  splitTrackingEvent: (eventId: string, atTime: number) => void
-  splitBehaviourEvent: (eventId: string, atTime: number) => void
+  splitEvent: (lane: EventLane, eventId: string, atTime: number) => void
   /** Drags one edge of an event to `time`; `minTime`/`maxTime` bound the very first/last
    * event in the lane, which has no neighbor on that side to clamp against instead. */
-  resizeTrackingEventEdge: (eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
-  resizeBehaviourEventEdge: (eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
+  resizeEventEdge: (lane: EventLane, eventId: string, edge: 'start' | 'end', time: number, minTime: number, maxTime: number) => void
   /** Sets valid to the given verdict, or back to null (unreviewed) if that same verdict was already selected (toggle off). */
-  setTrackingEventValidation: (eventId: string, valid: boolean) => void
-  setBehaviourEventValidation: (eventId: string, valid: boolean) => void
-  setTrackingEventNote: (eventId: string, note: string) => void
-  setBehaviourEventNote: (eventId: string, note: string) => void
+  setEventValidation: (lane: EventLane, eventId: string, valid: boolean) => void
+  setEventNote: (lane: EventLane, eventId: string, note: string) => void
+}
+
+/** Reads/writes whichever of trackingEvents/behaviourEvents `lane` names — the one place
+ * the lane branching happens, instead of it being duplicated at every call site. A
+ * tracking edit is a no-op if the file has no tracking lane. */
+function updateLaneEvents(
+  state: TimelineState,
+  lane: EventLane,
+  update: (events: GenericEvent[]) => GenericEvent[],
+): Pick<TimelineState, 'trackingEvents' | 'behaviourEvents'> {
+  if (lane === 'tracking') {
+    if (state.trackingEvents === null) return { trackingEvents: null, behaviourEvents: state.behaviourEvents }
+    return { trackingEvents: update(state.trackingEvents), behaviourEvents: state.behaviourEvents }
+  }
+  return { trackingEvents: state.trackingEvents, behaviourEvents: update(state.behaviourEvents) }
 }
 
 export const useTimelineStore = create<TimelineState>((set) => ({
   csvFileName: null,
   session: null,
+  columnMapping: null,
+  rawHeaders: [],
+  rawRows: [],
+  tags: null,
   frames: [],
-  trackingEvents: [],
   behaviourEvents: [],
+  trackingEvents: null,
 
-  loadAnnotations: (fileName, data) =>
+  loadAnnotations: (fileName, data, tags) =>
     set({
       csvFileName: fileName,
       session: data.session,
+      columnMapping: data.mapping,
+      rawHeaders: data.rawHeaders,
+      rawRows: data.rawRows,
+      tags,
       frames: data.frames,
-      trackingEvents: data.trackingEvents,
       behaviourEvents: data.behaviourEvents,
+      trackingEvents: data.trackingEvents,
     }),
 
   unloadAnnotations: () =>
     set({
       csvFileName: null,
       session: null,
+      columnMapping: null,
+      rawHeaders: [],
+      rawRows: [],
+      tags: null,
       frames: [],
-      trackingEvents: [],
       behaviourEvents: [],
+      trackingEvents: null,
     }),
 
-  splitTrackingEvent: (eventId, atTime) =>
-    set((state) => ({
-      trackingEvents: splitEventAt(state.trackingEvents, eventId, atTime, frameDurationOf(state.frames)),
-    })),
+  splitEvent: (lane, eventId, atTime) =>
+    set((state) => updateLaneEvents(state, lane, (events) => splitEventAt(events, eventId, atTime, frameDurationOf(state.frames)))),
 
-  splitBehaviourEvent: (eventId, atTime) =>
-    set((state) => ({
-      behaviourEvents: splitEventAt(state.behaviourEvents, eventId, atTime, frameDurationOf(state.frames)),
-    })),
-
-  resizeTrackingEventEdge: (eventId, edge, time, minTime, maxTime) =>
-    set((state) => ({
-      trackingEvents: resizeEventEdge(
-        state.trackingEvents,
-        eventId,
-        edge,
-        time,
-        frameDurationOf(state.frames),
-        minTime,
-        maxTime,
+  resizeEventEdge: (lane, eventId, edge, time, minTime, maxTime) =>
+    set((state) =>
+      updateLaneEvents(state, lane, (events) =>
+        resizeEventEdge(events, eventId, edge, time, frameDurationOf(state.frames), minTime, maxTime),
       ),
-    })),
+    ),
 
-  resizeBehaviourEventEdge: (eventId, edge, time, minTime, maxTime) =>
-    set((state) => ({
-      behaviourEvents: resizeEventEdge(
-        state.behaviourEvents,
-        eventId,
-        edge,
-        time,
-        frameDurationOf(state.frames),
-        minTime,
-        maxTime,
-      ),
-    })),
+  setEventValidation: (lane, eventId, valid) =>
+    set((state) => updateLaneEvents(state, lane, (events) => setEventValidation(events, eventId, valid))),
 
-  setTrackingEventValidation: (eventId, valid) =>
-    set((state) => ({ trackingEvents: setEventValidation(state.trackingEvents, eventId, valid) })),
-
-  setBehaviourEventValidation: (eventId, valid) =>
-    set((state) => ({ behaviourEvents: setEventValidation(state.behaviourEvents, eventId, valid) })),
-
-  setTrackingEventNote: (eventId, note) =>
-    set((state) => ({ trackingEvents: setEventNote(state.trackingEvents, eventId, note) })),
-
-  setBehaviourEventNote: (eventId, note) =>
-    set((state) => ({ behaviourEvents: setEventNote(state.behaviourEvents, eventId, note) })),
+  setEventNote: (lane, eventId, note) =>
+    set((state) => updateLaneEvents(state, lane, (events) => setEventNote(events, eventId, note))),
 }))
 
-function frameDurationOf(frames: AnnotationFrame[]): number {
+function frameDurationOf(frames: GenericFrame[]): number {
   return frames.length > 1 ? frames[1].timeS - frames[0].timeS : 0.04
 }

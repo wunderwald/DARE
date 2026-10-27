@@ -2,12 +2,12 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import type { PointerEvent as ReactPointerEvent, SVGProps } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
-import type { BehaviourEvent, TrackingEvent } from '../../store/timelineStore'
+import type { GenericEvent } from '../../store/timelineStore'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
 import type { EventLane } from '../../store/eventDetailsStore'
-import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from './eventColors'
+import { buildKeyColorMap, keyColor } from './eventColors'
 import './TimelinePane.css'
 
 const MIN_ZOOM = 1
@@ -26,31 +26,22 @@ function formatTick(seconds: number): string {
   return `${minutes}:${String(secs).padStart(2, '0')}`
 }
 
-function trackingTooltip(event: TrackingEvent): string {
+/** One tooltip builder for both lanes now that an event's identifying text is its `key`
+ * plus whatever categorical metadata it declares, rather than named fields. */
+function eventTooltip(event: GenericEvent): string {
   const range = `${formatTick(event.start)}–${formatTick(event.end)}`
-  const flags = [event.unusable && 'unusable', event.unclear && 'unclear', event.isTest && 'test']
-    .filter(Boolean)
+  const metadata = Object.entries(event.categorical)
+    .filter(([, value]) => value !== '')
+    .map(([column, value]) => `${column}: ${value}`)
     .join(', ')
-  return `${event.state}  ${range}${flags ? `  (${flags})` : ''}`
+  return `${event.key}  ${range}${metadata ? `  (${metadata})` : ''}`
 }
 
-function behaviourTooltip(event: BehaviourEvent): string {
-  const range = `${formatTick(event.start)}–${formatTick(event.end)}`
-  const flags = [event.unusable && 'unusable', event.unclear && 'unclear', event.isTest && 'test']
-    .filter(Boolean)
-    .join(', ')
-  const analysisClass = event.analysisClass ? ` (${event.analysisClass})` : ''
-  return `${event.behaviour}${analysisClass}  ${range}${flags ? `  [${flags}]` : ''}`
-}
-
-function eventBarClassName(event: {
-  unusable: boolean
-  unclear: boolean
-  edited: boolean
-  valid: boolean | null
-}): string {
+function eventBarClassName(event: { edited: boolean; valid: boolean | null }): string {
   const classes = ['timeline-pane__bar']
-  if (event.unusable || event.unclear) classes.push('timeline-pane__bar--flagged')
+  // A reviewer's own verdict, not the AI pipeline's own flags — those are now ordinary
+  // dynamic categorical metadata with no special meaning to this generic renderer.
+  if (event.valid === false) classes.push('timeline-pane__bar--flagged')
   if (event.edited) classes.push('timeline-pane__bar--edited')
   if (event.valid !== null) classes.push(event.valid ? 'timeline-pane__bar--valid' : 'timeline-pane__bar--invalid')
   return classes.join(' ')
@@ -175,10 +166,8 @@ export function TimelinePane() {
   const frames = useTimelineStore((state) => state.frames)
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
   const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
-  const splitTrackingEvent = useTimelineStore((state) => state.splitTrackingEvent)
-  const splitBehaviourEvent = useTimelineStore((state) => state.splitBehaviourEvent)
-  const resizeTrackingEventEdge = useTimelineStore((state) => state.resizeTrackingEventEdge)
-  const resizeBehaviourEventEdge = useTimelineStore((state) => state.resizeBehaviourEventEdge)
+  const splitEvent = useTimelineStore((state) => state.splitEvent)
+  const resizeEventEdge = useTimelineStore((state) => state.resizeEventEdge)
 
   const focusEventDetails = useFocusEventDetails()
 
@@ -192,10 +181,17 @@ export function TimelinePane() {
 
   // Only one group exists today — the one loaded file — but this is a list so the
   // rendering below already handles however many groups there'll be once multiple
-  // files can be loaded at once.
+  // files can be loaded at once. 'tracking' only shows up here when the loaded file
+  // actually declared a tracking lane.
   const groups = useMemo<LaneGroup[]>(
-    () => [{ id: csvFileName ?? 'file', label: csvFileName ?? 'File', laneIds: ['behaviour', 'tracking'] }],
-    [csvFileName],
+    () => [
+      {
+        id: csvFileName ?? 'file',
+        label: csvFileName ?? 'File',
+        laneIds: ['behaviour', ...(trackingEvents !== null ? (['tracking'] as const) : [])],
+      },
+    ],
+    [csvFileName, trackingEvents],
   )
 
   // Toggles every lane in a group at once (the group header's own click, and the filter
@@ -222,8 +218,12 @@ export function TimelinePane() {
     })
   }, [])
 
-  // Behaviour events are colored by analysis class, assigned in first-seen order.
-  const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
+  // Each lane's events are colored by their key, assigned in first-seen order, per lane.
+  const behaviourColors = useMemo(() => buildKeyColorMap(behaviourEvents.map((event) => event.key)), [behaviourEvents])
+  const trackingColors = useMemo(
+    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key)),
+    [trackingEvents],
+  )
 
   const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
   // The timeline tracks the video's duration once one is loaded; before
@@ -329,9 +329,7 @@ export function TimelinePane() {
     if (tool === 'pointer') {
       handleEventClick(lane, start)
     } else if (tool === 'scissors') {
-      const atTime = timeFromClientX(clientX)
-      if (lane === 'tracking') splitTrackingEvent(eventId, atTime)
-      else splitBehaviourEvent(eventId, atTime)
+      splitEvent(lane, eventId, timeFromClientX(clientX))
     }
   }
 
@@ -358,13 +356,7 @@ export function TimelinePane() {
   const handleEdgeDragMove = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
     const drag = edgeDrag.current
     if (!drag) return
-
-    const time = timeFromClientX(pointerEvent.clientX)
-    if (drag.lane === 'tracking') {
-      resizeTrackingEventEdge(drag.eventId, drag.edge, time, 0, duration)
-    } else {
-      resizeBehaviourEventEdge(drag.eventId, drag.edge, time, 0, duration)
-    }
+    resizeEventEdge(drag.lane, drag.eventId, drag.edge, timeFromClientX(pointerEvent.clientX), 0, duration)
   }
 
   const handleEdgeDragEnd = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
@@ -513,47 +505,26 @@ export function TimelinePane() {
                 return (
                   <Fragment key={group.id}>
                     <div className="timeline-pane__group-row-spacer" />
-                    {visibleLaneIds.includes('behaviour') && (
-                      <div className="timeline-pane__track">
-                        {behaviourEvents.map((event) => (
+                    {visibleLaneIds.map((lane) => (
+                      <div key={lane} className="timeline-pane__track">
+                        {(lane === 'tracking' ? trackingEvents ?? [] : behaviourEvents).map((event) => (
                           <div
                             key={event.id}
                             className={eventBarClassName(event)}
-                            title={behaviourTooltip(event)}
-                            onClick={(e) => handleBarClick('behaviour', event.id, event.start, e.clientX)}
-                            onPointerDown={(e) => handleEdgeDragStart('behaviour', event.id, e)}
+                            title={eventTooltip(event)}
+                            onClick={(e) => handleBarClick(lane, event.id, event.start, e.clientX)}
+                            onPointerDown={(e) => handleEdgeDragStart(lane, event.id, e)}
                             onPointerMove={handleEdgeDragMove}
                             onPointerUp={handleEdgeDragEnd}
                             style={{
                               left: `${(event.start / duration) * 100}%`,
                               width: `${((event.end - event.start) / duration) * 100}%`,
-                              background: analysisClassColor(analysisClassColors, event.analysisClass),
+                              background: keyColor(lane === 'tracking' ? trackingColors : behaviourColors, event.key),
                             }}
                           />
                         ))}
                       </div>
-                    )}
-
-                    {visibleLaneIds.includes('tracking') && (
-                      <div className="timeline-pane__track">
-                        {trackingEvents.map((event) => (
-                          <div
-                            key={event.id}
-                            className={eventBarClassName(event)}
-                            title={trackingTooltip(event)}
-                            onClick={(e) => handleBarClick('tracking', event.id, event.start, e.clientX)}
-                            onPointerDown={(e) => handleEdgeDragStart('tracking', event.id, e)}
-                            onPointerMove={handleEdgeDragMove}
-                            onPointerUp={handleEdgeDragEnd}
-                            style={{
-                              left: `${(event.start / duration) * 100}%`,
-                              width: `${((event.end - event.start) / duration) * 100}%`,
-                              background: trackingColor(event.category),
-                            }}
-                          />
-                        ))}
-                      </div>
-                    )}
+                    ))}
                   </Fragment>
                 )
               })}

@@ -1,7 +1,9 @@
-import type { AnnotationFrame } from './timelineStore'
+interface TimedFrame {
+  timeS: number
+}
 
 /** Index of the last frame whose timeS is <= time (frames must be sorted by timeS ascending). */
-export function findFrameIndexAtTime(frames: AnnotationFrame[], time: number): number {
+export function findFrameIndexAtTime<T extends TimedFrame>(frames: T[], time: number): number {
   if (frames.length === 0) return -1
   if (time < frames[0].timeS) return 0
 
@@ -44,8 +46,8 @@ export function findActiveEvent<T extends RangedEvent>(events: T[], time: number
  * span doesn't actually contain any frame (e.g. an edit shrank it past the point of being
  * meaningful) rather than drawing a degenerate block.
  */
-export function findRowRangeForEvent(
-  frames: AnnotationFrame[],
+export function findRowRangeForEvent<T extends TimedFrame>(
+  frames: T[],
   event: RangedEvent,
 ): { startIndex: number; endIndex: number } | null {
   let startIndex = findFrameIndexAtTime(frames, event.start)
@@ -64,11 +66,11 @@ export function findRowRangeForEvent(
  * (so a center near either end still returns as many frames as possible,
  * just off-center). Returns the slice plus the center frame's offset within it.
  */
-export function frameWindow(
-  frames: AnnotationFrame[],
+export function frameWindow<T>(
+  frames: T[],
   centerIndex: number,
   size: number,
-): { frames: AnnotationFrame[]; centerOffset: number } {
+): { frames: T[]; centerOffset: number } {
   if (frames.length === 0 || centerIndex < 0) return { frames: [], centerOffset: -1 }
 
   const half = Math.floor(size / 2)

@@ -3,13 +3,7 @@ import type { RefObject } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime } from '../../store/timelineSelectors'
-import {
-  DEFAULT_TRACKING_COLOR,
-  analysisClassColor,
-  buildAnalysisClassColorMap,
-  stateColor,
-  trackingColor,
-} from '../TimelinePane/eventColors'
+import { buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
 import type { EventLane } from '../../store/eventDetailsStore'
 import './BoundingBoxOverlay.css'
 
@@ -42,20 +36,10 @@ function formatTime(seconds: number): string {
 }
 
 /** Shared by both lanes — tracking and behaviour events carry the same flag shape. */
-function verdictBadges(event: {
-  unusable: boolean
-  unclear: boolean
-  isTest: boolean
-  edited: boolean
-  valid: boolean | null
-}): string[] {
-  return [
-    event.unusable && 'Unusable',
-    event.unclear && 'Unclear',
-    event.isTest && 'Test',
-    event.edited && 'Edited',
-    event.valid !== null && 'Validated',
-  ].filter((label): label is string => Boolean(label))
+function verdictBadges(event: { edited: boolean; valid: boolean | null }): string[] {
+  return [event.edited && 'Edited', event.valid !== null && 'Validated'].filter((label): label is string =>
+    Boolean(label),
+  )
 }
 
 // Fixed estimate rather than a real measurement — just enough to decide
@@ -125,14 +109,18 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   // means currentTime has run past the CSV's covered range entirely.
   const frameDuration = frames.length > 1 ? frames[1].timeS - frames[0].timeS : 0.1
   const hasCurrentFrame = frame !== null && Math.abs(currentTime - frame.timeS) <= frameDuration
-  const bbox = hasCurrentFrame ? frame!.bbox : null
+  const bbox = hasCurrentFrame ? (frame!.tracking?.bbox ?? null) : null
 
-  const event = useMemo(() => findActiveEvent(trackingEvents, currentTime), [trackingEvents, currentTime])
-  const behaviourEvent = useMemo(
-    () => findActiveEvent(behaviourEvents, currentTime),
-    [behaviourEvents, currentTime],
+  const event = useMemo(() => findActiveEvent(trackingEvents ?? [], currentTime), [trackingEvents, currentTime])
+  const behaviourEvent = useMemo(() => findActiveEvent(behaviourEvents, currentTime), [behaviourEvents, currentTime])
+  const trackingColors = useMemo(
+    () => buildKeyColorMap((trackingEvents ?? []).map((candidate) => candidate.key)),
+    [trackingEvents],
   )
-  const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
+  const behaviourColors = useMemo(
+    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key)),
+    [behaviourEvents],
+  )
 
   if (!show || frames.length === 0 || !rect || !intrinsicSize) return null
 
@@ -151,14 +139,11 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   const boxWidthPct = ((x1 - x0) / intrinsicSize.width) * 100
   const boxHeightPct = ((y1 - y0) / intrinsicSize.height) * 100
 
-  // The box itself is colored by the per-frame `state` (this frame's detection
-  // reliability); the card's header chip below uses the event's `category`
-  // instead (the whole event's trajectory agreement), matching how category
-  // is colored everywhere else (Timeline, Event Details). Unusable/unclear
-  // events override that with the same neutral grey used elsewhere for
-  // "don't read anything into this" data, regardless of state.
-  const boxColor = event.unusable || event.unclear ? DEFAULT_TRACKING_COLOR : stateColor(frame.state)
-  const categoryColor = trackingColor(event.category)
+  // Box border and the card's header chip both use the tracking event's key color — the
+  // old split (box by per-frame `state`, card by per-event `category`) doesn't generalize
+  // since `state` is now ordinary categorical metadata like any other, not a special
+  // always-present field.
+  const trackingKeyColor = keyColor(trackingColors, event.key)
   const showCard = isHovering || isPinned
 
   const boxLeftPx = (boxLeftPct / 100) * rect.width
@@ -177,7 +162,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
           top: `${boxTopPct}%`,
           width: `${boxWidthPct}%`,
           height: `${boxHeightPct}%`,
-          borderColor: boxColor,
+          borderColor: trackingKeyColor,
         }}
         onMouseEnter={() => setIsHovering(true)}
         onMouseLeave={() => setIsHovering(false)}
@@ -192,8 +177,8 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
           {lane === 'tracking' ? (
             <>
               <div className="bbox-overlay__card-row">
-                <span className="bbox-overlay__card-chip" style={{ background: categoryColor }} />
-                <strong>{frame.state}</strong>
+                <span className="bbox-overlay__card-chip" style={{ background: trackingKeyColor }} />
+                <strong>{event.key}</strong>
                 {verdictBadges(event).map((label) => (
                   <span key={label} className="bbox-overlay__card-badge">
                     {label}
@@ -206,40 +191,26 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
                   {formatTime(event.start)}–{formatTime(event.end)}
                 </span>
               </div>
-              <div className="bbox-overlay__card-field">
-                <span>Trajectories</span>
-                <span>{frame.nTraj}</span>
-              </div>
-              <div className="bbox-overlay__card-field">
-                <span>Flags</span>
-                <span>{frame.flags.length > 0 ? frame.flags.join(', ') : '—'}</span>
-              </div>
-              <div className="bbox-overlay__card-field">
-                <span>Presence agr.</span>
-                <span>{frame.presenceAgreement !== null ? frame.presenceAgreement.toFixed(3) : '—'}</span>
-              </div>
-              <div className="bbox-overlay__card-field">
-                <span>Agreement med.</span>
-                <span>{frame.agreementMedian !== null ? frame.agreementMedian.toFixed(3) : '—'}</span>
-              </div>
-              {event.testId && (
-                <div className="bbox-overlay__card-field">
-                  <span>Test</span>
-                  <span>
-                    #{event.testId}
-                    {event.testStratum ? ` (${event.testStratum})` : ''}
-                  </span>
+              {Object.entries(frame.tracking?.categorical ?? {})
+                .filter(([, value]) => value !== '')
+                .map(([column, value]) => (
+                  <div className="bbox-overlay__card-field" key={column}>
+                    <span>{column}</span>
+                    <span>{value}</span>
+                  </div>
+                ))}
+              {Object.entries(frame.tracking?.numerical ?? {}).map(([column, value]) => (
+                <div className="bbox-overlay__card-field" key={column}>
+                  <span>{column}</span>
+                  <span>{value !== null ? value.toFixed(3) : '—'}</span>
                 </div>
-              )}
+              ))}
             </>
           ) : behaviourEvent ? (
             <>
               <div className="bbox-overlay__card-row">
-                <span
-                  className="bbox-overlay__card-chip"
-                  style={{ background: analysisClassColor(analysisClassColors, behaviourEvent.analysisClass) }}
-                />
-                <strong>{behaviourEvent.behaviour}</strong>
+                <span className="bbox-overlay__card-chip" style={{ background: keyColor(behaviourColors, behaviourEvent.key) }} />
+                <strong>{behaviourEvent.key}</strong>
                 {verdictBadges(behaviourEvent).map((label) => (
                   <span key={label} className="bbox-overlay__card-badge">
                     {label}
@@ -247,24 +218,19 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
                 ))}
               </div>
               <div className="bbox-overlay__card-field">
-                <span>Analysis class</span>
-                <span>{behaviourEvent.analysisClass ?? '—'}</span>
-              </div>
-              <div className="bbox-overlay__card-field">
                 <span>Range</span>
                 <span>
                   {formatTime(behaviourEvent.start)}–{formatTime(behaviourEvent.end)}
                 </span>
               </div>
-              {behaviourEvent.testId && (
-                <div className="bbox-overlay__card-field">
-                  <span>Test</span>
-                  <span>
-                    #{behaviourEvent.testId}
-                    {behaviourEvent.testStratum ? ` (${behaviourEvent.testStratum})` : ''}
-                  </span>
-                </div>
-              )}
+              {Object.entries(behaviourEvent.categorical)
+                .filter(([, value]) => value !== '')
+                .map(([column, value]) => (
+                  <div className="bbox-overlay__card-field" key={column}>
+                    <span>{column}</span>
+                    <span>{value}</span>
+                  </div>
+                ))}
             </>
           ) : (
             <div className="bbox-overlay__card-row">

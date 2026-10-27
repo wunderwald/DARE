@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, UIEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
+import type { GenericEvent } from '../../store/timelineStore'
+import type { EventLane } from '../../store/eventDetailsStore'
 import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timelineSelectors'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
-import { analysisClassColor, buildAnalysisClassColorMap, trackingColor } from '../TimelinePane/eventColors'
+import { buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
 import './DataSheetPane.css'
 
 const ROW_HEIGHT = 24
@@ -30,19 +32,18 @@ interface ColumnDef {
   minWidth: number
 }
 
-// Ordered left-to-right. Adding a future column is just adding an entry here — resizing,
-// the minimum width, and horizontal scrolling below are all generic over however many
-// there are, rather than assuming exactly these two event columns.
-//
 // Time's minWidth equals its defaultWidth rather than the generic MIN_COLUMN_WIDTH: unlike
 // Behaviour/Tracking (whose blocks are just a colored fill — fine to squeeze thin), Time
 // renders actual digits that clip unreadably below their natural width, and it should keep
 // "enough space" whenever the other two columns can still absorb the shrinkage instead.
-const COLUMNS: ColumnDef[] = [
-  { id: 'time', label: 'Time', defaultWidth: 76, minWidth: 76 },
-  { id: 'behaviour', label: 'Behaviour', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH },
-  { id: 'tracking', label: 'Tracking', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH },
-]
+const TIME_COLUMN: ColumnDef = { id: 'time', label: 'Time', defaultWidth: 76, minWidth: 76 }
+const BEHAVIOUR_COLUMN: ColumnDef = { id: 'behaviour', label: 'Behaviour', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH }
+const TRACKING_COLUMN: ColumnDef = { id: 'tracking', label: 'Tracking', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH }
+// All columns this pane can ever show, regardless of whether the loaded file currently has
+// a tracking lane — used only where "which column id maps to which width/label" needs
+// answering generically (initial width state, drag-resize), as opposed to `columns` below
+// (the live, file-dependent list actually rendered).
+const ALL_COLUMNS: ColumnDef[] = [TIME_COLUMN, BEHAVIOUR_COLUMN, TRACKING_COLUMN]
 
 // Fixed width for a collapsed group's header cell — unlike MIN_COLUMN_WIDTH (sized for
 // data columns), this needs room for a filename + chevron.
@@ -86,23 +87,23 @@ interface LeafSlot {
  * whatever's left over from flooring the others, so the total always matches
  * containerWidth exactly.
  */
-function computeInitialColumnWidths(containerWidth: number): Record<string, number> {
-  const totalDefault = COLUMNS.reduce((sum, column) => sum + column.defaultWidth, 0)
+function computeInitialColumnWidths(containerWidth: number, columns: ColumnDef[]): Record<string, number> {
+  const totalDefault = columns.reduce((sum, column) => sum + column.defaultWidth, 0)
   if (totalDefault <= containerWidth) {
-    return Object.fromEntries(COLUMNS.map((column) => [column.id, column.defaultWidth]))
+    return Object.fromEntries(columns.map((column) => [column.id, column.defaultWidth]))
   }
 
-  const totalMin = COLUMNS.reduce((sum, column) => sum + column.minWidth, 0)
+  const totalMin = columns.reduce((sum, column) => sum + column.minWidth, 0)
   if (containerWidth < totalMin) {
-    return Object.fromEntries(COLUMNS.map((column) => [column.id, column.minWidth]))
+    return Object.fromEntries(columns.map((column) => [column.id, column.minWidth]))
   }
 
-  const widths = new Map(COLUMNS.map((column) => [column.id, column.defaultWidth]))
+  const widths = new Map(columns.map((column) => [column.id, column.defaultWidth]))
   const fixed = new Set<string>()
   let remainingWidth = containerWidth
 
-  while (fixed.size < COLUMNS.length) {
-    const flexible = COLUMNS.filter((column) => !fixed.has(column.id))
+  while (fixed.size < columns.length) {
+    const flexible = columns.filter((column) => !fixed.has(column.id))
     const flexibleDefaultTotal = flexible.reduce((sum, column) => sum + column.defaultWidth, 0)
 
     let anyNewlyFixed = false
@@ -248,7 +249,7 @@ export function DataSheetPane() {
   const [scrollTop, setScrollTop] = useState(0)
   const [autoScroll, setAutoScroll] = useState(true)
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() =>
-    Object.fromEntries(COLUMNS.map((column) => [column.id, column.defaultWidth])),
+    Object.fromEntries(ALL_COLUMNS.map((column) => [column.id, column.defaultWidth])),
   )
   const resizeStateRef = useRef<{ columnId: string; startX: number; startWidth: number } | null>(null)
   // Which individual columns are hidden — not which groups are "collapsed": a group with
@@ -267,15 +268,32 @@ export function DataSheetPane() {
   const controller = usePlaybackStore((state) => state.controller)
   const focusEventDetails = useFocusEventDetails()
 
-  const analysisClassColors = useMemo(() => buildAnalysisClassColorMap(behaviourEvents), [behaviourEvents])
+  const behaviourColors = useMemo(() => buildKeyColorMap(behaviourEvents.map((event) => event.key)), [behaviourEvents])
+  const trackingColors = useMemo(
+    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key)),
+    [trackingEvents],
+  )
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
+
+  // 'tracking' only shows up here (as a column and as a group member) when the loaded
+  // file actually declared a tracking lane.
+  const columns = useMemo<ColumnDef[]>(
+    () => [TIME_COLUMN, BEHAVIOUR_COLUMN, ...(trackingEvents !== null ? [TRACKING_COLUMN] : [])],
+    [trackingEvents],
+  )
 
   // Only one group exists today — the one loaded file — but this is a list so the
   // leafSlots/rendering below already handle however many groups there'll be once
   // multiple files can be loaded at once.
   const groups = useMemo<ColumnGroup[]>(
-    () => [{ id: csvFileName ?? 'file', label: csvFileName ?? 'File', columnIds: ['behaviour', 'tracking'] }],
-    [csvFileName],
+    () => [
+      {
+        id: csvFileName ?? 'file',
+        label: csvFileName ?? 'File',
+        columnIds: ['behaviour', ...(trackingEvents !== null ? ['tracking'] : [])],
+      },
+    ],
+    [csvFileName, trackingEvents],
   )
 
   // Toggles every column in a group at once (the group header's own click, and the
@@ -341,52 +359,45 @@ export function DataSheetPane() {
   // findRowRangeForEvent, so an edited event's block always reflects its current
   // boundary rather than relying on frameStart/frameEnd. There are only ever a
   // handful of events (tens to low hundreds), so unlike the frame rows below,
-  // these don't need to be virtualized.
-  const trackingBlocks = useMemo<EventBlock[]>(() => {
-    const blocks: EventBlock[] = []
-    for (const event of trackingEvents) {
-      const range = findRowRangeForEvent(frames, event)
-      if (!range) continue
-      blocks.push({
-        id: event.id,
-        column: 'tracking',
-        label: event.state,
-        color: trackingColor(event.category),
-        flagged: event.unusable || event.unclear,
-        tooltip: `${event.state}  ${formatTime(event.start)}–${formatTime(event.end)}`,
-        startIndex: range.startIndex,
-        endIndex: range.endIndex,
-        onClick: () => {
-          controller?.seek(event.start)
-          focusEventDetails('tracking')
-        },
-      })
-    }
-    return blocks
-  }, [frames, trackingEvents, controller, focusEventDetails])
+  // these don't need to be virtualized. One builder for both lanes now that an event's
+  // label/color both come generically from its `key` rather than named fields.
+  const buildLaneBlocks = useCallback(
+    (lane: EventLane, events: GenericEvent[], columnId: string, colors: Map<string, string>): EventBlock[] => {
+      const blocks: EventBlock[] = []
+      for (const event of events) {
+        const range = findRowRangeForEvent(frames, event)
+        if (!range) continue
+        blocks.push({
+          id: event.id,
+          column: columnId,
+          label: event.key,
+          color: keyColor(colors, event.key),
+          // A reviewer's own verdict, not the AI pipeline's own flags — those are now
+          // ordinary dynamic categorical metadata with no special meaning to this generic
+          // renderer.
+          flagged: event.valid === false,
+          tooltip: `${event.key}  ${formatTime(event.start)}–${formatTime(event.end)}`,
+          startIndex: range.startIndex,
+          endIndex: range.endIndex,
+          onClick: () => {
+            controller?.seek(event.start)
+            focusEventDetails(lane)
+          },
+        })
+      }
+      return blocks
+    },
+    [frames, controller, focusEventDetails],
+  )
 
-  const behaviourBlocks = useMemo<EventBlock[]>(() => {
-    const blocks: EventBlock[] = []
-    for (const event of behaviourEvents) {
-      const range = findRowRangeForEvent(frames, event)
-      if (!range) continue
-      blocks.push({
-        id: event.id,
-        column: 'behaviour',
-        label: event.behaviour,
-        color: analysisClassColor(analysisClassColors, event.analysisClass),
-        flagged: event.unusable || event.unclear,
-        tooltip: `${event.behaviour}${event.analysisClass ? ` (${event.analysisClass})` : ''}  ${formatTime(event.start)}–${formatTime(event.end)}`,
-        startIndex: range.startIndex,
-        endIndex: range.endIndex,
-        onClick: () => {
-          controller?.seek(event.start)
-          focusEventDetails('behaviour')
-        },
-      })
-    }
-    return blocks
-  }, [frames, behaviourEvents, analysisClassColors, controller, focusEventDetails])
+  const behaviourBlocks = useMemo(
+    () => buildLaneBlocks('behaviour', behaviourEvents, 'behaviour', behaviourColors),
+    [buildLaneBlocks, behaviourEvents, behaviourColors],
+  )
+  const trackingBlocks = useMemo(
+    () => (trackingEvents !== null ? buildLaneBlocks('tracking', trackingEvents, 'tracking', trackingColors) : []),
+    [buildLaneBlocks, trackingEvents, trackingColors],
+  )
 
   // Combines the scroll-ref callback (for the height observer above) with
   // capturing the actual element, since the auto-scroll effect and the
@@ -409,8 +420,8 @@ export function DataSheetPane() {
     if (hasFitColumnsRef.current) return
     if (containerSize.width <= 0) return
     hasFitColumnsRef.current = true
-    setColumnWidths(computeInitialColumnWidths(containerSize.width))
-  }, [containerSize.width])
+    setColumnWidths((widths) => ({ ...widths, ...computeInitialColumnWidths(containerSize.width, columns) }))
+  }, [containerSize.width, columns])
 
   // Keeps the current row centered while auto-scroll is on.
   useEffect(() => {
@@ -460,7 +471,7 @@ export function DataSheetPane() {
   const handleResizePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const resize = resizeStateRef.current
     if (!resize) return
-    const minWidth = COLUMNS.find((column) => column.id === resize.columnId)?.minWidth ?? MIN_COLUMN_WIDTH
+    const minWidth = ALL_COLUMNS.find((column) => column.id === resize.columnId)?.minWidth ?? MIN_COLUMN_WIDTH
     const newWidth = Math.max(minWidth, resize.startWidth + (event.clientX - resize.startX))
     setColumnWidths((widths) => ({ ...widths, [resize.columnId]: newWidth }))
   }
@@ -512,7 +523,7 @@ export function DataSheetPane() {
                       {group.label}
                     </label>
                     {group.columnIds.map((columnId) => {
-                      const column = COLUMNS.find((candidate) => candidate.id === columnId)
+                      const column = columns.find((candidate) => candidate.id === columnId)
                       if (!column) return null
                       return (
                         <label key={columnId} className="data-sheet-pane__filter-item data-sheet-pane__filter-item--column">
@@ -569,7 +580,7 @@ export function DataSheetPane() {
                 if (slot.kind === 'collapsed-group') {
                   return <div key={slot.id} className="data-sheet__cell data-sheet-pane__group-filler" style={{ width: slot.width }} />
                 }
-                const column = COLUMNS.find((candidate) => candidate.id === slot.id)
+                const column = columns.find((candidate) => candidate.id === slot.id)
                 if (!column) return null
                 return (
                   <div

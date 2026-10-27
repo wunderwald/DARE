@@ -1,6 +1,6 @@
 import { usePlaybackStore } from './playbackStore'
 import { useTimelineStore } from './timelineStore'
-import type { AnnotationFrame, BehaviourEvent, TrackingEvent } from './timelineStore'
+import type { GenericEvent, GenericFrame } from './timelineStore'
 import { findActiveEvent } from './timelineSelectors'
 
 /** The id shared by the video/CSV file names (e.g. "1I7A2261"), used as the base for both
@@ -22,53 +22,8 @@ function downloadTextFile(fileName: string, content: string, mimeType: string): 
   URL.revokeObjectURL(url)
 }
 
-const CSV_HEADER = [
-  'session',
-  'frame_idx',
-  'native_frame',
-  'time_s',
-  'x0',
-  'y0',
-  'x1',
-  'y1',
-  'state',
-  'category',
-  'flags',
-  'n_traj',
-  'presence_agreement',
-  'agreement_median',
-  'behaviour',
-  'analysis_class',
-  'unusable',
-  'unclear',
-  'is_test',
-  'test_id',
-  'test_stratum',
-  // Added columns: same idea per lane — whether the frame's event was edited, its review
-  // verdict, its reviewer note (only on the event's first frame, to avoid repeating the
-  // same note text on every one of an event's frames), and where this frame sits within
-  // its event ("start"/"end"/"start_end" for a single-frame event, blank in the middle
-  // or outside any event).
-  'tracking_edited',
-  'tracking_valid',
-  'tracking_note',
-  'tracking_event_bounds',
-  'behaviour_edited',
-  'behaviour_valid',
-  'behaviour_note',
-  'behaviour_event_bounds',
-]
-
 function csvField(value: string): string {
   return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
-}
-
-function formatBool(value: boolean): string {
-  return value ? '1' : '0'
-}
-
-function formatNullableNumber(value: number | null): string {
-  return value === null ? '' : String(value)
 }
 
 function formatVerdict(valid: boolean | null): string {
@@ -91,115 +46,71 @@ function eventBoundsLabel(eventsPerFrame: Array<{ id: string } | null>, index: n
   return ''
 }
 
-/** Rebuilds the input CSV's exact row shape (one row per frame, unmodified), with eight
- * columns appended per frame recording whatever our own tracking/behaviour edits say about
- * the event that frame currently falls under — a frame's original AI-generated columns are
- * never rewritten, even if an edited event's boundary now extends over a frame whose own
- * bbox/behaviour says otherwise (that mismatch *is* the correction, and is exactly what the
- * added columns are for). */
-export function buildExtendedCsv(
-  session: string | null,
-  frames: AnnotationFrame[],
-  trackingEvents: TrackingEvent[],
-  behaviourEvents: BehaviourEvent[],
-): string {
-  // Computed once per frame so eventBoundsLabel can look at neighbors without
-  // re-running findActiveEvent for them.
-  const trackingEventPerFrame = frames.map((frame) => findActiveEvent(trackingEvents, frame.timeS))
-  const behaviourEventPerFrame = frames.map((frame) => findActiveEvent(behaviourEvents, frame.timeS))
+/** Per-lane derived columns (edited/valid/note/event_bounds) for every frame, computed once
+ * so eventBoundsLabel can look at neighbors without re-running findActiveEvent for them. The
+ * note is emitted only on the event's first frame, to avoid repeating the same text on every
+ * one of an event's frames. */
+function buildLaneColumns(frames: GenericFrame[], events: GenericEvent[]): string[][] {
+  const eventPerFrame = frames.map((frame) => findActiveEvent(events, frame.timeS))
+  const notedEventIds = new Set<string>()
 
-  const notedTrackingEventIds = new Set<string>()
-  const notedBehaviourEventIds = new Set<string>()
-
-  const rows = frames.map((frame, index) => {
-    const trackingEvent = trackingEventPerFrame[index]
-    const behaviourEvent = behaviourEventPerFrame[index]
-
-    let trackingNote = ''
-    if (trackingEvent && !notedTrackingEventIds.has(trackingEvent.id)) {
-      notedTrackingEventIds.add(trackingEvent.id)
-      trackingNote = trackingEvent.validationNote
+  return frames.map((_, index) => {
+    const event = eventPerFrame[index]
+    let note = ''
+    if (event && !notedEventIds.has(event.id)) {
+      notedEventIds.add(event.id)
+      note = event.validationNote
     }
-    let behaviourNote = ''
-    if (behaviourEvent && !notedBehaviourEventIds.has(behaviourEvent.id)) {
-      notedBehaviourEventIds.add(behaviourEvent.id)
-      behaviourNote = behaviourEvent.validationNote
-    }
-
-    const [x0, y0, x1, y1] = frame.bbox ?? [-1, -1, -1, -1]
-
     return [
-      session ?? '',
-      String(frame.frameIdx),
-      String(frame.nativeFrame),
-      String(frame.timeS),
-      String(x0),
-      String(y0),
-      String(x1),
-      String(y1),
-      frame.state,
-      frame.category,
-      frame.flags.join('|'),
-      String(frame.nTraj),
-      formatNullableNumber(frame.presenceAgreement),
-      formatNullableNumber(frame.agreementMedian),
-      frame.behaviour ?? '',
-      frame.analysisClass ?? '',
-      formatBool(frame.unusable),
-      formatBool(frame.unclear),
-      formatBool(frame.isTest),
-      frame.testId ?? '',
-      frame.testStratum ?? '',
-      trackingEvent ? formatBool(trackingEvent.edited) : '',
-      trackingEvent ? formatVerdict(trackingEvent.valid) : '',
-      trackingNote,
-      eventBoundsLabel(trackingEventPerFrame, index),
-      behaviourEvent ? formatBool(behaviourEvent.edited) : '',
-      behaviourEvent ? formatVerdict(behaviourEvent.valid) : '',
-      behaviourNote,
-      eventBoundsLabel(behaviourEventPerFrame, index),
+      event ? (event.edited ? '1' : '0') : '',
+      event ? formatVerdict(event.valid) : '',
+      note,
+      eventBoundsLabel(eventPerFrame, index),
     ]
-      .map(csvField)
-      .join(',')
   })
-
-  return [CSV_HEADER.join(','), ...rows].join('\r\n')
 }
 
-function trackingEventToJson(event: TrackingEvent) {
+/** Re-emits the input CSV's exact rows unmodified, with derived columns appended per lane
+ * recording whatever our own edits say about the event that frame currently falls under —
+ * a frame's original columns are never rewritten, even if an edited event's boundary now
+ * extends over a frame whose own data says otherwise (that mismatch *is* the correction,
+ * and is exactly what the added columns are for). Relies on the frames[i] <-> rawRows[i]
+ * alignment the parser guarantees (see genericAnnotationParser.ts). */
+export function buildExtendedCsv(
+  rawHeaders: string[],
+  rawRows: string[][],
+  frames: GenericFrame[],
+  behaviourEvents: GenericEvent[],
+  trackingEvents: GenericEvent[] | null,
+): string {
+  const behaviourColumns = buildLaneColumns(frames, behaviourEvents)
+  const trackingColumns = trackingEvents ? buildLaneColumns(frames, trackingEvents) : null
+
+  const header = [
+    ...rawHeaders,
+    'behaviour_edited',
+    'behaviour_valid',
+    'behaviour_note',
+    'behaviour_event_bounds',
+    ...(trackingColumns ? ['tracking_edited', 'tracking_valid', 'tracking_note', 'tracking_event_bounds'] : []),
+  ]
+
+  const rows = rawRows.map((rawRow, index) =>
+    [...rawRow, ...behaviourColumns[index], ...(trackingColumns ? trackingColumns[index] : [])].map(csvField).join(','),
+  )
+
+  return [header.map(csvField).join(','), ...rows].join('\r\n')
+}
+
+function eventToJson(event: GenericEvent) {
   return {
     id: event.id,
     start: event.start,
     end: event.end,
     frame_start: event.frameStart,
     frame_end: event.frameEnd,
-    category: event.category,
-    state: event.state,
-    unusable: event.unusable,
-    unclear: event.unclear,
-    is_test: event.isTest,
-    test_id: event.testId,
-    test_stratum: event.testStratum,
-    edited: event.edited,
-    valid: event.valid,
-    validation_note: event.validationNote,
-  }
-}
-
-function behaviourEventToJson(event: BehaviourEvent) {
-  return {
-    id: event.id,
-    start: event.start,
-    end: event.end,
-    frame_start: event.frameStart,
-    frame_end: event.frameEnd,
-    behaviour: event.behaviour,
-    analysis_class: event.analysisClass,
-    unusable: event.unusable,
-    unclear: event.unclear,
-    is_test: event.isTest,
-    test_id: event.testId,
-    test_stratum: event.testStratum,
+    key: event.key,
+    metadata: event.categorical,
     edited: event.edited,
     valid: event.valid,
     validation_note: event.validationNote,
@@ -215,7 +126,7 @@ interface ExportMeta {
 
 /** subject_0 is a placeholder: the format already anticipates multiple tracked
  * subjects per session, but this pipeline only ever produces one for now. */
-export function buildEventsJson(trackingEvents: TrackingEvent[], behaviourEvents: BehaviourEvent[], meta: ExportMeta): string {
+export function buildEventsJson(behaviourEvents: GenericEvent[], trackingEvents: GenericEvent[] | null, meta: ExportMeta): string {
   const data = {
     meta: {
       exported_at: new Date().toISOString(),
@@ -224,12 +135,12 @@ export function buildEventsJson(trackingEvents: TrackingEvent[], behaviourEvents
       csv_file_name: meta.csvFileName,
       fps: meta.fps > 0 ? meta.fps : null,
       subjects: ['subject_0'],
-      categories: ['tracking', 'behaviour'],
+      categories: trackingEvents ? ['tracking', 'behaviour'] : ['behaviour'],
     },
     subject_0: {
       events: {
-        tracking: trackingEvents.map(trackingEventToJson),
-        behaviour: behaviourEvents.map(behaviourEventToJson),
+        behaviour: behaviourEvents.map(eventToJson),
+        ...(trackingEvents ? { tracking: trackingEvents.map(eventToJson) } : {}),
       },
     },
   }
@@ -238,22 +149,22 @@ export function buildEventsJson(trackingEvents: TrackingEvent[], behaviourEvents
 }
 
 export function exportExtendedCsv(): void {
-  const { session, frames, trackingEvents, behaviourEvents, csvFileName } = useTimelineStore.getState()
+  const { session, frames, rawHeaders, rawRows, behaviourEvents, trackingEvents, csvFileName } = useTimelineStore.getState()
   if (frames.length === 0) return
 
   const id = exportIdFor(session, csvFileName)
-  downloadTextFile(`${id}_exp.csv`, buildExtendedCsv(session, frames, trackingEvents, behaviourEvents), 'text/csv')
+  downloadTextFile(`${id}_exp.csv`, buildExtendedCsv(rawHeaders, rawRows, frames, behaviourEvents, trackingEvents), 'text/csv')
 }
 
 export function exportEventsJson(): void {
-  const { session, trackingEvents, behaviourEvents, csvFileName } = useTimelineStore.getState()
-  if (trackingEvents.length === 0 && behaviourEvents.length === 0) return
+  const { session, behaviourEvents, trackingEvents, csvFileName } = useTimelineStore.getState()
+  if (behaviourEvents.length === 0 && (trackingEvents === null || trackingEvents.length === 0)) return
 
   const { videoFileName, fps } = usePlaybackStore.getState()
   const id = exportIdFor(session, csvFileName)
   downloadTextFile(
     `${id}_events.json`,
-    buildEventsJson(trackingEvents, behaviourEvents, { session, videoFileName, csvFileName, fps }),
+    buildEventsJson(behaviourEvents, trackingEvents, { session, videoFileName, csvFileName, fps }),
     'application/json',
   )
 }

@@ -25,8 +25,13 @@
   cursor: pointer;
 }
 
-.event-details-pane__tab:hover {
+.event-details-pane__tab:hover:not(:disabled) {
   background: #383838;
+}
+
+.event-details-pane__tab:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .event-details-pane__tab--active {
