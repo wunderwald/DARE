@@ -8,6 +8,7 @@ import type { EventLane } from '../../store/eventDetailsStore'
 import type { FileTags } from '../../types/annotation'
 import { peekCsvHeaders } from '../../utils/csvImport/csvTable'
 import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
+import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import './IOPane.css'
 
 interface FileEntry {
@@ -56,11 +57,14 @@ function TrashIcon(props: SVGProps<SVGSVGElement>) {
 // bounding-box controls).
 export function IOPane() {
   const csvFileInputRef = useRef<HTMLInputElement>(null)
+  const loopyFileInputRef = useRef<HTMLInputElement>(null)
+  const solomonFileInputRef = useRef<HTMLInputElement>(null)
   const videoFileInputRef = useRef<HTMLInputElement>(null)
 
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
   const columnMapping = useTimelineStore((state) => state.columnMapping)
+  const behaviourLanes = useTimelineStore((state) => state.behaviourLanes)
   const tags = useTimelineStore((state) => state.tags)
   const unloadAnnotations = useTimelineStore((state) => state.unloadAnnotations)
   const videoUrl = usePlaybackStore((state) => state.videoUrl)
@@ -87,10 +91,10 @@ export function IOPane() {
         name: csvFileName,
         tags,
         hasTrackingData,
-        categories: ['Behaviour', ...(hasTrackingData ? ['Tracking'] : [])],
+        categories: [...Object.keys(behaviourLanes).map(laneDisplayLabel), ...(hasTrackingData ? ['Tracking'] : [])],
       },
     ]
-  }, [csvFileName, columnMapping, tags])
+  }, [csvFileName, columnMapping, behaviourLanes, tags])
 
   // The very first file ever loaded auto-activates as the bounding-box source (there's
   // nothing else it could conflict with yet). Loading a replacement file afterward does
@@ -110,19 +114,35 @@ export function IOPane() {
   }, [csvFileName, bboxSourceFileId, setBboxSource])
 
   const handlePickCsv = () => csvFileInputRef.current?.click()
+  const handlePickLoopy = () => loopyFileInputRef.current?.click()
+  const handlePickSolomon = () => solomonFileInputRef.current?.click()
 
-  const handleCsvChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-
+  const openFileForImport = async (file: File, kind: 'csv' | 'loopy' | 'solomon') => {
     try {
       const text = await file.text()
-      openImportDialog({ name: file.name, text, headers: peekCsvHeaders(text) })
+      openImportDialog({ name: file.name, text, headers: peekCsvHeaders(text), kind })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       window.alert(`Could not read "${file.name}": ${message}`)
     }
+  }
+
+  const handleCsvChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) openFileForImport(file, 'csv')
+  }
+
+  const handleLoopyChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) openFileForImport(file, 'loopy')
+  }
+
+  const handleSolomonChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) openFileForImport(file, 'solomon')
   }
 
   // TODO(loading overhaul): unloads the one CSV outright, since that's all the store can
@@ -159,6 +179,28 @@ export function IOPane() {
             Open CSV…
           </button>
           <input ref={csvFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleCsvChange} />
+        </div>
+        <div className="io-pane__row">
+          <button
+            type="button"
+            onClick={handlePickLoopy}
+            disabled={videoUrl === null}
+            title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
+          >
+            Open Loopy CSV…
+          </button>
+          <input ref={loopyFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleLoopyChange} />
+        </div>
+        <div className="io-pane__row">
+          <button
+            type="button"
+            onClick={handlePickSolomon}
+            disabled={videoUrl === null}
+            title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
+          >
+            Open Solomon Coder CSV…
+          </button>
+          <input ref={solomonFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleSolomonChange} />
         </div>
         <div className="io-pane__row">
           <button type="button" disabled title="Not implemented yet">
@@ -241,7 +283,12 @@ export function IOPane() {
       <div className="io-pane__section">
         <div className="io-pane__section-label">Export</div>
         <div className="io-pane__row">
-          <button type="button" disabled={frames.length === 0} onClick={exportExtendedCsv}>
+          <button
+            type="button"
+            disabled={frames.length === 0 || tags?.format === 'loopy'}
+            title={tags?.format === 'loopy' ? "Not available for Loopy imports — events aren't 1:1 with source rows" : undefined}
+            onClick={exportExtendedCsv}
+          >
             Extended CSV
           </button>
           <button type="button" disabled={frames.length === 0} onClick={exportEventsJson}>
