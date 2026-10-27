@@ -317,6 +317,18 @@ select.import-dialog__column-select--missing {
   color: #e08080;
 }
 
+/* Loopy's lane preview — same-category overlap couldn't be ruled out from static
+   analysis, so it's surfaced as a low-key inline warning rather than blocking Import. */
+.import-dialog__lane-warning {
+  color: #f2c744;
+}
+
+.import-dialog__hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: #8a8a8a;
+}
+
 .import-dialog__provenance {
   display: flex;
   gap: 8px;

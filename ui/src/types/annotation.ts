@@ -79,7 +79,7 @@ export interface GenericEvent {
   validationNote: string
 }
 
-export type ImportFormatTag = 'csv'
+export type ImportFormatTag = 'csv' | 'loopy' | 'solomon'
 export type ProvenanceTag = 'human-made' | 'ai-generated'
 
 export interface FileTags {
