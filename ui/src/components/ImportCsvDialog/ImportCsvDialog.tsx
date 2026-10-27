@@ -1,5 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
-import type { ChangeEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import type { PendingImportFile } from '../../store/importDialogStore'
@@ -7,9 +6,7 @@ import type { ColumnMapping, ProvenanceTag, TimeUnit, TrackingColumnMapping } fr
 import { emptyColumnMapping } from '../../utils/csvImport/columnMapping'
 import { importCsv } from '../../utils/csvImport/loadCsv'
 import { parseGenericAnnotationCsv } from '../../utils/csvImport/genericAnnotationParser'
-import { FACTORY_PRESETS, exportPresetJson, parsePresetJson, presetMatchesHeaders } from '../../utils/csvImport/importPresets'
-import type { ImportPreset } from '../../utils/csvImport/importPresets'
-import { downloadTextFile } from '../../utils/downloadTextFile'
+import { FACTORY_PRESETS, presetMatchesHeaders } from '../../utils/csvImport/importPresets'
 import { TagList } from './TagList'
 import './ImportCsvDialog.css'
 
@@ -53,40 +50,12 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
   // The preset dropdown's own selection — independent of whether `mapping` still actually
   // matches that preset, since the user is free to tweak individual columns afterward.
   const [selectedPresetName, setSelectedPresetName] = useState(defaultPreset.name)
-  const [exportName, setExportName] = useState(defaultPreset.name)
-  const [loadedPresets, setLoadedPresets] = useState<ImportPreset[]>([])
-  const [presetError, setPresetError] = useState<string | null>(null)
-  const presetFileInputRef = useRef<HTMLInputElement>(null)
-  const allPresets = [...FACTORY_PRESETS, ...loadedPresets]
 
   const applyPreset = (name: string) => {
-    const preset = allPresets.find((p) => p.name === name)
+    const preset = FACTORY_PRESETS.find((p) => p.name === name)
     if (!preset) return
     setSelectedPresetName(name)
-    setExportName(name)
     setMapping(preset.mapping)
-    setPresetError(null)
-  }
-
-  const handleLoadPresetFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    try {
-      const preset = parsePresetJson(await file.text())
-      setLoadedPresets((presets) => [...presets.filter((p) => p.name !== preset.name), preset])
-      setSelectedPresetName(preset.name)
-      setExportName(preset.name)
-      setMapping(preset.mapping)
-      setPresetError(null)
-    } catch (error) {
-      setPresetError(error instanceof Error ? error.message : 'Could not load that preset file.')
-    }
-  }
-
-  const handleExportPreset = () => {
-    const name = exportName.trim() || 'Custom preset'
-    downloadTextFile(`${name.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}.json`, exportPresetJson(name, mapping), 'application/json')
   }
 
   const tracking = mapping.tracking
@@ -191,37 +160,13 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
             <div className="import-dialog__field-row">
               <label>Factory presets</label>
               <select value={selectedPresetName} onChange={(e) => applyPreset(e.target.value)}>
-                {allPresets.map((preset) => (
+                {FACTORY_PRESETS.map((preset) => (
                   <option key={preset.name} value={preset.name}>
                     {preset.name}
-                    {FACTORY_PRESETS.includes(preset) ? '' : ' (loaded)'}
                   </option>
                 ))}
               </select>
             </div>
-            <div className="import-dialog__preset-actions">
-              <button type="button" onClick={() => presetFileInputRef.current?.click()}>
-                Load preset…
-              </button>
-              <input
-                ref={presetFileInputRef}
-                type="file"
-                accept="application/json,.json"
-                className="import-dialog__hidden-file-input"
-                onChange={handleLoadPresetFile}
-              />
-              <input
-                className="import-dialog__preset-name-input"
-                value={exportName}
-                onChange={(e) => setExportName(e.target.value)}
-                placeholder="Preset name"
-                aria-label="Preset name for export"
-              />
-              <button type="button" onClick={handleExportPreset}>
-                Export preset…
-              </button>
-            </div>
-            {presetError && <div className="import-dialog__banner import-dialog__banner--error">{presetError}</div>}
           </section>
 
           <section className="import-dialog__section">
