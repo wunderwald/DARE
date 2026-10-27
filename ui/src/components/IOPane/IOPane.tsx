@@ -61,11 +61,8 @@ export function IOPane() {
   const solomonFileInputRef = useRef<HTMLInputElement>(null)
   const videoFileInputRef = useRef<HTMLInputElement>(null)
 
-  const csvFileName = useTimelineStore((state) => state.csvFileName)
-  const frames = useTimelineStore((state) => state.frames)
-  const columnMapping = useTimelineStore((state) => state.columnMapping)
-  const behaviourLanes = useTimelineStore((state) => state.behaviourLanes)
-  const tags = useTimelineStore((state) => state.tags)
+  const fileOrder = useTimelineStore((state) => state.fileOrder)
+  const filesById = useTimelineStore((state) => state.filesById)
   const unloadAnnotations = useTimelineStore((state) => state.unloadAnnotations)
   const videoUrl = usePlaybackStore((state) => state.videoUrl)
   const videoFileName = usePlaybackStore((state) => state.videoFileName)
@@ -76,42 +73,48 @@ export function IOPane() {
   const setBboxLane = useBoundingBoxStore((state) => state.setLane)
   const openImportDialog = useImportDialogStore((state) => state.open)
 
-  // Only one file can ever be loaded today, so this list has at most one entry — but it's
-  // a list (not a single optional record) so the Files section below is already shaped
-  // for the coming multi-file overhaul. categories mirrors the column/lane set
-  // DataSheetPane and TimelinePane group under this same file (see ColumnGroup/LaneGroup
-  // there) — fixed to Behaviour (+ Tracking if the file declared it) for now, but variable
-  // per file once "Modify columns" actually does something.
+  // One row per currently loaded file — categories mirrors the column/lane set
+  // DataSheetPane and TimelinePane group under that same file (see ColumnGroup/LaneGroup
+  // there). Two loaded files can share a csvFileName (e.g. two raters' copies of the same
+  // export) — disambiguated in the displayed name with a short id suffix when that happens.
   const files = useMemo<FileEntry[]>(() => {
-    if (!csvFileName || !columnMapping || !tags) return []
-    const hasTrackingData = columnMapping.tracking !== null
-    return [
-      {
-        id: csvFileName,
-        name: csvFileName,
-        tags,
+    const nameCounts = new Map<string, number>()
+    for (const id of fileOrder) {
+      const name = filesById[id].csvFileName
+      nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+    }
+    return fileOrder.map((id) => {
+      const file = filesById[id]
+      const hasTrackingData = file.columnMapping.tracking !== null
+      const isDuplicateName = (nameCounts.get(file.csvFileName) ?? 0) > 1
+      return {
+        id,
+        name: isDuplicateName ? `${file.csvFileName} (${id.slice(0, 6)})` : file.csvFileName,
+        tags: file.tags,
         hasTrackingData,
-        categories: [...Object.keys(behaviourLanes).map(laneDisplayLabel), ...(hasTrackingData ? ['Tracking'] : [])],
-      },
-    ]
-  }, [csvFileName, columnMapping, behaviourLanes, tags])
+        categories: [...Object.keys(file.behaviourLanes).map(laneDisplayLabel), ...(hasTrackingData ? ['Tracking'] : [])],
+      }
+    })
+  }, [fileOrder, filesById])
 
-  // The very first file ever loaded auto-activates as the bounding-box source (there's
-  // nothing else it could conflict with yet). Loading a replacement file afterward does
-  // NOT carry activation over to it — instead, since its id no longer matches whatever
-  // was active, that stale reference just gets cleared, leaving the new file deactivated
-  // until the user turns it on again via its own "Show bounding boxes" button.
-  const previousCsvFileNameRef = useRef<string | null>(null)
+  // The first newly-loaded file with tracking data auto-activates as the bounding-box
+  // source, but only if nothing is the source yet — loading more files afterward never
+  // changes an already-set source. Unloading the active source's file clears it back to
+  // null (same clearing logic as before, just checking "does this id still exist" instead
+  // of "does it still equal the one loaded file").
+  const previousFileOrderRef = useRef<string[]>([])
   useEffect(() => {
-    const previousCsvFileName = previousCsvFileNameRef.current
-    previousCsvFileNameRef.current = csvFileName
+    const previousFileOrder = previousFileOrderRef.current
+    previousFileOrderRef.current = fileOrder
+    const newFileIds = fileOrder.filter((id) => !previousFileOrder.includes(id))
 
-    if (previousCsvFileName === null && csvFileName !== null) {
-      setBboxSource(csvFileName)
-    } else if (bboxSourceFileId !== null && bboxSourceFileId !== csvFileName) {
+    if (bboxSourceFileId === null) {
+      const firstNewWithTracking = newFileIds.find((id) => filesById[id]?.trackingEvents !== null)
+      if (firstNewWithTracking) setBboxSource(firstNewWithTracking)
+    } else if (!filesById[bboxSourceFileId]) {
       setBboxSource(null)
     }
-  }, [csvFileName, bboxSourceFileId, setBboxSource])
+  }, [fileOrder, filesById, bboxSourceFileId, setBboxSource])
 
   const handlePickCsv = () => csvFileInputRef.current?.click()
   const handlePickLoopy = () => loopyFileInputRef.current?.click()
@@ -145,10 +148,7 @@ export function IOPane() {
     if (file) openFileForImport(file, 'solomon')
   }
 
-  // TODO(loading overhaul): unloads the one CSV outright, since that's all the store can
-  // hold today — once multiple files are loadable this needs to unload specifically the
-  // file matching `fileId`, not the whole store.
-  const handleUnloadFile = (_fileId: string) => unloadAnnotations()
+  const handleUnloadFile = (fileId: string) => unloadAnnotations(fileId)
 
   const handlePickVideo = () => videoFileInputRef.current?.click()
 
@@ -283,25 +283,23 @@ export function IOPane() {
       <div className="io-pane__section">
         <div className="io-pane__section-label">Export</div>
         <div className="io-pane__row">
+          {/* TODO(multi-file export): temporarily disabled — exporting now needs its own
+              dialog to pick which file(s), which categories, and which format, rather than
+              always acting on "the" file the way these did when only one could be loaded. */}
           <button
             type="button"
-            disabled={frames.length === 0 || tags?.format === 'loopy' || tags?.format === 'solomon'}
-            title={
-              // Both formats can now produce an arbitrary number of independently-named
-              // lanes (one per Loopy category / per checked Solomon column) — Extended
-              // CSV's format only has room for one fixed "behaviour" column set, so it
-              // can't represent either.
-              tags?.format === 'loopy'
-                ? "Not available for Loopy imports — events aren't 1:1 with source rows"
-                : tags?.format === 'solomon'
-                  ? 'Not available for Solomon Coder imports — this file may have more than one category'
-                  : undefined
-            }
+            disabled
+            title="Export is temporarily disabled while multi-file support is being built — a dialog to choose files, categories, and format is planned."
             onClick={exportExtendedCsv}
           >
             Extended CSV
           </button>
-          <button type="button" disabled={frames.length === 0} onClick={exportEventsJson}>
+          <button
+            type="button"
+            disabled
+            title="Export is temporarily disabled while multi-file support is being built — a dialog to choose files, categories, and format is planned."
+            onClick={exportEventsJson}
+          >
             JSON Events
           </button>
         </div>

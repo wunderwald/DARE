@@ -1,9 +1,5 @@
-import { usePlaybackStore } from './playbackStore'
-import { useTimelineStore } from './timelineStore'
 import type { GenericEvent, GenericFrame } from './timelineStore'
 import { findActiveEvent } from './timelineSelectors'
-import { DEFAULT_BEHAVIOUR_LANE_ID } from '../utils/csvImport/genericAnnotationParser'
-import { downloadTextFile } from '../utils/downloadTextFile'
 
 /** The id shared by the video/CSV file names (e.g. "1I7A2261"), used as the base for both
  * export file names. Falls back to the loaded CSV's own file name (minus extension), then
@@ -146,25 +142,17 @@ export function buildEventsJson(
   return JSON.stringify(data, null, 2)
 }
 
+// TODO(multi-file export): both of these used to read the store's one singleton file;
+// now that it holds a collection (`fileOrder`/`filesById`), export needs a real UI of its
+// own — pick which file(s), which categories, and which format — rather than always acting
+// on "the" file. Disabled for now (the two IOPane buttons that called these are disabled
+// too) rather than guessing at multi-file semantics; `buildExtendedCsv`/`buildEventsJson`
+// above are still valid, store-independent building blocks for whatever that dialog ends
+// up calling them with.
 export function exportExtendedCsv(): void {
-  const { session, frames, rawHeaders, rawRows, behaviourLanes, trackingEvents, csvFileName } = useTimelineStore.getState()
-  if (frames.length === 0) return
-
-  const id = exportIdFor(session, csvFileName)
-  const behaviourEvents = behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? []
-  downloadTextFile(`${id}_exp.csv`, buildExtendedCsv(rawHeaders, rawRows, frames, behaviourEvents, trackingEvents), 'text/csv')
+  console.warn('Extended CSV export is temporarily disabled pending a multi-file export dialog.')
 }
 
 export function exportEventsJson(): void {
-  const { session, behaviourLanes, trackingEvents, csvFileName } = useTimelineStore.getState()
-  const hasAnyBehaviourEvents = Object.values(behaviourLanes).some((events) => events.length > 0)
-  if (!hasAnyBehaviourEvents && (trackingEvents === null || trackingEvents.length === 0)) return
-
-  const { videoFileName, fps } = usePlaybackStore.getState()
-  const id = exportIdFor(session, csvFileName)
-  downloadTextFile(
-    `${id}_events.json`,
-    buildEventsJson(behaviourLanes, trackingEvents, { session, videoFileName, csvFileName, fps }),
-    'application/json',
-  )
+  console.warn('JSON Events export is temporarily disabled pending a multi-file export dialog.')
 }

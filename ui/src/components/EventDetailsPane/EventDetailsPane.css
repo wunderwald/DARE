@@ -11,6 +11,23 @@
   overflow: hidden;
 }
 
+/* First level of the two-level file+lane selector — which loaded file's own lanes the
+   tab row below shows. A dropdown (not tabs) since file names can run long. */
+.event-details-pane__file-picker {
+  padding: 8px 10px 0;
+  flex: 0 0 auto;
+}
+
+.event-details-pane__file-picker select {
+  width: 100%;
+  background: #2a2a2a;
+  border: 1px solid #333;
+  border-radius: 4px;
+  color: #d8d8d8;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
 /* Side-scrollable on its own — a file with many categories (e.g. a Loopy import) just
    scrolls this row horizontally rather than widening the whole pane. */
 .event-details-pane__tabs {

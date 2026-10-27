@@ -117,6 +117,29 @@ export function frameDurationOf<T extends TimedFrame>(frames: T[], fps: number):
   return frames.length > 1 ? frames[1].timeS - frames[0].timeS : 0.04
 }
 
+export interface MasterFrame {
+  frameIdx: number
+  timeS: number
+}
+
+/**
+ * One entry per real video frame, built purely from the video's own duration/fps —
+ * independent of which annotation files are loaded. This (not any one file's own `frames`)
+ * is the Data Sheet's shared row axis once more than one file can be loaded at once: every
+ * file's events are positioned into row ranges against THIS array via findRowRangeForEvent,
+ * which only needs a `{timeS}[]` to do that — it was never actually tied to any particular
+ * file's own frames to begin with. Returns an empty array if the video's fps/duration isn't
+ * known yet (gates the Data Sheet's placeholder).
+ */
+export function buildMasterFrames(duration: number, fps: number): MasterFrame[] {
+  if (duration <= 0 || fps <= 0) return []
+  const step = 1 / fps
+  const count = Math.ceil(duration / step)
+  const frames: MasterFrame[] = new Array(count)
+  for (let i = 0; i < count; i += 1) frames[i] = { frameIdx: i, timeS: i * step }
+  return frames
+}
+
 /**
  * Up to `size` frames centered on `centerIndex`, clamped to the array bounds
  * (so a center near either end still returns as many frames as possible,

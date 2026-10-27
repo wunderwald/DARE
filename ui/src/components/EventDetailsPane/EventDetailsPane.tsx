@@ -3,6 +3,7 @@ import type { SVGProps } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
+import type { LoadedFile } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
@@ -154,21 +155,27 @@ function Sparkline({ title, values, centerOffset, color }: SparklineProps) {
 
 /** One component for both lanes now that an event's identifying label/color is its `key`
  * and its other fields are a dynamic categorical/numerical metadata set, rather than two
- * separate named-field layouts. Range editing (previously behaviour-only) is now available
- * for both lanes, since resizeEventEdge is generic across lanes in the store already. */
-function LaneDetails({ lane }: { lane: EventLane }) {
-  const events = useTimelineStore((state) => (lane === 'tracking' ? state.trackingEvents : state.behaviourLanes[lane] ?? null))
-  const columnMapping = useTimelineStore((state) => state.columnMapping)
+ * separate named-field layouts. Scoped to one specific loaded file (`fileId`) — two files
+ * can have a same-named lane (e.g. both have `behaviour`), so `lane` alone was never enough
+ * to resolve which file's data to show. Range editing (previously behaviour-only) is now
+ * available for both lanes, since resizeEventEdge is generic across lanes in the store
+ * already. */
+function LaneDetails({ fileId, file, lane }: { fileId: string; file: LoadedFile; lane: EventLane }) {
   const setEventValidation = useTimelineStore((state) => state.setEventValidation)
   const setEventNote = useTimelineStore((state) => state.setEventNote)
   const resizeEventEdge = useTimelineStore((state) => state.resizeEventEdge)
-  const frames = useTimelineStore((state) => state.frames)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const videoDuration = usePlaybackStore((state) => state.duration)
   const fps = usePlaybackStore((state) => state.fps)
 
+  const events = lane === 'tracking' ? file.trackingEvents : (file.behaviourLanes[lane] ?? null)
+  const frames = file.frames
+
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
-  const colors = useMemo(() => buildKeyColorMap((events ?? []).map((event) => event.key), laneHue(lane)), [events, lane])
+  const colors = useMemo(
+    () => buildKeyColorMap((events ?? []).map((event) => event.key), laneHue(`${fileId}:${lane}`)),
+    [events, fileId, lane],
+  )
   // pointTolerance: a zero-duration event (e.g. a Loopy row with a blank Stop) is only
   // ever an exact floating-point equality match for currentTime otherwise — which real
   // playback time essentially never is, even right after clicking straight to it.
@@ -213,7 +220,8 @@ function LaneDetails({ lane }: { lane: EventLane }) {
   const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
   const duration = videoDuration > 0 ? videoDuration : csvExtent
 
-  const numericalColumns = (lane === 'tracking' ? columnMapping?.tracking?.numericalColumns : columnMapping?.behaviour.numericalColumns) ?? []
+  const numericalColumns =
+    (lane === 'tracking' ? file.columnMapping.tracking?.numericalColumns : file.columnMapping.behaviour.numericalColumns) ?? []
 
   const handleStartEditingRange = () => {
     setStartInput(formatTime(event.start))
@@ -224,8 +232,8 @@ function LaneDetails({ lane }: { lane: EventLane }) {
   const handleConfirmRange = () => {
     const newStart = parseTime(startInput)
     const newEnd = parseTime(endInput)
-    if (newStart !== null) resizeEventEdge(lane, event.id, 'start', newStart, 0, duration)
-    if (newEnd !== null) resizeEventEdge(lane, event.id, 'end', newEnd, 0, duration)
+    if (newStart !== null) resizeEventEdge(fileId, lane, event.id, 'start', newStart, 0, duration)
+    if (newEnd !== null) resizeEventEdge(fileId, lane, event.id, 'end', newEnd, 0, duration)
     setEditingRange(false)
   }
 
@@ -313,47 +321,74 @@ function LaneDetails({ lane }: { lane: EventLane }) {
         eventId={event.id}
         valid={event.valid}
         note={event.validationNote}
-        onSetValidation={(eventId, valid) => setEventValidation(lane, eventId, valid)}
-        onSetNote={(eventId, note) => setEventNote(lane, eventId, note)}
+        onSetValidation={(eventId, valid) => setEventValidation(fileId, lane, eventId, valid)}
+        onSetNote={(eventId, note) => setEventNote(fileId, lane, eventId, note)}
       />
     </div>
   )
 }
 
+function fileHasLane(file: LoadedFile, lane: EventLane): boolean {
+  return lane === 'tracking' ? file.trackingEvents !== null : lane in file.behaviourLanes
+}
+
+function defaultLaneFor(file: LoadedFile): EventLane {
+  return Object.keys(file.behaviourLanes)[0] ?? 'tracking'
+}
+
 export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
-  const behaviourLanes = useTimelineStore((state) => state.behaviourLanes)
-  const trackingEvents = useTimelineStore((state) => state.trackingEvents)
-  const defaultLane = Object.keys(behaviourLanes)[0] ?? 'tracking'
-  const lane = useEventDetailsStore((state) => state.laneByPaneId[api.id] ?? defaultLane)
-  const setLane = useEventDetailsStore((state) => state.setLane)
-  const frames = useTimelineStore((state) => state.frames)
-  const currentTime = usePlaybackStore((state) => state.currentTime)
+  const fileOrder = useTimelineStore((state) => state.fileOrder)
+  const filesById = useTimelineStore((state) => state.filesById)
+  const selection = useEventDetailsStore((state) => state.selectionByPaneId[api.id])
+  const setSelection = useEventDetailsStore((state) => state.setSelection)
 
-  const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
-  const currentFrame = currentIndex >= 0 ? frames[currentIndex] : null
+  if (fileOrder.length === 0) {
+    return (
+      <div className="event-details-pane">
+        <div className="event-details__placeholder">Open a file to see event details</div>
+      </div>
+    )
+  }
 
-  const tabLanes = [...Object.keys(behaviourLanes), ...(trackingEvents !== null ? ['tracking'] : [])]
+  // Falls back to the first loaded file whenever the pane's remembered selection points at
+  // a file that's since been unloaded (or there's no selection yet).
+  const selectedFileId = selection && filesById[selection.fileId] ? selection.fileId : fileOrder[0]
+  const selectedFile = filesById[selectedFileId]
+  // Keeps the same lane id across a file switch when possible (e.g. staying on `behaviour`
+  // if both files have one), falling back to that file's own default lane otherwise.
+  const selectedLane = selection && fileHasLane(selectedFile, selection.lane) ? selection.lane : defaultLaneFor(selectedFile)
+
+  const tabLanes = [...Object.keys(selectedFile.behaviourLanes), ...(selectedFile.trackingEvents !== null ? ['tracking'] : [])]
 
   return (
     <div className="event-details-pane">
+      <div className="event-details-pane__file-picker">
+        <select
+          value={selectedFileId}
+          onChange={(e) => setSelection(api.id, { fileId: e.target.value, lane: selectedLane })}
+        >
+          {fileOrder.map((fileId) => (
+            <option key={fileId} value={fileId}>
+              {filesById[fileId].csvFileName}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div className="event-details-pane__tabs">
         {tabLanes.map((tabLane) => (
           <button
             key={tabLane}
             type="button"
-            className={lane === tabLane ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
-            onClick={() => setLane(api.id, tabLane)}
+            className={selectedLane === tabLane ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
+            onClick={() => setSelection(api.id, { fileId: selectedFileId, lane: tabLane })}
           >
             {laneDisplayLabel(tabLane)}
           </button>
         ))}
       </div>
 
-      {!currentFrame ? (
-        <div className="event-details__placeholder">Open a CSV to see event details</div>
-      ) : (
-        <LaneDetails lane={lane} />
-      )}
+      <LaneDetails fileId={selectedFileId} file={selectedFile} lane={selectedLane} />
     </div>
   )
 }

@@ -23,6 +23,14 @@ const ZOOM_BUTTON_STEP = 0.1
 const MIN_TICK_SPACING_PX = 70
 const NICE_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
 
+/** Composite key for a lane within a specific file — two files can share a bare lane id
+ * (e.g. both have a `behaviour` lane), so this is what color maps, stacking maps, and
+ * `hiddenLaneIds` are keyed by; rendering itself always has `fileId` in scope separately
+ * (it's the enclosing group's own id), so nothing needs to parse this back apart. */
+function laneKey(fileId: string, lane: EventLane): string {
+  return `${fileId}:${lane}`
+}
+
 function clampZoom(zoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
 }
@@ -55,10 +63,10 @@ function eventBarClassName(event: { edited: boolean; valid: boolean | null }): s
 }
 
 // A group of lanes belonging to one loaded file, shown under a single collapsible
-// super-header (like an Ableton group track) — mirrors ColumnGroup in DataSheetPane.
-// Only one group exists today (there's only ever one loaded file), but `laneIds` is a
-// list rather than two fixed fields so this is ready for a file to contribute its own
-// set of lanes once multi-file loading lands.
+// super-header (like an Ableton group track) — mirrors ColumnGroup in DataSheetPane. One
+// group per currently loaded file; `laneIds` are bare (not composite) lane ids scoped to
+// that one file — `group.id` (the fileId) is what disambiguates them from another file's
+// same-named lane wherever that matters (see laneKey above).
 interface LaneGroup {
   id: string
   label: string
@@ -163,102 +171,116 @@ export function TimelinePane() {
   // Which edge of which event a slide-edge drag is currently moving, kept in
   // a ref (not state) since it's only read from pointer-move handlers, not
   // rendered — turning it into state would re-render on every drag pixel.
-  const edgeDrag = useRef<{ lane: EventLane; eventId: string; edge: 'start' | 'end' } | null>(null)
+  const edgeDrag = useRef<{ fileId: string; lane: EventLane; eventId: string; edge: 'start' | 'end' } | null>(null)
 
   const videoDuration = usePlaybackStore((state) => state.duration)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const controller = usePlaybackStore((state) => state.controller)
 
-  const csvFileName = useTimelineStore((state) => state.csvFileName)
-  const frames = useTimelineStore((state) => state.frames)
-  const trackingEvents = useTimelineStore((state) => state.trackingEvents)
-  const behaviourLanes = useTimelineStore((state) => state.behaviourLanes)
+  const fileOrder = useTimelineStore((state) => state.fileOrder)
+  const filesById = useTimelineStore((state) => state.filesById)
   const splitEvent = useTimelineStore((state) => state.splitEvent)
   const resizeEventEdge = useTimelineStore((state) => state.resizeEventEdge)
 
   const focusEventDetails = useFocusEventDetails()
 
-  // Which individual lanes are hidden — not which groups are "collapsed": a group with
-  // zero visible lanes simply renders no lane rows below its header, which is the
-  // derived special case of hiding every lane in a group at once. The filter popup and
-  // the group header's own click both funnel through toggleGroupVisibility/
-  // toggleLaneVisibility below, so there's one source of truth for visibility.
-  const [hiddenLaneIds, setHiddenLaneIds] = useState<Set<EventLane>>(() => new Set())
+  // Which individual lanes are hidden (keyed by laneKey, not the bare lane id — see above)
+  // — not which groups are "collapsed": a group with zero visible lanes simply renders no
+  // lane rows below its header, which is the derived special case of hiding every lane in
+  // a group at once. The filter popup and the group header's own click both funnel through
+  // toggleGroupVisibility/toggleLaneVisibility below, so there's one source of truth for
+  // visibility.
+  const [hiddenLaneKeys, setHiddenLaneKeys] = useState<Set<string>>(() => new Set())
   const [filterMenuOpen, setFilterMenuOpen, filterMenuRef] = useDismissableMenu<HTMLDivElement>()
 
-  // Only one group exists today — the one loaded file — but this is a list so the
-  // rendering below already handles however many groups there'll be once multiple
-  // files can be loaded at once. One lane per behaviour-lane id the loaded file declares
+  // One group per currently loaded file. One lane per behaviour-lane id the file declares
   // (one for plain CSV/Solomon Coder, one per category for Loopy), plus 'tracking' only
-  // when the loaded file actually declared a tracking lane.
+  // when that file actually declared a tracking lane.
   const groups = useMemo<LaneGroup[]>(
-    () => [
-      {
-        id: csvFileName ?? 'file',
-        label: csvFileName ?? 'File',
-        laneIds: [...Object.keys(behaviourLanes), ...(trackingEvents !== null ? ['tracking'] : [])],
-      },
-    ],
-    [csvFileName, behaviourLanes, trackingEvents],
+    () =>
+      fileOrder.map((fileId) => {
+        const file = filesById[fileId]
+        return {
+          id: fileId,
+          label: file.csvFileName,
+          laneIds: [...Object.keys(file.behaviourLanes), ...(file.trackingEvents !== null ? ['tracking'] : [])],
+        }
+      }),
+    [fileOrder, filesById],
   )
 
   // Toggles every lane in a group at once (the group header's own click, and the filter
   // popup's per-group checkbox): if any of them are currently visible, hide them all; if
   // they're all already hidden, show them all.
   const toggleGroupVisibility = useCallback((group: LaneGroup) => {
-    setHiddenLaneIds((current) => {
+    setHiddenLaneKeys((current) => {
       const next = new Set(current)
-      const allHidden = group.laneIds.every((id) => next.has(id))
-      for (const id of group.laneIds) {
-        if (allHidden) next.delete(id)
-        else next.add(id)
+      const keys = group.laneIds.map((laneId) => laneKey(group.id, laneId))
+      const allHidden = keys.every((key) => next.has(key))
+      for (const key of keys) {
+        if (allHidden) next.delete(key)
+        else next.add(key)
       }
       return next
     })
   }, [])
 
-  const toggleLaneVisibility = useCallback((laneId: EventLane) => {
-    setHiddenLaneIds((current) => {
+  const toggleLaneVisibility = useCallback((key: string) => {
+    setHiddenLaneKeys((current) => {
       const next = new Set(current)
-      if (next.has(laneId)) next.delete(laneId)
-      else next.add(laneId)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
       return next
     })
   }, [])
 
-  // Each lane's events are colored by their key, assigned in first-seen order — one map
-  // per lane, each with its own hue (laneHue), so unrelated lanes (most visibly Loopy's
-  // per-category ones) don't compete over the same hue; within a lane, distinct keys vary
-  // by saturation instead (see buildKeyColorMap).
-  const behaviourColors = useMemo(
-    () =>
-      new Map(
-        Object.entries(behaviourLanes).map(([laneId, events]) => [laneId, buildKeyColorMap(events.map((event) => event.key), laneHue(laneId))]),
-      ),
-    [behaviourLanes],
-  )
-  const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), laneHue('tracking')),
-    [trackingEvents],
-  )
+  // One color map and one stack-row assignment per (file, lane) pair, each lane with its
+  // own hue (laneHue) — lanes are independent by construction (most visibly true for
+  // Loopy's per-category lanes, and now also true of two different files' own lanes), so
+  // each gets its own hue/stacking rather than competing with an unrelated lane; within a
+  // lane, distinct keys vary by saturation instead (see buildKeyColorMap). Same-category
+  // rows in a Loopy file can genuinely overlap in time — stacking renders overlapping bars
+  // in distinct sub-rows instead of on top of each other.
+  const colorsByLaneKey = useMemo(() => {
+    const colors = new Map<string, Map<string, string>>()
+    for (const fileId of fileOrder) {
+      const file = filesById[fileId]
+      for (const [laneId, events] of Object.entries(file.behaviourLanes)) {
+        const key = laneKey(fileId, laneId)
+        colors.set(key, buildKeyColorMap(events.map((event) => event.key), laneHue(key)))
+      }
+      if (file.trackingEvents !== null) {
+        const key = laneKey(fileId, 'tracking')
+        colors.set(key, buildKeyColorMap(file.trackingEvents.map((event) => event.key), laneHue(key)))
+      }
+    }
+    return colors
+  }, [fileOrder, filesById])
 
-  // Same-category rows in a Loopy file can genuinely overlap in time — each lane gets its
-  // own stack-row assignment so overlapping bars render in distinct sub-rows instead of on
-  // top of each other.
-  const behaviourStackRows = useMemo(
-    () => new Map(Object.entries(behaviourLanes).map(([laneId, events]) => [laneId, assignEventStackRows(events)])),
-    [behaviourLanes],
-  )
-  const trackingStackRows = useMemo(() => assignEventStackRows(trackingEvents ?? []), [trackingEvents])
-  const trackHeightForLane = (lane: string) => {
-    const rows = lane === 'tracking' ? trackingStackRows : (behaviourStackRows.get(lane) ?? {})
-    return BASE_TRACK_HEIGHT * stackDepthOf(rows)
-  }
+  const stackRowsByLaneKey = useMemo(() => {
+    const rows = new Map<string, Record<string, number>>()
+    for (const fileId of fileOrder) {
+      const file = filesById[fileId]
+      for (const [laneId, events] of Object.entries(file.behaviourLanes)) {
+        rows.set(laneKey(fileId, laneId), assignEventStackRows(events))
+      }
+      if (file.trackingEvents !== null) {
+        rows.set(laneKey(fileId, 'tracking'), assignEventStackRows(file.trackingEvents))
+      }
+    }
+    return rows
+  }, [fileOrder, filesById])
 
-  const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
-  // The timeline tracks the video's duration once one is loaded; before
-  // that, fall back to the CSV's own extent so events can still be previewed.
-  const duration = videoDuration > 0 ? videoDuration : csvExtent
+  const trackHeightForLane = (key: string) => BASE_TRACK_HEIGHT * stackDepthOf(stackRowsByLaneKey.get(key) ?? {})
+
+  // The timeline tracks the video's duration once one is loaded; before that, fall back to
+  // the furthest extent any loaded file's own frames reach, so events can still be
+  // previewed.
+  const filesExtent = useMemo(
+    () => Math.max(0, ...fileOrder.map((fileId) => { const frames = filesById[fileId].frames; return frames.length > 0 ? frames[frames.length - 1].timeS : 0 })),
+    [fileOrder, filesById],
+  )
+  const duration = videoDuration > 0 ? videoDuration : filesExtent
 
   const contentWidth = viewportWidth * zoom
   const pixelsPerSecond = duration > 0 ? contentWidth / duration : 0
@@ -345,21 +367,21 @@ export function TimelinePane() {
     event.currentTarget.releasePointerCapture(event.pointerId)
   }
 
-  // Clicking an event bar jumps playback to its start and brings the lane
+  // Clicking an event bar jumps playback to its start and brings the (file, lane) pair
   // into view in an Event Details pane (see useFocusEventDetails).
-  const handleEventClick = (lane: EventLane, start: number) => {
+  const handleEventClick = (fileId: string, lane: EventLane, start: number) => {
     controller?.seek(start)
-    focusEventDetails(lane)
+    focusEventDetails(fileId, lane)
   }
 
   // A bar's click behaves differently per tool: pointer jumps/focuses (above),
   // scissors cuts it at the clicked position, slide-edge does nothing here
   // (it acts on pointer down/move/up instead, to support dragging).
-  const handleBarClick = (lane: EventLane, eventId: string, start: number, clientX: number) => {
+  const handleBarClick = (fileId: string, lane: EventLane, eventId: string, start: number, clientX: number) => {
     if (tool === 'pointer') {
-      handleEventClick(lane, start)
+      handleEventClick(fileId, lane, start)
     } else if (tool === 'scissors') {
-      splitEvent(lane, eventId, timeFromClientX(clientX))
+      splitEvent(fileId, lane, eventId, timeFromClientX(clientX))
     }
   }
 
@@ -368,6 +390,7 @@ export function TimelinePane() {
   // (reusing timeFromClientX) until pointer-up. Pointer capture keeps the
   // move/up events targeting this element even once the cursor leaves it.
   const handleEdgeDragStart = (
+    fileId: string,
     lane: EventLane,
     eventId: string,
     pointerEvent: ReactPointerEvent<HTMLDivElement>,
@@ -379,14 +402,14 @@ export function TimelinePane() {
     const midpoint = rect.left + rect.width / 2
     const edge: 'start' | 'end' = pointerEvent.clientX < midpoint ? 'start' : 'end'
 
-    edgeDrag.current = { lane, eventId, edge }
+    edgeDrag.current = { fileId, lane, eventId, edge }
     pointerEvent.currentTarget.setPointerCapture(pointerEvent.pointerId)
   }
 
   const handleEdgeDragMove = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
     const drag = edgeDrag.current
     if (!drag) return
-    resizeEventEdge(drag.lane, drag.eventId, drag.edge, timeFromClientX(pointerEvent.clientX), 0, duration)
+    resizeEventEdge(drag.fileId, drag.lane, drag.eventId, drag.edge, timeFromClientX(pointerEvent.clientX), 0, duration)
   }
 
   const handleEdgeDragEnd = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
@@ -422,7 +445,8 @@ export function TimelinePane() {
           {filterMenuOpen && (
             <div className="timeline-pane__filter-dropdown">
               {groups.map((group) => {
-                const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneIds.has(id))
+                const laneKeys = group.laneIds.map((laneId) => laneKey(group.id, laneId))
+                const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneKeys.has(laneKey(group.id, id)))
                 const allVisible = visibleLaneIds.length === group.laneIds.length
                 const noneVisible = visibleLaneIds.length === 0
                 return (
@@ -435,12 +459,12 @@ export function TimelinePane() {
                       />
                       {group.label}
                     </label>
-                    {group.laneIds.map((laneId) => (
+                    {group.laneIds.map((laneId, i) => (
                       <label key={laneId} className="timeline-pane__filter-item timeline-pane__filter-item--lane">
                         <input
                           type="checkbox"
-                          checked={!hiddenLaneIds.has(laneId)}
-                          onChange={() => toggleLaneVisibility(laneId)}
+                          checked={!hiddenLaneKeys.has(laneKeys[i])}
+                          onChange={() => toggleLaneVisibility(laneKeys[i])}
                         />
                         {laneDisplayLabel(laneId)}
                       </label>
@@ -496,7 +520,7 @@ export function TimelinePane() {
           <div className="timeline-pane__legend">
             <div className="timeline-pane__legend-spacer" />
             {groups.map((group) => {
-              const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneIds.has(id))
+              const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneKeys.has(laneKey(group.id, id)))
               const collapsed = visibleLaneIds.length === 0
               return (
                 <Fragment key={group.id}>
@@ -508,7 +532,7 @@ export function TimelinePane() {
                     <div
                       key={laneId}
                       className="timeline-pane__lane-label"
-                      style={{ height: trackHeightForLane(laneId) }}
+                      style={{ height: trackHeightForLane(laneKey(group.id, laneId)) }}
                     >
                       {laneDisplayLabel(laneId)}
                     </div>
@@ -538,25 +562,30 @@ export function TimelinePane() {
               </div>
 
               {groups.map((group) => {
-                const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneIds.has(id))
+                const fileId = group.id
+                const file = filesById[fileId]
+                const visibleLaneIds = group.laneIds.filter((id) => !hiddenLaneKeys.has(laneKey(fileId, id)))
                 return (
                   <Fragment key={group.id}>
                     <div className="timeline-pane__group-row-spacer" />
                     {visibleLaneIds.map((lane) => {
-                      const stackRows = lane === 'tracking' ? trackingStackRows : (behaviourStackRows.get(lane) ?? {})
+                      const key = laneKey(fileId, lane)
+                      const stackRows = stackRowsByLaneKey.get(key) ?? {}
+                      const events = lane === 'tracking' ? file.trackingEvents ?? [] : file.behaviourLanes[lane] ?? []
+                      const colors = colorsByLaneKey.get(key) ?? new Map<string, string>()
                       return (
                         <div
                           key={lane}
                           className="timeline-pane__track"
                           style={{ height: BASE_TRACK_HEIGHT * stackDepthOf(stackRows) }}
                         >
-                          {(lane === 'tracking' ? trackingEvents ?? [] : behaviourLanes[lane] ?? []).map((event) => (
+                          {events.map((event) => (
                             <div
                               key={event.id}
                               className={eventBarClassName(event)}
                               title={eventTooltip(event)}
-                              onClick={(e) => handleBarClick(lane, event.id, event.start, e.clientX)}
-                              onPointerDown={(e) => handleEdgeDragStart(lane, event.id, e)}
+                              onClick={(e) => handleBarClick(fileId, lane, event.id, event.start, e.clientX)}
+                              onPointerDown={(e) => handleEdgeDragStart(fileId, lane, event.id, e)}
                               onPointerMove={handleEdgeDragMove}
                               onPointerUp={handleEdgeDragEnd}
                               style={{
@@ -564,10 +593,7 @@ export function TimelinePane() {
                                 width: `${((event.end - event.start) / duration) * 100}%`,
                                 top: (stackRows[event.id] ?? 0) * BASE_TRACK_HEIGHT + 6,
                                 height: BASE_TRACK_HEIGHT - 12,
-                                background: keyColor(
-                                  lane === 'tracking' ? trackingColors : behaviourColors.get(lane) ?? new Map(),
-                                  event.key,
-                                ),
+                                background: keyColor(colors, event.key),
                               }}
                             />
                           ))}

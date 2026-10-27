@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { RefObject } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
-import type { GenericEvent } from '../../store/timelineStore'
+import type { GenericEvent, GenericFrame } from '../../store/timelineStore'
+import { useBoundingBoxStore } from '../../store/boundingBoxStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf } from '../../store/timelineSelectors'
 import { DEFAULT_BEHAVIOUR_LANE_ID } from '../../utils/csvImport/genericAnnotationParser'
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
@@ -50,9 +51,10 @@ function verdictBadges(event: { edited: boolean; valid: boolean | null }): strin
 const CARD_WIDTH = 220
 const CARD_HEIGHT_ESTIMATE = 190
 
-// A stable module-level reference, not a `?? []` literal inside the selector below: zustand
-// re-invokes a selector on every store update and compares its result by reference, so a
-// fresh array literal there is "changed" on every single check — an infinite render loop.
+// Stable module-level references, not `?? []` literals at the read sites below: a fresh
+// array literal every render would needlessly invalidate the useMemo calls that depend on
+// `behaviourEvents` whenever there's no source file (or it has no tracking/behaviour data).
+const EMPTY_FRAMES: GenericFrame[] = []
 const EMPTY_EVENTS: GenericEvent[] = []
 
 export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }: BoundingBoxOverlayProps) {
@@ -61,11 +63,14 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   const [isHovering, setIsHovering] = useState(false)
   const [isPinned, setIsPinned] = useState(false)
 
-  const frames = useTimelineStore((state) => state.frames)
-  const trackingEvents = useTimelineStore((state) => state.trackingEvents)
-  const behaviourEvents = useTimelineStore((state) => state.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? EMPTY_EVENTS)
+  const sourceFileId = useBoundingBoxStore((state) => state.sourceFileId)
+  const sourceFile = useTimelineStore((state) => (sourceFileId ? (state.filesById[sourceFileId] ?? null) : null))
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const fps = usePlaybackStore((state) => state.fps)
+
+  const frames = sourceFile?.frames ?? EMPTY_FRAMES
+  const trackingEvents = sourceFile?.trackingEvents ?? null
+  const behaviourEvents = sourceFile?.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? EMPTY_EVENTS
 
   // Keeps the overlay's pixel box (and the video's native resolution, for
   // converting bbox coordinates to percentages) in sync with the <video>
@@ -130,15 +135,15 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
     [behaviourEvents, currentTime, frameDuration],
   )
   const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((candidate) => candidate.key), laneHue('tracking')),
-    [trackingEvents],
+    () => buildKeyColorMap((trackingEvents ?? []).map((candidate) => candidate.key), laneHue(`${sourceFileId}:tracking`)),
+    [trackingEvents, sourceFileId],
   )
   const behaviourColors = useMemo(
-    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key), laneHue(DEFAULT_BEHAVIOUR_LANE_ID)),
-    [behaviourEvents],
+    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key), laneHue(`${sourceFileId}:${DEFAULT_BEHAVIOUR_LANE_ID}`)),
+    [behaviourEvents, sourceFileId],
   )
 
-  if (!show || frames.length === 0 || !rect || !intrinsicSize) return null
+  if (!show || !sourceFile || frames.length === 0 || !rect || !intrinsicSize) return null
 
   if (!bbox || !event || !frame) {
     return (

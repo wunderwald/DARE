@@ -4,7 +4,7 @@ import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
 import type { GenericEvent } from '../../store/timelineStore'
 import type { EventLane } from '../../store/eventDetailsStore'
-import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timelineSelectors'
+import { buildMasterFrames, findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timelineSelectors'
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
@@ -24,6 +24,8 @@ const OVERSCAN = 6
 const MIN_COLUMN_WIDTH = ROW_HEIGHT
 
 interface ColumnDef {
+  /** `'time'`, or `${fileId}:${laneId}` / `${fileId}:tracking` — composite so two files'
+   * same-named lanes (e.g. both have a `behaviour` lane) don't collide. */
   id: string
   label: string
   defaultWidth: number
@@ -40,7 +42,6 @@ interface ColumnDef {
 // should keep "enough space" whenever the other columns can still absorb the shrinkage
 // instead.
 const TIME_COLUMN: ColumnDef = { id: 'time', label: 'Time', defaultWidth: 76, minWidth: 76 }
-const TRACKING_COLUMN: ColumnDef = { id: 'tracking', label: 'Tracking', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH }
 const BEHAVIOUR_LANE_DEFAULT_WIDTH = 160
 
 // Fixed width for a collapsed group's header cell — unlike MIN_COLUMN_WIDTH (sized for
@@ -48,11 +49,8 @@ const BEHAVIOUR_LANE_DEFAULT_WIDTH = 160
 const COLLAPSED_GROUP_WIDTH = 120
 
 // A group of columns belonging to one loaded file, shown under a single collapsible
-// super-header (like an Ableton group track) — 'time' is never part of a group, since
-// it's shared across every file. Only one group exists today (there's only ever one
-// loaded file), but `columnIds` is a list rather than two fixed fields so this is ready
-// for a file to contribute an arbitrary set of its own columns once multi-file loading
-// lands.
+// super-header (like an Ableton group track) — 'time' is never part of a group, since it's
+// shared across every file. One group per currently loaded file.
 interface ColumnGroup {
   id: string
   label: string
@@ -164,7 +162,7 @@ function useElementSize<T extends HTMLElement>() {
 
 interface EventBlock {
   id: string
-  /** Which column (by id) this event belongs in — used to look up its left/width. */
+  /** Which column (by composite id) this event belongs in — used to look up its left/width. */
   column: string
   /** Same-category rows in a Loopy file can genuinely overlap in time — subColumn is this
    * event's horizontal slot within its own column (0 unless it overlaps another event in
@@ -254,12 +252,11 @@ export function DataSheetPane() {
 
   const [scrollTop, setScrollTop] = useState(0)
   const [autoScroll, setAutoScroll] = useState(true)
-  // Seeded with only the two fixed columns — behaviour-lane ids are file-dependent and
-  // unknown at mount; the effect below backfills a default width for each one the first
+  // Seeded with only the one fixed column — every file/lane column is dynamic (unknown
+  // until a file is loaded) — the effect below backfills/fits a width for each the first
   // time it shows up.
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => ({
     [TIME_COLUMN.id]: TIME_COLUMN.defaultWidth,
-    [TRACKING_COLUMN.id]: TRACKING_COLUMN.defaultWidth,
   }))
   const resizeStateRef = useRef<{ columnId: string; startX: number; startWidth: number } | null>(null)
   // Which individual columns are hidden — not which groups are "collapsed": a group with
@@ -270,58 +267,84 @@ export function DataSheetPane() {
   const [hiddenColumnIds, setHiddenColumnIds] = useState<Set<string>>(() => new Set())
   const [filterMenuOpen, setFilterMenuOpen, filterMenuRef] = useDismissableMenu<HTMLDivElement>()
 
-  const csvFileName = useTimelineStore((state) => state.csvFileName)
-  const frames = useTimelineStore((state) => state.frames)
-  const trackingEvents = useTimelineStore((state) => state.trackingEvents)
-  const behaviourLanes = useTimelineStore((state) => state.behaviourLanes)
+  const fileOrder = useTimelineStore((state) => state.fileOrder)
+  const filesById = useTimelineStore((state) => state.filesById)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const controller = usePlaybackStore((state) => state.controller)
+  const videoDuration = usePlaybackStore((state) => state.duration)
+  const fps = usePlaybackStore((state) => state.fps)
   const focusEventDetails = useFocusEventDetails()
 
-  // One color map per lane, each with its own hue (laneHue) — lanes are independent by
-  // construction (most visibly true for Loopy's per-category lanes), so each gets its own
-  // hue rather than every lane's keys competing over one shared band; within a lane,
-  // distinct keys vary by saturation instead (see buildKeyColorMap).
-  const behaviourColors = useMemo(
-    () =>
-      new Map(
-        Object.entries(behaviourLanes).map(([laneId, events]) => [laneId, buildKeyColorMap(events.map((event) => event.key), laneHue(laneId))]),
-      ),
-    [behaviourLanes],
-  )
-  const trackingColors = useMemo(
-    () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), laneHue('tracking')),
-    [trackingEvents],
-  )
-  const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
+  // The shared row/time axis once more than one file can be loaded at once — one row per
+  // real video frame, independent of any file's own sampling. Every file's events are
+  // positioned into this grid by time-lookup (see buildLaneBlocks below).
+  const masterFrames = useMemo(() => buildMasterFrames(videoDuration, fps), [videoDuration, fps])
+  const currentIndex = useMemo(() => findFrameIndexAtTime(masterFrames, currentTime), [masterFrames, currentTime])
 
-  // One column per behaviour lane (file-dependent — a plain CSV/Solomon Coder file has
-  // exactly one, a Loopy file has one per distinct category), plus 'tracking' when the
-  // loaded file actually declared a tracking lane.
+  // One color map per (file, lane) pair, each with its own hue (laneHue) — lanes are
+  // independent by construction (most visibly true for Loopy's per-category lanes, and now
+  // also true of two different files' own lanes), so each gets its own hue rather than
+  // competing over one shared band; within a lane, distinct keys vary by saturation instead
+  // (see buildKeyColorMap). Keyed by the same composite column id used everywhere else here.
+  const colorsByColumn = useMemo(() => {
+    const colors = new Map<string, Map<string, string>>()
+    for (const fileId of fileOrder) {
+      const file = filesById[fileId]
+      for (const [laneId, events] of Object.entries(file.behaviourLanes)) {
+        const columnId = `${fileId}:${laneId}`
+        colors.set(columnId, buildKeyColorMap(events.map((event) => event.key), laneHue(columnId)))
+      }
+      if (file.trackingEvents !== null) {
+        const columnId = `${fileId}:tracking`
+        colors.set(columnId, buildKeyColorMap(file.trackingEvents.map((event) => event.key), laneHue(columnId)))
+      }
+    }
+    return colors
+  }, [fileOrder, filesById])
+
+  // One column per (file, lane) pair — however many behaviour lanes each loaded file
+  // declares (one for plain CSV/Solomon Coder, one per category for Loopy), plus a tracking
+  // column for any file that declared tracking data.
   const columns = useMemo<ColumnDef[]>(() => {
-    const behaviourColumns: ColumnDef[] = Object.keys(behaviourLanes).map((laneId) => ({
-      id: laneId,
-      label: laneDisplayLabel(laneId),
-      defaultWidth: BEHAVIOUR_LANE_DEFAULT_WIDTH,
-      minWidth: MIN_COLUMN_WIDTH,
-    }))
-    return [TIME_COLUMN, ...behaviourColumns, ...(trackingEvents !== null ? [TRACKING_COLUMN] : [])]
-  }, [behaviourLanes, trackingEvents])
+    const fileColumns: ColumnDef[] = []
+    for (const fileId of fileOrder) {
+      const file = filesById[fileId]
+      for (const laneId of Object.keys(file.behaviourLanes)) {
+        fileColumns.push({
+          id: `${fileId}:${laneId}`,
+          label: laneDisplayLabel(laneId),
+          defaultWidth: BEHAVIOUR_LANE_DEFAULT_WIDTH,
+          minWidth: MIN_COLUMN_WIDTH,
+        })
+      }
+      if (file.trackingEvents !== null) {
+        fileColumns.push({
+          id: `${fileId}:tracking`,
+          label: laneDisplayLabel('tracking'),
+          defaultWidth: BEHAVIOUR_LANE_DEFAULT_WIDTH,
+          minWidth: MIN_COLUMN_WIDTH,
+        })
+      }
+    }
+    return [TIME_COLUMN, ...fileColumns]
+  }, [fileOrder, filesById])
 
-  // Only one group exists today — the one loaded file — but this is a list so the
-  // leafSlots/rendering below already handle however many groups there'll be once
-  // multiple files can be loaded at once.
+  // One group per currently loaded file.
   const groups = useMemo<ColumnGroup[]>(
-    () => [
-      {
-        id: csvFileName ?? 'file',
-        label: csvFileName ?? 'File',
-        columnIds: [...Object.keys(behaviourLanes), ...(trackingEvents !== null ? ['tracking'] : [])],
-      },
-    ],
-    [csvFileName, behaviourLanes, trackingEvents],
+    () =>
+      fileOrder.map((fileId) => {
+        const file = filesById[fileId]
+        return {
+          id: fileId,
+          label: file.csvFileName,
+          columnIds: [
+            ...Object.keys(file.behaviourLanes).map((laneId) => `${fileId}:${laneId}`),
+            ...(file.trackingEvents !== null ? [`${fileId}:tracking`] : []),
+          ],
+        }
+      }),
+    [fileOrder, filesById],
   )
-
 
   // Toggles every column in a group at once (the group header's own click, and the
   // filter popup's per-group checkbox): if any of them are currently visible, hide them
@@ -382,21 +405,22 @@ export function DataSheetPane() {
 
   const totalContentWidth = useMemo(() => leafSlots.reduce((sum, slot) => sum + slot.width, 0), [leafSlots])
 
-  // One block per event (not per frame) — found fresh from `frames` each time via
-  // findRowRangeForEvent, so an edited event's block always reflects its current
-  // boundary rather than relying on frameStart/frameEnd. There are only ever a
-  // handful of events (tens to low hundreds), so unlike the frame rows below,
-  // these don't need to be virtualized. One builder for both lanes now that an event's
-  // label/color both come generically from its `key` rather than named fields.
+  // One block per event (not per frame) — found fresh from `masterFrames` each time via
+  // findRowRangeForEvent, so an edited event's block always reflects its current boundary
+  // rather than relying on frameStart/frameEnd. There are only ever a handful of events
+  // (tens to low hundreds) per lane, so unlike the frame rows below, these don't need to be
+  // virtualized. One builder for every (file, lane) pair now that an event's label/color
+  // both come generically from its `key` rather than named fields.
   const buildLaneBlocks = useCallback(
-    (lane: EventLane, events: GenericEvent[], columnId: string, colors: Map<string, string>): EventBlock[] => {
+    (fileId: string, lane: EventLane, events: GenericEvent[], columnId: string): EventBlock[] => {
+      const colors = colorsByColumn.get(columnId) ?? new Map<string, string>()
       // Same-category rows in a Loopy file can genuinely overlap in time — give each event
       // a horizontal slot within the column so overlapping blocks render side by side.
       const stackRows = assignEventStackRows(events)
       const subColumnCount = stackDepthOf(stackRows)
       const blocks: EventBlock[] = []
       for (const event of events) {
-        const range = findRowRangeForEvent(frames, event)
+        const range = findRowRangeForEvent(masterFrames, event)
         if (!range) continue
         blocks.push({
           id: event.id,
@@ -414,26 +438,28 @@ export function DataSheetPane() {
           endIndex: range.endIndex,
           onClick: () => {
             controller?.seek(event.start)
-            focusEventDetails(lane)
+            focusEventDetails(fileId, lane)
           },
         })
       }
       return blocks
     },
-    [frames, controller, focusEventDetails],
+    [masterFrames, colorsByColumn, controller, focusEventDetails],
   )
 
-  const behaviourBlocks = useMemo(
-    () =>
-      Object.entries(behaviourLanes).flatMap(([laneId, events]) =>
-        buildLaneBlocks(laneId, events, laneId, behaviourColors.get(laneId) ?? new Map()),
-      ),
-    [buildLaneBlocks, behaviourLanes, behaviourColors],
-  )
-  const trackingBlocks = useMemo(
-    () => (trackingEvents !== null ? buildLaneBlocks('tracking', trackingEvents, 'tracking', trackingColors) : []),
-    [buildLaneBlocks, trackingEvents, trackingColors],
-  )
+  const allBlocks = useMemo(() => {
+    const blocks: EventBlock[] = []
+    for (const fileId of fileOrder) {
+      const file = filesById[fileId]
+      for (const [laneId, events] of Object.entries(file.behaviourLanes)) {
+        blocks.push(...buildLaneBlocks(fileId, laneId, events, `${fileId}:${laneId}`))
+      }
+      if (file.trackingEvents !== null) {
+        blocks.push(...buildLaneBlocks(fileId, 'tracking', file.trackingEvents, `${fileId}:tracking`))
+      }
+    }
+    return blocks
+  }, [fileOrder, filesById, buildLaneBlocks])
 
   // Combines the scroll-ref callback (for the height observer above) with
   // capturing the actual element, since the auto-scroll effect and the
@@ -470,12 +496,12 @@ export function DataSheetPane() {
     if (!element || currentIndex < 0 || containerHeight === 0) return
 
     const target = currentIndex * ROW_HEIGHT - containerHeight / 2 + ROW_HEIGHT / 2
-    const maxScrollTop = Math.max(0, frames.length * ROW_HEIGHT - containerHeight)
+    const maxScrollTop = Math.max(0, masterFrames.length * ROW_HEIGHT - containerHeight)
     const clamped = Math.min(Math.max(0, target), maxScrollTop)
 
     if (Math.abs(element.scrollTop - clamped) < 1) return
     element.scrollTop = clamped
-  }, [autoScroll, currentIndex, containerHeight, frames.length])
+  }, [autoScroll, currentIndex, containerHeight, masterFrames.length])
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     setScrollTop(event.currentTarget.scrollTop)
@@ -521,7 +547,7 @@ export function DataSheetPane() {
     event.currentTarget.releasePointerCapture(event.pointerId)
   }
 
-  const totalHeight = frames.length * ROW_HEIGHT
+  const totalHeight = masterFrames.length * ROW_HEIGHT
   // The true visible row range (no overscan padding) — only used to decide whether a
   // block's "continues beyond what's visible" arrows should show.
   const viewportStartIndex = Math.floor(scrollTop / ROW_HEIGHT)
@@ -529,8 +555,8 @@ export function DataSheetPane() {
 
   const startIndex = Math.max(0, viewportStartIndex - OVERSCAN)
   const visibleCount = Math.ceil(containerHeight / ROW_HEIGHT) + OVERSCAN * 2
-  const endIndex = Math.min(frames.length, startIndex + visibleCount)
-  const visibleFrames = frames.slice(startIndex, endIndex)
+  const endIndex = Math.min(masterFrames.length, startIndex + visibleCount)
+  const visibleFrames = masterFrames.slice(startIndex, endIndex)
 
   return (
     <div className="data-sheet-pane">
@@ -589,8 +615,8 @@ export function DataSheetPane() {
         </label>
       </div>
 
-      {frames.length === 0 ? (
-        <div className="data-sheet-pane__placeholder">Open a CSV to see the data sheet</div>
+      {masterFrames.length === 0 ? (
+        <div className="data-sheet-pane__placeholder">Open a video to see the data sheet</div>
       ) : (
         <div className="data-sheet-pane__table">
           <div ref={headerScrollRef} className="data-sheet-pane__header-scroll">
@@ -667,22 +693,8 @@ export function DataSheetPane() {
                 )
               })}
 
-              {behaviourBlocks.map((block) => {
+              {allBlocks.map((block) => {
                 // Column belongs to a collapsed group — nothing to draw it against.
-                if (columnOffsets[block.column] === undefined) return null
-                const columnWidth = columnWidths[block.column] / block.subColumnCount
-                return (
-                  <Block
-                    key={block.id}
-                    block={block}
-                    left={columnOffsets[block.column] + block.subColumn * columnWidth}
-                    width={columnWidth}
-                    viewportStartIndex={viewportStartIndex}
-                    viewportEndIndex={viewportEndIndex}
-                  />
-                )
-              })}
-              {trackingBlocks.map((block) => {
                 if (columnOffsets[block.column] === undefined) return null
                 const columnWidth = columnWidths[block.column] / block.subColumnCount
                 return (
