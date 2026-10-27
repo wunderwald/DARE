@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { RefObject } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
+import type { GenericEvent } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf } from '../../store/timelineSelectors'
 import { DEFAULT_BEHAVIOUR_LANE_ID } from '../../utils/csvImport/genericAnnotationParser'
 import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
@@ -49,6 +50,11 @@ function verdictBadges(event: { edited: boolean; valid: boolean | null }): strin
 const CARD_WIDTH = 220
 const CARD_HEIGHT_ESTIMATE = 190
 
+// A stable module-level reference, not a `?? []` literal inside the selector below: zustand
+// re-invokes a selector on every store update and compares its result by reference, so a
+// fresh array literal there is "changed" on every single check — an infinite render loop.
+const EMPTY_EVENTS: GenericEvent[] = []
+
 export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }: BoundingBoxOverlayProps) {
   const [rect, setRect] = useState<Rect | null>(null)
   const [intrinsicSize, setIntrinsicSize] = useState<IntrinsicSize | null>(null)
@@ -57,7 +63,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
 
   const frames = useTimelineStore((state) => state.frames)
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
-  const behaviourEvents = useTimelineStore((state) => state.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? [])
+  const behaviourEvents = useTimelineStore((state) => state.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? EMPTY_EVENTS)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const fps = usePlaybackStore((state) => state.fps)
 
