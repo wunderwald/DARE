@@ -110,11 +110,33 @@ export function parseLoopyAnnotationCsv(text: string): ParsedGenericAnnotations 
   }
 }
 
-/** For the import dialog's read-only preview — not used by the parser itself. */
+/** For the import dialog's preview — computed over every category the file contains,
+ * independent of which ones the user has checked, so unchecking one doesn't change what's
+ * shown for the others. */
 export function summarizeLoopyLanes(behaviourLanes: Record<string, GenericEvent[]>): LoopyLaneSummary[] {
   return Object.entries(behaviourLanes).map(([category, events]) => ({
     category,
     count: events.length,
     hasOverlap: events.some((event, i) => i > 0 && event.start < events[i - 1].end),
   }))
+}
+
+/** Keeps only the checked categories' lanes, re-deriving `frames` from just their own
+ * boundary timestamps — used right before committing the import, so an unchecked
+ * category's rows (and the time it alone would have extended the file's boundary) are
+ * dropped from what actually gets imported, not just hidden in the UI. */
+export function filterLoopyLanes(parsed: ParsedGenericAnnotations, selectedCategories: ReadonlySet<string>): ParsedGenericAnnotations {
+  const behaviourLanes = Object.fromEntries(
+    Object.entries(parsed.behaviourLanes).filter(([category]) => selectedCategories.has(category)),
+  )
+  const boundaryTimes = Array.from(
+    new Set(Object.values(behaviourLanes).flat().flatMap((event) => [event.start, event.end])),
+  ).sort((a, b) => a - b)
+  const frames: GenericFrame[] = boundaryTimes.map((timeS, frameIdx) => ({
+    frameIdx,
+    timeS,
+    behaviour: { key: null, categorical: {}, numerical: {} },
+    tracking: null,
+  }))
+  return { ...parsed, behaviourLanes, frames }
 }

@@ -94,13 +94,27 @@
   cursor: pointer;
 }
 
-/* Solomon Coder's category checklist — one checkbox-row per candidate column. */
+/* Both Solomon Coder's and Loopy's category checklists — one checkbox-row per candidate
+   column/category. */
 .import-dialog__checklist {
   display: flex;
   flex-direction: column;
   gap: 6px;
   max-height: 220px;
   overflow-y: auto;
+}
+
+/* Loopy's checklist rows also carry a count/overlap-warning on the trailing end — pushed
+   to the far right instead of sitting right after the label, unlike Solomon's plainer
+   checkbox+label-only rows. */
+.import-dialog__checkbox-row--spread {
+  justify-content: space-between;
+}
+
+.import-dialog__checkbox-row-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .import-dialog__field-row-pair {

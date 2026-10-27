@@ -7,7 +7,8 @@ import { parseLoopyAnnotationCsv, summarizeLoopyLanes } from '../../utils/csvImp
 import '../ImportCsvDialog/ImportCsvDialog.css'
 
 // A `key`'d inner component, same reasoning as ImportCsvDialog: a fresh file gets a fresh
-// mount so draft state (provenance) never carries over from whatever was open before.
+// mount so draft state (checked categories, provenance) never carries over from whatever
+// was open before.
 export function ImportLoopyDialog() {
   const pendingFile = useImportDialogStore((state) => state.pendingFile)
   if (!pendingFile || pendingFile.kind !== 'loopy') return null
@@ -18,9 +19,9 @@ function ImportLoopyDialogContent({ pendingFile }: { pendingFile: PendingImportF
   const close = useImportDialogStore((state) => state.close)
   const [provenance, setProvenance] = useState<ProvenanceTag>('human-made')
 
-  // Loopy has no column-mapping choices (its fields are fixed) and, per the final design,
-  // no category picker either — every distinct Behaviour value becomes its own lane, all
-  // at once. This is a preview, not a picker.
+  // Loopy has no column-mapping choices (its fields are fixed) — every distinct Behaviour
+  // value becomes its own lane, with a checkbox (same UI as the Solomon Coder importer's
+  // category checklist) to leave any of them out of the import.
   const parsed = useMemo(() => {
     try {
       return parseLoopyAnnotationCsv(pendingFile.text)
@@ -29,12 +30,27 @@ function ImportLoopyDialogContent({ pendingFile }: { pendingFile: PendingImportF
     }
   }, [pendingFile.text])
 
+  // Computed over every category regardless of checked state, so unchecking one doesn't
+  // change the count/overlap shown for the others.
   const laneSummaries = useMemo(() => (parsed ? summarizeLoopyLanes(parsed.behaviourLanes) : []), [parsed])
-  const canImport = parsed !== null && laneSummaries.length > 0
+
+  // All checked by default — same default as the Solomon Coder importer's checklist.
+  const [selectedCategories, setSelectedCategories] = useState<Set<string>>(
+    () => new Set(laneSummaries.map((lane) => lane.category)),
+  )
+  const toggleCategory = (category: string) =>
+    setSelectedCategories((current) => {
+      const next = new Set(current)
+      if (next.has(category)) next.delete(category)
+      else next.add(category)
+      return next
+    })
+
+  const canImport = parsed !== null && selectedCategories.size > 0
 
   const handleConfirm = () => {
     if (!parsed) return
-    importLoopy(pendingFile.name, pendingFile.text, { format: 'loopy', provenance })
+    importLoopy(pendingFile.name, pendingFile.text, Array.from(selectedCategories), { format: 'loopy', provenance })
     close()
   }
 
@@ -61,18 +77,28 @@ function ImportLoopyDialogContent({ pendingFile }: { pendingFile: PendingImportF
               <h3 className="import-dialog__section-title">
                 Categories{parsed.session ? ` — session ${parsed.session}` : ''}
               </h3>
-              <div className="import-dialog__summary">
+              <div className="import-dialog__checklist">
                 {laneSummaries.map((lane) => (
-                  <div className="import-dialog__summary-row" key={lane.category}>
-                    <span>{lane.category}</span>
+                  <label key={lane.category} className="import-dialog__checkbox-row import-dialog__checkbox-row--spread">
+                    <span className="import-dialog__checkbox-row-start">
+                      <input
+                        type="checkbox"
+                        checked={selectedCategories.has(lane.category)}
+                        onChange={() => toggleCategory(lane.category)}
+                      />
+                      {lane.category}
+                    </span>
                     <span>
                       {lane.count} event{lane.count === 1 ? '' : 's'}
                       {lane.hasOverlap && <span className="import-dialog__lane-warning"> ⚠ overlapping events</span>}
                     </span>
-                  </div>
+                  </label>
                 ))}
               </div>
-              <p className="import-dialog__hint">Each category above will be imported as its own lane.</p>
+              <p className="import-dialog__hint">Each checked category is imported as its own lane.</p>
+              {selectedCategories.size === 0 && (
+                <div className="import-dialog__banner import-dialog__banner--error">Select at least one category to import.</div>
+              )}
             </section>
           )}
 
