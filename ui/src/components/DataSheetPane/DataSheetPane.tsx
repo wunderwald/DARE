@@ -8,7 +8,7 @@ import { findFrameIndexAtTime, findRowRangeForEvent } from '../../store/timeline
 import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
-import { buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
+import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
 import './DataSheetPane.css'
 
 const ROW_HEIGHT = 24
