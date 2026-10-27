@@ -2,6 +2,7 @@ import { usePlaybackStore } from './playbackStore'
 import { useTimelineStore } from './timelineStore'
 import type { GenericEvent, GenericFrame } from './timelineStore'
 import { findActiveEvent } from './timelineSelectors'
+import { downloadTextFile } from '../utils/downloadTextFile'
 
 /** The id shared by the video/CSV file names (e.g. "1I7A2261"), used as the base for both
  * export file names. Falls back to the loaded CSV's own file name (minus extension), then
@@ -10,16 +11,6 @@ export function exportIdFor(session: string | null, csvFileName: string | null):
   if (session) return session
   if (csvFileName) return csvFileName.replace(/\.[^./]+$/, '')
   return 'export'
-}
-
-function downloadTextFile(fileName: string, content: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = fileName
-  anchor.click()
-  URL.revokeObjectURL(url)
 }
 
 function csvField(value: string): string {
