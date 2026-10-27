@@ -1,18 +1,26 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { usePlaybackStore } from '../../store/playbackStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import type { PendingImportFile } from '../../store/importDialogStore'
-import type { ColumnMapping, ProvenanceTag } from '../../types/annotation'
+import type { ColumnMapping, ProvenanceTag, TrackingColumnMapping } from '../../types/annotation'
 import { emptyColumnMapping, isLegacyStandardSchema, legacyStandardColumnMapping } from '../../utils/csvImport/columnMapping'
 import { importCsv } from '../../utils/csvImport/loadCsv'
-import { ColumnMappingStep } from './steps/ColumnMappingStep'
-import { ReviewStep } from './steps/ReviewStep'
+import { parseGenericAnnotationCsv } from '../../utils/csvImport/genericAnnotationParser'
+import { TagList } from './TagList'
 import './ImportCsvDialog.css'
 
-type Step = 'columns' | 'review'
+const CATEGORICAL_HELP = 'Stays the same for a whole event — when its value changes, the event splits into two.'
+const NUMERICAL_HELP = 'Can change frame by frame within one event. Shown as a small graph over time, never splits an event.'
+
+function formatSeconds(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const secs = Math.floor(seconds % 60)
+  return `${minutes}:${String(secs).padStart(2, '0')}`
+}
 
 // A `key`'d inner component rather than resetting state in an effect: a fresh file
-// (different name) gets a fresh mount, so step/mapping/provenance always start clean for
-// each new import rather than carrying over stale state from whatever was open before.
+// (different name) gets a fresh mount, so all draft state always starts clean for each new
+// import rather than carrying over stale state from whatever was open before.
 export function ImportCsvDialog() {
   const pendingFile = useImportDialogStore((state) => state.pendingFile)
   if (!pendingFile) return null
@@ -21,15 +29,87 @@ export function ImportCsvDialog() {
 
 function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFile }) {
   const close = useImportDialogStore((state) => state.close)
+  const videoDuration = usePlaybackStore((state) => state.duration)
+  const { headers, text } = pendingFile
 
-  const [step, setStep] = useState<Step>('columns')
   const [mapping, setMapping] = useState<ColumnMapping>(() =>
-    isLegacyStandardSchema(pendingFile.headers) ? legacyStandardColumnMapping() : emptyColumnMapping(),
+    isLegacyStandardSchema(headers) ? legacyStandardColumnMapping() : emptyColumnMapping(),
   )
   const [provenance, setProvenance] = useState<ProvenanceTag>('ai-generated')
 
+  const tracking = mapping.tracking
+
+  const setTimeColumn = (value: string) => setMapping((m) => ({ ...m, timeColumn: value }))
+  const setBehaviourKey = (value: string) => setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, keyColumn: value } }))
+  const addBehaviourCategorical = (c: string) =>
+    setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, categoricalColumns: [...m.behaviour.categoricalColumns, c] } }))
+  const removeBehaviourCategorical = (c: string) =>
+    setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, categoricalColumns: m.behaviour.categoricalColumns.filter((x) => x !== c) } }))
+  const addBehaviourNumerical = (c: string) =>
+    setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, numericalColumns: [...m.behaviour.numericalColumns, c] } }))
+  const removeBehaviourNumerical = (c: string) =>
+    setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, numericalColumns: m.behaviour.numericalColumns.filter((x) => x !== c) } }))
+
+  const setTrackingEnabled = (enabled: boolean) =>
+    setMapping((m) => ({
+      ...m,
+      tracking: enabled
+        ? (m.tracking ?? ({ keyColumn: '', bboxColumns: ['', '', '', ''], categoricalColumns: [], numericalColumns: [] } as TrackingColumnMapping))
+        : null,
+    }))
+  const setTrackingKey = (value: string) => setMapping((m) => (m.tracking ? { ...m, tracking: { ...m.tracking, keyColumn: value } } : m))
+  const setTrackingCoord = (index: 0 | 1 | 2 | 3, value: string) =>
+    setMapping((m) => {
+      if (!m.tracking) return m
+      const bboxColumns = [...m.tracking.bboxColumns] as [string, string, string, string]
+      bboxColumns[index] = value
+      return { ...m, tracking: { ...m.tracking, bboxColumns } }
+    })
+  const addTrackingCategorical = (c: string) =>
+    setMapping((m) => (m.tracking ? { ...m, tracking: { ...m.tracking, categoricalColumns: [...m.tracking.categoricalColumns, c] } } : m))
+  const removeTrackingCategorical = (c: string) =>
+    setMapping((m) =>
+      m.tracking ? { ...m, tracking: { ...m.tracking, categoricalColumns: m.tracking.categoricalColumns.filter((x) => x !== c) } } : m,
+    )
+  const addTrackingNumerical = (c: string) =>
+    setMapping((m) => (m.tracking ? { ...m, tracking: { ...m.tracking, numericalColumns: [...m.tracking.numericalColumns, c] } } : m))
+  const removeTrackingNumerical = (c: string) =>
+    setMapping((m) =>
+      m.tracking ? { ...m, tracking: { ...m.tracking, numericalColumns: m.tracking.numericalColumns.filter((x) => x !== c) } } : m,
+    )
+
+  // Options offered to each tag list: every header except the time column and whichever
+  // columns are already doing structural duty (this lane's own key, tracking's own
+  // coordinates) or already tagged on the OTHER list for the SAME lane — a column can't be
+  // both categorical and numerical for one lane, but the same header can still be metadata
+  // for both lanes at once (e.g. the legacy schema's unusable/unclear/is_test columns).
+  const behaviourCategoricalOptions = headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.numericalColumns.includes(h))
+  const behaviourNumericalOptions = headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.categoricalColumns.includes(h))
+  const trackingCategoricalOptions = tracking
+    ? headers.filter((h) => h !== mapping.timeColumn && h !== tracking.keyColumn && !tracking.bboxColumns.includes(h) && !tracking.numericalColumns.includes(h))
+    : []
+  const trackingNumericalOptions = tracking
+    ? headers.filter((h) => h !== mapping.timeColumn && h !== tracking.keyColumn && !tracking.bboxColumns.includes(h) && !tracking.categoricalColumns.includes(h))
+    : []
+
+  // The one real full parse in the whole flow — "Import" just commits this
+  // already-computed result rather than re-parsing.
+  const parsed = useMemo(() => parseGenericAnnotationCsv(text, mapping), [text, mapping])
+  const csvExtent = parsed.frames.length > 0 ? parsed.frames[parsed.frames.length - 1].timeS : 0
+  // Half a second of slack so float rounding on either side doesn't trip a spurious warning.
+  const durationMismatch =
+    videoDuration > 0 && csvExtent > 0
+      ? csvExtent < videoDuration - 0.5
+        ? 'shorter'
+        : csvExtent > videoDuration + 0.5
+          ? 'longer'
+          : null
+      : null
+
+  const canImport = mapping.timeColumn !== '' && mapping.behaviour.keyColumn !== '' && (!tracking || (tracking.keyColumn !== '' && tracking.bboxColumns.every((c) => c !== '')))
+
   const handleConfirm = () => {
-    importCsv(pendingFile.name, pendingFile.text, mapping, { format: 'csv', provenance })
+    importCsv(pendingFile.name, text, mapping, { format: 'csv', provenance })
     close()
   }
 
@@ -41,24 +121,159 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
           <span className="import-dialog__filename">{pendingFile.name}</span>
         </div>
 
-        {step === 'columns' ? (
-          <ColumnMappingStep
-            headers={pendingFile.headers}
-            mapping={mapping}
-            onChange={setMapping}
-            onNext={() => setStep('review')}
-            onCancel={close}
-          />
-        ) : (
-          <ReviewStep
-            pendingFile={pendingFile}
-            mapping={mapping}
-            provenance={provenance}
-            onProvenanceChange={setProvenance}
-            onBack={() => setStep('columns')}
-            onConfirm={handleConfirm}
-          />
-        )}
+        <div className="import-dialog__step">
+          <div className="import-dialog__field-row">
+            <label>Time column</label>
+            <select value={mapping.timeColumn} onChange={(e) => setTimeColumn(e.target.value)}>
+              <option value="" disabled>
+                Choose…
+              </option>
+              {headers.map((header) => (
+                <option key={header} value={header}>
+                  {header}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <section className="import-dialog__section">
+            <h3 className="import-dialog__section-title">Behaviour</h3>
+            <div className="import-dialog__field-row">
+              <label>Key column</label>
+              <select value={mapping.behaviour.keyColumn} onChange={(e) => setBehaviourKey(e.target.value)}>
+                <option value="" disabled>
+                  Choose…
+                </option>
+                {headers.map((header) => (
+                  <option key={header} value={header}>
+                    {header}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <TagList
+              label="Categorical metadata"
+              help={CATEGORICAL_HELP}
+              tags={mapping.behaviour.categoricalColumns}
+              options={behaviourCategoricalOptions}
+              onAdd={addBehaviourCategorical}
+              onRemove={removeBehaviourCategorical}
+            />
+            <TagList
+              label="Numerical metadata"
+              help={NUMERICAL_HELP}
+              tags={mapping.behaviour.numericalColumns}
+              options={behaviourNumericalOptions}
+              onAdd={addBehaviourNumerical}
+              onRemove={removeBehaviourNumerical}
+            />
+          </section>
+
+          <section className="import-dialog__section">
+            <h3 className="import-dialog__section-title">Tracking</h3>
+            <label className="import-dialog__checkbox-row">
+              <input type="checkbox" checked={tracking !== null} onChange={(e) => setTrackingEnabled(e.target.checked)} />
+              This file has tracking data
+            </label>
+
+            {tracking && (
+              <>
+                <div className="import-dialog__field-row">
+                  <label>Key column</label>
+                  <select value={tracking.keyColumn} onChange={(e) => setTrackingKey(e.target.value)}>
+                    <option value="" disabled>
+                      Choose…
+                    </option>
+                    {headers.map((header) => (
+                      <option key={header} value={header}>
+                        {header}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="import-dialog__field-row">
+                  <label>Coordinates (x0, y0, x1, y1)</label>
+                  <div className="import-dialog__coords">
+                    {([0, 1, 2, 3] as const).map((index) => (
+                      <select key={index} value={tracking.bboxColumns[index]} onChange={(e) => setTrackingCoord(index, e.target.value)}>
+                        <option value="" disabled>
+                          …
+                        </option>
+                        {headers.map((header) => (
+                          <option key={header} value={header}>
+                            {header}
+                          </option>
+                        ))}
+                      </select>
+                    ))}
+                  </div>
+                </div>
+
+                <TagList
+                  label="Categorical metadata"
+                  help={CATEGORICAL_HELP}
+                  tags={tracking.categoricalColumns}
+                  options={trackingCategoricalOptions}
+                  onAdd={addTrackingCategorical}
+                  onRemove={removeTrackingCategorical}
+                />
+                <TagList
+                  label="Numerical metadata"
+                  help={NUMERICAL_HELP}
+                  tags={tracking.numericalColumns}
+                  options={trackingNumericalOptions}
+                  onAdd={addTrackingNumerical}
+                  onRemove={removeTrackingNumerical}
+                />
+              </>
+            )}
+          </section>
+
+          <div className="import-dialog__summary">
+            <div className="import-dialog__summary-row">
+              <span>Rows</span>
+              <span>{parsed.frames.length}</span>
+            </div>
+          </div>
+
+          {durationMismatch && (
+            <div className="import-dialog__banner">
+              {durationMismatch === 'shorter'
+                ? `This file covers ${formatSeconds(csvExtent)}, shorter than the video (${formatSeconds(videoDuration)}) — the rest of the video won't have any data.`
+                : `This file covers ${formatSeconds(csvExtent)}, longer than the video (${formatSeconds(videoDuration)}) — the extra rows will be cropped.`}
+            </div>
+          )}
+
+          <div className="import-dialog__field-row">
+            <label>Source</label>
+            <div className="import-dialog__provenance">
+              <button
+                type="button"
+                className={provenance === 'ai-generated' ? 'import-dialog__provenance-btn import-dialog__provenance-btn--active' : 'import-dialog__provenance-btn'}
+                onClick={() => setProvenance('ai-generated')}
+              >
+                AI-generated
+              </button>
+              <button
+                type="button"
+                className={provenance === 'human-made' ? 'import-dialog__provenance-btn import-dialog__provenance-btn--active' : 'import-dialog__provenance-btn'}
+                onClick={() => setProvenance('human-made')}
+              >
+                Human-made
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="import-dialog__actions">
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+          <button type="button" disabled={!canImport} onClick={handleConfirm}>
+            Import
+          </button>
+        </div>
       </div>
     </div>
   )

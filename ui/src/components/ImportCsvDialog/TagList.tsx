@@ -1,0 +1,71 @@
+import { useId, useState } from 'react'
+
+interface TagListProps {
+  label: string
+  help: string
+  tags: string[]
+  /** Suggestions offered for autocomplete/the + button — already-added tags are excluded
+   * by the caller (each tag list's own `tags`, filtered out of its own options). */
+  options: string[]
+  onAdd: (tag: string) => void
+  onRemove: (tag: string) => void
+}
+
+/** A text field populated with chips: type a column name (autocompleted against `options`
+ * via a native datalist) and press Enter or the + button to add it, or click a chip's own
+ * × to remove it. Restricted to exact matches against `options` — this isn't free-text,
+ * every tag has to be a real column in the file. */
+export function TagList({ label, help, tags, options, onAdd, onRemove }: TagListProps) {
+  const [draft, setDraft] = useState('')
+  const listId = useId()
+  const availableOptions = options.filter((option) => !tags.includes(option))
+
+  const commitDraft = () => {
+    const value = draft.trim()
+    if (value !== '' && availableOptions.includes(value)) {
+      onAdd(value)
+      setDraft('')
+    }
+  }
+
+  return (
+    <div className="import-dialog__tag-list">
+      <div className="import-dialog__tag-list-label">
+        <span>{label}</span>
+        <span className="import-dialog__help" tabIndex={0} title={help}>
+          ?
+        </span>
+      </div>
+      <div className="import-dialog__tag-list-tags">
+        {tags.map((tag) => (
+          <span key={tag} className="import-dialog__tag">
+            {tag}
+            <button type="button" onClick={() => onRemove(tag)} aria-label={`Remove ${tag}`}>
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          className="import-dialog__tag-input"
+          list={listId}
+          value={draft}
+          placeholder={tags.length === 0 ? 'Add column…' : ''}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return
+            event.preventDefault()
+            commitDraft()
+          }}
+        />
+        <datalist id={listId}>
+          {availableOptions.map((option) => (
+            <option key={option} value={option} />
+          ))}
+        </datalist>
+        <button type="button" className="import-dialog__tag-add" onClick={commitDraft} title="Add column" aria-label="Add column">
+          +
+        </button>
+      </div>
+    </div>
+  )
+}
