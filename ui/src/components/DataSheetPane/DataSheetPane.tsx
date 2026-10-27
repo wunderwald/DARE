@@ -10,6 +10,7 @@ import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
 import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
+import { assignEventStackRows, stackDepthOf } from '../../utils/eventStacking'
 import './DataSheetPane.css'
 
 const ROW_HEIGHT = 24
@@ -165,6 +166,12 @@ interface EventBlock {
   id: string
   /** Which column (by id) this event belongs in — used to look up its left/width. */
   column: string
+  /** Same-category rows in a Loopy file can genuinely overlap in time — subColumn is this
+   * event's horizontal slot within its own column (0 unless it overlaps another event in
+   * the same lane), subColumnCount how many slots the column is divided into for it, so
+   * overlapping blocks render side by side instead of on top of each other. */
+  subColumn: number
+  subColumnCount: number
   label: string
   color: string
   flagged: boolean
@@ -237,7 +244,9 @@ export function DataSheetPane() {
   const [scrollRefCallback, containerSize] = useElementSize<HTMLDivElement>()
   const containerHeight = containerSize.height
   const scrollElementRef = useRef<HTMLDivElement | null>(null)
-  const hasFitColumnsRef = useRef(false)
+  // Which column-id set the pane was last fitted against (see the effect below) — null
+  // means "never fitted yet", not "fitted against an empty set".
+  const lastFitColumnsKeyRef = useRef<string | null>(null)
   // The header's own horizontal scroll is never user-driven (see the CSS: overflow is
   // hidden there) — it only ever moves because the body's onScroll below sets it, so
   // there's no feedback loop to guard against.
@@ -315,16 +324,6 @@ export function DataSheetPane() {
     [csvFileName, behaviourLanes, trackingEvents],
   )
 
-  // Backfills a default width for any column id that doesn't have one yet — covers every
-  // behaviour-lane id the very first time it shows up, since (unlike the two fixed
-  // columns) those aren't known until a file is actually loaded.
-  useEffect(() => {
-    setColumnWidths((widths) => {
-      const missing = columns.filter((column) => widths[column.id] === undefined)
-      if (missing.length === 0) return widths
-      return { ...widths, ...Object.fromEntries(missing.map((column) => [column.id, column.defaultWidth])) }
-    })
-  }, [columns])
 
   // Toggles every column in a group at once (the group header's own click, and the
   // filter popup's per-group checkbox): if any of them are currently visible, hide them
@@ -393,6 +392,10 @@ export function DataSheetPane() {
   // label/color both come generically from its `key` rather than named fields.
   const buildLaneBlocks = useCallback(
     (lane: EventLane, events: GenericEvent[], columnId: string, colors: Map<string, string>): EventBlock[] => {
+      // Same-category rows in a Loopy file can genuinely overlap in time — give each event
+      // a horizontal slot within the column so overlapping blocks render side by side.
+      const stackRows = assignEventStackRows(events)
+      const subColumnCount = stackDepthOf(stackRows)
       const blocks: EventBlock[] = []
       for (const event of events) {
         const range = findRowRangeForEvent(frames, event)
@@ -400,6 +403,8 @@ export function DataSheetPane() {
         blocks.push({
           id: event.id,
           column: columnId,
+          subColumn: stackRows[event.id] ?? 0,
+          subColumnCount,
           label: event.key,
           color: keyColor(colors, event.key),
           // A reviewer's own verdict, not the AI pipeline's own flags — those are now
@@ -443,16 +448,20 @@ export function DataSheetPane() {
     [scrollRefCallback],
   )
 
-  // Fits columns to the pane the first time its width is known (see
-  // computeInitialColumnWidths) — a one-time thing, not a continuous "always refit on
-  // resize" behavior, so it doesn't fight with the user's own manual resizing afterward.
-  // An effect (rather than the render-time-adjustment pattern used elsewhere in this file)
-  // because this genuinely synchronizes with an external system — the pane's measured DOM
-  // width — rather than deriving from props/state already available during render.
+  // Fits columns to the pane whenever the set of columns actually changes (a file loads,
+  // unloads, or its lane set otherwise changes) — so a newly-loaded file's columns (however
+  // many a Loopy import declares) are always shrunk to fit the pane first, only overflowing
+  // once they can't be shrunk below their own minWidth (see computeInitialColumnWidths).
+  // Keyed on the column id set, not run on every render, so a bare pane resize afterward
+  // doesn't re-fit and fight with the user's own manual column resizing. An effect (rather
+  // than the render-time-adjustment pattern used elsewhere in this file) because this
+  // genuinely synchronizes with an external system — the pane's measured DOM width — rather
+  // than deriving from props/state already available during render.
   useEffect(() => {
-    if (hasFitColumnsRef.current) return
     if (containerSize.width <= 0) return
-    hasFitColumnsRef.current = true
+    const columnsKey = columns.map((column) => column.id).join('|')
+    if (lastFitColumnsKeyRef.current === columnsKey) return
+    lastFitColumnsKeyRef.current = columnsKey
     setColumnWidths((widths) => ({ ...widths, ...computeInitialColumnWidths(containerSize.width, columns) }))
   }, [containerSize.width, columns])
 
@@ -663,12 +672,13 @@ export function DataSheetPane() {
               {behaviourBlocks.map((block) => {
                 // Column belongs to a collapsed group — nothing to draw it against.
                 if (columnOffsets[block.column] === undefined) return null
+                const columnWidth = columnWidths[block.column] / block.subColumnCount
                 return (
                   <Block
                     key={block.id}
                     block={block}
-                    left={columnOffsets[block.column]}
-                    width={columnWidths[block.column]}
+                    left={columnOffsets[block.column] + block.subColumn * columnWidth}
+                    width={columnWidth}
                     viewportStartIndex={viewportStartIndex}
                     viewportEndIndex={viewportEndIndex}
                   />
@@ -676,12 +686,13 @@ export function DataSheetPane() {
               })}
               {trackingBlocks.map((block) => {
                 if (columnOffsets[block.column] === undefined) return null
+                const columnWidth = columnWidths[block.column] / block.subColumnCount
                 return (
                   <Block
                     key={block.id}
                     block={block}
-                    left={columnOffsets[block.column]}
-                    width={columnWidths[block.column]}
+                    left={columnOffsets[block.column] + block.subColumn * columnWidth}
+                    width={columnWidth}
                     viewportStartIndex={viewportStartIndex}
                     viewportEndIndex={viewportEndIndex}
                   />

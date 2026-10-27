@@ -9,7 +9,13 @@ import { FilterIcon } from '../icons/FilterIcon'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from './eventColors'
 import { laneDisplayLabel } from './laneLabels'
+import { assignEventStackRows, stackDepthOf } from '../../utils/eventStacking'
 import './TimelinePane.css'
+
+// Must match the CSS's previous fixed .timeline-pane__track/.timeline-pane__lane-label
+// height — now applied inline (and multiplied by a lane's stack depth) instead, since a
+// lane with overlapping events needs more than one row of vertical space.
+const BASE_TRACK_HEIGHT = 32
 
 const MIN_ZOOM = 1
 const MAX_ZOOM = 60
@@ -237,6 +243,19 @@ export function TimelinePane() {
     () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), TRACKING_HUE_RANGE),
     [trackingEvents],
   )
+
+  // Same-category rows in a Loopy file can genuinely overlap in time — each lane gets its
+  // own stack-row assignment so overlapping bars render in distinct sub-rows instead of on
+  // top of each other.
+  const behaviourStackRows = useMemo(
+    () => new Map(Object.entries(behaviourLanes).map(([laneId, events]) => [laneId, assignEventStackRows(events)])),
+    [behaviourLanes],
+  )
+  const trackingStackRows = useMemo(() => assignEventStackRows(trackingEvents ?? []), [trackingEvents])
+  const trackHeightForLane = (lane: string) => {
+    const rows = lane === 'tracking' ? trackingStackRows : (behaviourStackRows.get(lane) ?? {})
+    return BASE_TRACK_HEIGHT * stackDepthOf(rows)
+  }
 
   const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
   // The timeline tracks the video's duration once one is loaded; before
@@ -488,7 +507,11 @@ export function TimelinePane() {
                     <span className="timeline-pane__group-label">{group.label}</span>
                   </div>
                   {visibleLaneIds.map((laneId) => (
-                    <div key={laneId} className="timeline-pane__lane-label">
+                    <div
+                      key={laneId}
+                      className="timeline-pane__lane-label"
+                      style={{ height: trackHeightForLane(laneId) }}
+                    >
                       {laneDisplayLabel(laneId)}
                     </div>
                   ))}
@@ -521,29 +544,38 @@ export function TimelinePane() {
                 return (
                   <Fragment key={group.id}>
                     <div className="timeline-pane__group-row-spacer" />
-                    {visibleLaneIds.map((lane) => (
-                      <div key={lane} className="timeline-pane__track">
-                        {(lane === 'tracking' ? trackingEvents ?? [] : behaviourLanes[lane] ?? []).map((event) => (
-                          <div
-                            key={event.id}
-                            className={eventBarClassName(event)}
-                            title={eventTooltip(event)}
-                            onClick={(e) => handleBarClick(lane, event.id, event.start, e.clientX)}
-                            onPointerDown={(e) => handleEdgeDragStart(lane, event.id, e)}
-                            onPointerMove={handleEdgeDragMove}
-                            onPointerUp={handleEdgeDragEnd}
-                            style={{
-                              left: `${(event.start / duration) * 100}%`,
-                              width: `${((event.end - event.start) / duration) * 100}%`,
-                              background: keyColor(
-                                lane === 'tracking' ? trackingColors : behaviourColors.get(lane) ?? new Map(),
-                                event.key,
-                              ),
-                            }}
-                          />
-                        ))}
-                      </div>
-                    ))}
+                    {visibleLaneIds.map((lane) => {
+                      const stackRows = lane === 'tracking' ? trackingStackRows : (behaviourStackRows.get(lane) ?? {})
+                      return (
+                        <div
+                          key={lane}
+                          className="timeline-pane__track"
+                          style={{ height: BASE_TRACK_HEIGHT * stackDepthOf(stackRows) }}
+                        >
+                          {(lane === 'tracking' ? trackingEvents ?? [] : behaviourLanes[lane] ?? []).map((event) => (
+                            <div
+                              key={event.id}
+                              className={eventBarClassName(event)}
+                              title={eventTooltip(event)}
+                              onClick={(e) => handleBarClick(lane, event.id, event.start, e.clientX)}
+                              onPointerDown={(e) => handleEdgeDragStart(lane, event.id, e)}
+                              onPointerMove={handleEdgeDragMove}
+                              onPointerUp={handleEdgeDragEnd}
+                              style={{
+                                left: `${(event.start / duration) * 100}%`,
+                                width: `${((event.end - event.start) / duration) * 100}%`,
+                                top: (stackRows[event.id] ?? 0) * BASE_TRACK_HEIGHT + 6,
+                                height: BASE_TRACK_HEIGHT - 12,
+                                background: keyColor(
+                                  lane === 'tracking' ? trackingColors : behaviourColors.get(lane) ?? new Map(),
+                                  event.key,
+                                ),
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )
+                    })}
                   </Fragment>
                 )
               })}
