@@ -1,6 +1,6 @@
-import type { ColumnMapping } from '../../types/annotation'
+import type { ColumnMapping, GenericEvent, GenericFrame } from '../../types/annotation'
 import type { ParsedGenericAnnotations } from './genericAnnotationParser'
-import { buildGenericAnnotationsFromTable } from './genericAnnotationParser'
+import { DEFAULT_BEHAVIOUR_LANE_ID, buildColumnIndex, buildGenericAnnotationsFromTable, requireColumnIndex } from './genericAnnotationParser'
 import { parseCsvTable } from './csvTable'
 
 /** True if any row's cell in this column is a semicolon-joined list — Solomon Coder codes
@@ -47,18 +47,84 @@ function extractSubjectTable(headers: string[], rows: string[][], subjectIndex: 
   )
 }
 
-export function parseSolomonAnnotationCsv(
-  text: string,
-  subjectIndex: number,
-  mapping: ColumnMapping,
-  frameRate = 0,
-): ParsedGenericAnnotations {
+/** Every header except the real time axis — "Time" is always exactly that one reserved
+ * column name (confirmed against real exports; after csvTable's header dedup there's never
+ * more than one column literally named "Time"), so everything else is a candidate category
+ * the dialog lets the user check/uncheck, one lane per checked column. No column names are
+ * hardcoded beyond "Time" itself — this doesn't assume anything about a lab's ethogram. */
+export function solomonCategoryColumns(headers: string[]): string[] {
+  const timeIdx = buildColumnIndex(headers).get('time')
+  return headers.filter((_, i) => i !== timeIdx)
+}
+
+/** A single-column, metadata-free mapping — Solomon events have only a name, no
+ * categorical/numerical tags — used once per selected column via
+ * buildGenericAnnotationsFromTable's existing contiguous-same-value grouping, reused
+ * rather than reimplemented. */
+function columnMappingFor(column: string): ColumnMapping {
+  return {
+    timeColumn: 'Time',
+    timeUnit: 'seconds',
+    behaviour: { keyColumn: column, categoricalColumns: [], numericalColumns: [] },
+    tracking: null,
+  }
+}
+
+/** Descriptive-only — Solomon's real lanes are built per selected column below (one call to
+ * buildGenericAnnotationsFromTable each), not through one shared mapping, since there's no
+ * single "key column" once more than one column is selected. Kept only so `columnMapping`
+ * stays non-null for UI consistency (e.g. IOPane's `columnMapping.tracking !== null`
+ * check) — never used to re-parse. */
+function solomonColumnMapping(): ColumnMapping {
+  return {
+    timeColumn: 'Time',
+    timeUnit: 'seconds',
+    behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
+    tracking: null,
+  }
+}
+
+/**
+ * Parses a Solomon Coder file for one subject: `selectedColumns` (from
+ * solomonCategoryColumns) each become their own lane, grouped by nothing but "the column's
+ * own value stays the same" — no categorical/numerical metadata, matching the format (each
+ * column is an independent ethogram dimension, not one lane with sub-tags).
+ */
+export function parseSolomonAnnotationCsv(text: string, subjectIndex: number, selectedColumns: string[]): ParsedGenericAnnotations {
   const { headers, rows: rawRows } = parseCsvTable(text)
+  const timeIdx = requireColumnIndex(buildColumnIndex(headers), 'Time')
   const subjectRows = extractSubjectTable(headers, rawRows, subjectIndex)
-  const result = buildGenericAnnotationsFromTable(headers, subjectRows, mapping, frameRate)
-  // Extended CSV export should show the true multi-subject source data (every subject's
-  // list intact) with this one subject's derived edit/validation columns appended, not a
-  // lossy single-subject copy — restore the original rows after building frames/events
-  // from the extracted ones. Row order/count match, so frames[i] <-> rawRows[i] stays 1:1.
-  return { ...result, rawHeaders: headers, rawRows }
+
+  // Built directly from the (always-scalar) Time column, independent of which columns are
+  // selected — real per-sample frames, not sparse synthetic boundaries, since Solomon data
+  // genuinely is periodic.
+  const frames: GenericFrame[] = subjectRows.map((row, i) => ({
+    frameIdx: i,
+    timeS: Number(row[timeIdx]),
+    behaviour: { key: null, categorical: {}, numerical: {} },
+    tracking: null,
+  }))
+
+  const behaviourLanes: Record<string, GenericEvent[]> = {}
+  for (const column of selectedColumns) {
+    const result = buildGenericAnnotationsFromTable(headers, subjectRows, columnMappingFor(column))
+    behaviourLanes[column] = result.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? []
+  }
+
+  const sessionIdx = buildColumnIndex(headers).get('session')
+  const session = rawRows.length > 0 && sessionIdx !== undefined ? (rawRows[0][sessionIdx] ?? '').trim() || null : null
+
+  return {
+    session,
+    frames,
+    behaviourLanes,
+    trackingEvents: null,
+    // The true, original multi-subject rows — every subject's semicolon-joined list intact
+    // — not the single-subject-extracted copy, so Extended CSV-style raw-passthrough export
+    // (should it ever apply here) would show real source data. Row order/count match
+    // `subjectRows` exactly, so `frames[i] <-> rawRows[i]` stays 1:1.
+    rawHeaders: headers,
+    rawRows,
+    mapping: solomonColumnMapping(),
+  }
 }

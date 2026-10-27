@@ -246,33 +246,33 @@ export function IOPane() {
                     </button>
                   </div>
 
-                  <div className="io-pane__file-group">
-                    <BoundingBoxIcon className="io-pane__file-group-icon" />
-                    <button
-                      type="button"
-                      className={
-                        isBoundingBoxSource
-                          ? 'io-pane__file-bbox-toggle io-pane__file-bbox-toggle--active'
-                          : 'io-pane__file-bbox-toggle'
-                      }
-                      disabled={!file.hasTrackingData}
-                      title={file.hasTrackingData ? undefined : 'No tracking data in this file'}
-                      onClick={() => setBboxSource(isBoundingBoxSource ? null : file.id)}
-                    >
-                      Show bounding boxes
-                    </button>
-                    {file.hasTrackingData && isBoundingBoxSource && (
-                      <select
-                        className="io-pane__file-hover-info"
-                        value={bboxLane}
-                        onChange={(event) => setBboxLane(event.target.value as EventLane)}
-                        title="Which category's data to show when hovering a bounding box"
+                  {file.hasTrackingData && (
+                    <div className="io-pane__file-group">
+                      <BoundingBoxIcon className="io-pane__file-group-icon" />
+                      <button
+                        type="button"
+                        className={
+                          isBoundingBoxSource
+                            ? 'io-pane__file-bbox-toggle io-pane__file-bbox-toggle--active'
+                            : 'io-pane__file-bbox-toggle'
+                        }
+                        onClick={() => setBboxSource(isBoundingBoxSource ? null : file.id)}
                       >
-                        <option value="tracking">Tracking</option>
-                        <option value="behaviour">Behaviour</option>
-                      </select>
-                    )}
-                  </div>
+                        Show bounding boxes
+                      </button>
+                      {isBoundingBoxSource && (
+                        <select
+                          className="io-pane__file-hover-info"
+                          value={bboxLane}
+                          onChange={(event) => setBboxLane(event.target.value as EventLane)}
+                          title="Which category's data to show when hovering a bounding box"
+                        >
+                          <option value="tracking">Tracking</option>
+                          <option value="behaviour">Behaviour</option>
+                        </select>
+                      )}
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -285,8 +285,18 @@ export function IOPane() {
         <div className="io-pane__row">
           <button
             type="button"
-            disabled={frames.length === 0 || tags?.format === 'loopy'}
-            title={tags?.format === 'loopy' ? "Not available for Loopy imports — events aren't 1:1 with source rows" : undefined}
+            disabled={frames.length === 0 || tags?.format === 'loopy' || tags?.format === 'solomon'}
+            title={
+              // Both formats can now produce an arbitrary number of independently-named
+              // lanes (one per Loopy category / per checked Solomon column) — Extended
+              // CSV's format only has room for one fixed "behaviour" column set, so it
+              // can't represent either.
+              tags?.format === 'loopy'
+                ? "Not available for Loopy imports — events aren't 1:1 with source rows"
+                : tags?.format === 'solomon'
+                  ? 'Not available for Solomon Coder imports — this file may have more than one category'
+                  : undefined
+            }
             onClick={exportExtendedCsv}
           >
             Extended CSV

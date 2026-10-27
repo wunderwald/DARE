@@ -94,6 +94,15 @@
   cursor: pointer;
 }
 
+/* Solomon Coder's category checklist — one checkbox-row per candidate column. */
+.import-dialog__checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
 .import-dialog__field-row-pair {
   display: flex;
   gap: 8px;
