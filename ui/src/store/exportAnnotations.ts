@@ -2,6 +2,7 @@ import { usePlaybackStore } from './playbackStore'
 import { useTimelineStore } from './timelineStore'
 import type { GenericEvent, GenericFrame } from './timelineStore'
 import { findActiveEvent } from './timelineSelectors'
+import { DEFAULT_BEHAVIOUR_LANE_ID } from '../utils/csvImport/genericAnnotationParser'
 import { downloadTextFile } from '../utils/downloadTextFile'
 
 /** The id shared by the video/CSV file names (e.g. "1I7A2261"), used as the base for both
@@ -116,8 +117,14 @@ interface ExportMeta {
 }
 
 /** subject_0 is a placeholder: the format already anticipates multiple tracked
- * subjects per session, but this pipeline only ever produces one for now. */
-export function buildEventsJson(behaviourEvents: GenericEvent[], trackingEvents: GenericEvent[] | null, meta: ExportMeta): string {
+ * subjects per session, but this pipeline only ever produces one for now. One JSON key
+ * per behaviour lane — 'behaviour' for the single-lane formats (byte-identical to the
+ * previous fixed shape), one key per category for a multi-lane Loopy import. */
+export function buildEventsJson(
+  behaviourLanes: Record<string, GenericEvent[]>,
+  trackingEvents: GenericEvent[] | null,
+  meta: ExportMeta,
+): string {
   const data = {
     meta: {
       exported_at: new Date().toISOString(),
@@ -126,11 +133,11 @@ export function buildEventsJson(behaviourEvents: GenericEvent[], trackingEvents:
       csv_file_name: meta.csvFileName,
       fps: meta.fps > 0 ? meta.fps : null,
       subjects: ['subject_0'],
-      categories: trackingEvents ? ['tracking', 'behaviour'] : ['behaviour'],
+      categories: [...Object.keys(behaviourLanes), ...(trackingEvents ? ['tracking'] : [])],
     },
     subject_0: {
       events: {
-        behaviour: behaviourEvents.map(eventToJson),
+        ...Object.fromEntries(Object.entries(behaviourLanes).map(([laneId, events]) => [laneId, events.map(eventToJson)])),
         ...(trackingEvents ? { tracking: trackingEvents.map(eventToJson) } : {}),
       },
     },
@@ -140,22 +147,24 @@ export function buildEventsJson(behaviourEvents: GenericEvent[], trackingEvents:
 }
 
 export function exportExtendedCsv(): void {
-  const { session, frames, rawHeaders, rawRows, behaviourEvents, trackingEvents, csvFileName } = useTimelineStore.getState()
+  const { session, frames, rawHeaders, rawRows, behaviourLanes, trackingEvents, csvFileName } = useTimelineStore.getState()
   if (frames.length === 0) return
 
   const id = exportIdFor(session, csvFileName)
+  const behaviourEvents = behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? []
   downloadTextFile(`${id}_exp.csv`, buildExtendedCsv(rawHeaders, rawRows, frames, behaviourEvents, trackingEvents), 'text/csv')
 }
 
 export function exportEventsJson(): void {
-  const { session, behaviourEvents, trackingEvents, csvFileName } = useTimelineStore.getState()
-  if (behaviourEvents.length === 0 && (trackingEvents === null || trackingEvents.length === 0)) return
+  const { session, behaviourLanes, trackingEvents, csvFileName } = useTimelineStore.getState()
+  const hasAnyBehaviourEvents = Object.values(behaviourLanes).some((events) => events.length > 0)
+  if (!hasAnyBehaviourEvents && (trackingEvents === null || trackingEvents.length === 0)) return
 
   const { videoFileName, fps } = usePlaybackStore.getState()
   const id = exportIdFor(session, csvFileName)
   downloadTextFile(
     `${id}_events.json`,
-    buildEventsJson(behaviourEvents, trackingEvents, { session, videoFileName, csvFileName, fps }),
+    buildEventsJson(behaviourLanes, trackingEvents, { session, videoFileName, csvFileName, fps }),
     'application/json',
   )
 }

@@ -2,17 +2,23 @@ import type { ColumnMapping, GenericEvent, GenericFrame, LaneColumnMapping, Trac
 import { parseCsvTable } from './csvTable'
 import { parseTimeValue } from './timeConversion'
 
+/** The one behaviour lane id every plain-CSV and Solomon Coder import uses — both formats
+ * have exactly one behaviour event stream. Loopy is the one format with more than one
+ * (see loopyAnnotationParser.ts), hence behaviourLanes being a record rather than a single
+ * array. */
+export const DEFAULT_BEHAVIOUR_LANE_ID = 'behaviour'
+
 export interface ParsedGenericAnnotations {
   session: string | null
   frames: GenericFrame[]
-  behaviourEvents: GenericEvent[]
+  behaviourLanes: Record<string, GenericEvent[]>
   trackingEvents: GenericEvent[] | null
   rawHeaders: string[]
   rawRows: string[][]
   mapping: ColumnMapping
 }
 
-function buildColumnIndex(headers: string[]): Map<string, number> {
+export function buildColumnIndex(headers: string[]): Map<string, number> {
   const index = new Map<string, number>()
   headers.forEach((header, i) => {
     const key = header.trim().toLowerCase()
@@ -21,7 +27,7 @@ function buildColumnIndex(headers: string[]): Map<string, number> {
   return index
 }
 
-function requireColumnIndex(index: Map<string, number>, columnName: string): number {
+export function requireColumnIndex(index: Map<string, number>, columnName: string): number {
   const i = index.get(columnName.trim().toLowerCase())
   if (i === undefined) {
     throw new Error(`Column mapping references "${columnName}", which isn't in this file's header row.`)
@@ -219,16 +225,23 @@ function buildTrackingEvents(frames: GenericFrame[], mapping: TrackingColumnMapp
   return groupsToEvents(groups)
 }
 
-/** Parses a CSV's full text against a user- (or auto-) chosen column mapping into the
- * generic frame/event model, plus the raw rows/headers (kept for raw-passthrough export
- * — see exportAnnotations.ts). */
-export function parseGenericAnnotationCsv(text: string, mapping: ColumnMapping, frameRate = 0): ParsedGenericAnnotations {
-  const { headers, rows } = parseCsvTable(text)
+/** Parses an already-tokenized table (headers + rows) against a user- (or auto-) chosen
+ * column mapping into the generic frame/event model, plus the raw rows/headers (kept for
+ * raw-passthrough export — see exportAnnotations.ts). Split out from
+ * parseGenericAnnotationCsv so other formats (Solomon Coder) can run their own
+ * preprocessing on the table — e.g. extracting one subject's values out of per-subject
+ * cell lists — before feeding it through the same frame/event-grouping logic. */
+export function buildGenericAnnotationsFromTable(
+  headers: string[],
+  rows: string[][],
+  mapping: ColumnMapping,
+  frameRate = 0,
+): ParsedGenericAnnotations {
   if (rows.length === 0) {
     return {
       session: null,
       frames: [],
-      behaviourEvents: [],
+      behaviourLanes: { [DEFAULT_BEHAVIOUR_LANE_ID]: [] },
       trackingEvents: mapping.tracking ? [] : null,
       rawHeaders: headers,
       rawRows: rows,
@@ -244,5 +257,20 @@ export function parseGenericAnnotationCsv(text: string, mapping: ColumnMapping, 
   const sessionIdx = buildColumnIndex(headers).get('session')
   const session = sessionIdx !== undefined ? rows[0][sessionIdx]?.trim() || null : null
 
-  return { session, frames, behaviourEvents, trackingEvents, rawHeaders: headers, rawRows: rows, mapping }
+  return {
+    session,
+    frames,
+    behaviourLanes: { [DEFAULT_BEHAVIOUR_LANE_ID]: behaviourEvents },
+    trackingEvents,
+    rawHeaders: headers,
+    rawRows: rows,
+    mapping,
+  }
+}
+
+/** Parses a CSV's full text against a user- (or auto-) chosen column mapping — the plain
+ * CSV import entry point. */
+export function parseGenericAnnotationCsv(text: string, mapping: ColumnMapping, frameRate = 0): ParsedGenericAnnotations {
+  const { headers, rows } = parseCsvTable(text)
+  return buildGenericAnnotationsFromTable(headers, rows, mapping, frameRate)
 }

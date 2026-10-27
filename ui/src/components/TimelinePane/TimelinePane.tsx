@@ -8,6 +8,7 @@ import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from './eventColors'
+import { laneDisplayLabel } from './laneLabels'
 import './TimelinePane.css'
 
 const MIN_ZOOM = 1
@@ -165,7 +166,7 @@ export function TimelinePane() {
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
-  const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
+  const behaviourLanes = useTimelineStore((state) => state.behaviourLanes)
   const splitEvent = useTimelineStore((state) => state.splitEvent)
   const resizeEventEdge = useTimelineStore((state) => state.resizeEventEdge)
 
@@ -181,17 +182,18 @@ export function TimelinePane() {
 
   // Only one group exists today — the one loaded file — but this is a list so the
   // rendering below already handles however many groups there'll be once multiple
-  // files can be loaded at once. 'tracking' only shows up here when the loaded file
-  // actually declared a tracking lane.
+  // files can be loaded at once. One lane per behaviour-lane id the loaded file declares
+  // (one for plain CSV/Solomon Coder, one per category for Loopy), plus 'tracking' only
+  // when the loaded file actually declared a tracking lane.
   const groups = useMemo<LaneGroup[]>(
     () => [
       {
         id: csvFileName ?? 'file',
         label: csvFileName ?? 'File',
-        laneIds: ['behaviour', ...(trackingEvents !== null ? (['tracking'] as const) : [])],
+        laneIds: [...Object.keys(behaviourLanes), ...(trackingEvents !== null ? ['tracking'] : [])],
       },
     ],
-    [csvFileName, trackingEvents],
+    [csvFileName, behaviourLanes, trackingEvents],
   )
 
   // Toggles every lane in a group at once (the group header's own click, and the filter
@@ -218,10 +220,18 @@ export function TimelinePane() {
     })
   }, [])
 
-  // Each lane's events are colored by their key, assigned in first-seen order, per lane.
+  // Each lane's events are colored by their key, assigned in first-seen order, per lane —
+  // one map per behaviour lane (rather than one shared across all of them) so unrelated
+  // Loopy categories don't compete over the same color sequence.
   const behaviourColors = useMemo(
-    () => buildKeyColorMap(behaviourEvents.map((event) => event.key), BEHAVIOUR_HUE_RANGE),
-    [behaviourEvents],
+    () =>
+      new Map(
+        Object.entries(behaviourLanes).map(([laneId, events]) => [
+          laneId,
+          buildKeyColorMap(events.map((event) => event.key), BEHAVIOUR_HUE_RANGE),
+        ]),
+      ),
+    [behaviourLanes],
   )
   const trackingColors = useMemo(
     () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), TRACKING_HUE_RANGE),
@@ -415,7 +425,7 @@ export function TimelinePane() {
                           checked={!hiddenLaneIds.has(laneId)}
                           onChange={() => toggleLaneVisibility(laneId)}
                         />
-                        {laneId === 'behaviour' ? 'Behaviour' : 'Tracking'}
+                        {laneDisplayLabel(laneId)}
                       </label>
                     ))}
                   </div>
@@ -477,8 +487,11 @@ export function TimelinePane() {
                     <span className="timeline-pane__group-chevron">{collapsed ? '▸' : '▾'}</span>
                     <span className="timeline-pane__group-label">{group.label}</span>
                   </div>
-                  {visibleLaneIds.includes('behaviour') && <div className="timeline-pane__lane-label">Behaviour</div>}
-                  {visibleLaneIds.includes('tracking') && <div className="timeline-pane__lane-label">Tracking</div>}
+                  {visibleLaneIds.map((laneId) => (
+                    <div key={laneId} className="timeline-pane__lane-label">
+                      {laneDisplayLabel(laneId)}
+                    </div>
+                  ))}
                 </Fragment>
               )
             })}
@@ -510,7 +523,7 @@ export function TimelinePane() {
                     <div className="timeline-pane__group-row-spacer" />
                     {visibleLaneIds.map((lane) => (
                       <div key={lane} className="timeline-pane__track">
-                        {(lane === 'tracking' ? trackingEvents ?? [] : behaviourEvents).map((event) => (
+                        {(lane === 'tracking' ? trackingEvents ?? [] : behaviourLanes[lane] ?? []).map((event) => (
                           <div
                             key={event.id}
                             className={eventBarClassName(event)}
@@ -522,7 +535,10 @@ export function TimelinePane() {
                             style={{
                               left: `${(event.start / duration) * 100}%`,
                               width: `${((event.end - event.start) / duration) * 100}%`,
-                              background: keyColor(lane === 'tracking' ? trackingColors : behaviourColors, event.key),
+                              background: keyColor(
+                                lane === 'tracking' ? trackingColors : behaviourColors.get(lane) ?? new Map(),
+                                event.key,
+                              ),
                             }}
                           />
                         ))}

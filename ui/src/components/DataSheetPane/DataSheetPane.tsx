@@ -9,6 +9,7 @@ import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
 import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
+import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import './DataSheetPane.css'
 
 const ROW_HEIGHT = 24
@@ -33,17 +34,13 @@ interface ColumnDef {
 }
 
 // Time's minWidth equals its defaultWidth rather than the generic MIN_COLUMN_WIDTH: unlike
-// Behaviour/Tracking (whose blocks are just a colored fill — fine to squeeze thin), Time
-// renders actual digits that clip unreadably below their natural width, and it should keep
-// "enough space" whenever the other two columns can still absorb the shrinkage instead.
+// a behaviour/Tracking column (whose blocks are just a colored fill — fine to squeeze
+// thin), Time renders actual digits that clip unreadably below their natural width, and it
+// should keep "enough space" whenever the other columns can still absorb the shrinkage
+// instead.
 const TIME_COLUMN: ColumnDef = { id: 'time', label: 'Time', defaultWidth: 76, minWidth: 76 }
-const BEHAVIOUR_COLUMN: ColumnDef = { id: 'behaviour', label: 'Behaviour', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH }
 const TRACKING_COLUMN: ColumnDef = { id: 'tracking', label: 'Tracking', defaultWidth: 160, minWidth: MIN_COLUMN_WIDTH }
-// All columns this pane can ever show, regardless of whether the loaded file currently has
-// a tracking lane — used only where "which column id maps to which width/label" needs
-// answering generically (initial width state, drag-resize), as opposed to `columns` below
-// (the live, file-dependent list actually rendered).
-const ALL_COLUMNS: ColumnDef[] = [TIME_COLUMN, BEHAVIOUR_COLUMN, TRACKING_COLUMN]
+const BEHAVIOUR_LANE_DEFAULT_WIDTH = 160
 
 // Fixed width for a collapsed group's header cell — unlike MIN_COLUMN_WIDTH (sized for
 // data columns), this needs room for a filename + chevron.
@@ -248,9 +245,13 @@ export function DataSheetPane() {
 
   const [scrollTop, setScrollTop] = useState(0)
   const [autoScroll, setAutoScroll] = useState(true)
-  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() =>
-    Object.fromEntries(ALL_COLUMNS.map((column) => [column.id, column.defaultWidth])),
-  )
+  // Seeded with only the two fixed columns — behaviour-lane ids are file-dependent and
+  // unknown at mount; the effect below backfills a default width for each one the first
+  // time it shows up.
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => ({
+    [TIME_COLUMN.id]: TIME_COLUMN.defaultWidth,
+    [TRACKING_COLUMN.id]: TRACKING_COLUMN.defaultWidth,
+  }))
   const resizeStateRef = useRef<{ columnId: string; startX: number; startWidth: number } | null>(null)
   // Which individual columns are hidden — not which groups are "collapsed": a group with
   // zero visible columns renders as a folded stub (see leafSlots), so collapsing is just
@@ -263,14 +264,23 @@ export function DataSheetPane() {
   const csvFileName = useTimelineStore((state) => state.csvFileName)
   const frames = useTimelineStore((state) => state.frames)
   const trackingEvents = useTimelineStore((state) => state.trackingEvents)
-  const behaviourEvents = useTimelineStore((state) => state.behaviourEvents)
+  const behaviourLanes = useTimelineStore((state) => state.behaviourLanes)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const controller = usePlaybackStore((state) => state.controller)
   const focusEventDetails = useFocusEventDetails()
 
+  // One color map per behaviour lane — lanes are independent by construction (most
+  // visibly true for Loopy's per-category lanes), so each gets its own key->color
+  // assignment rather than every lane's keys competing over one shared color sequence.
   const behaviourColors = useMemo(
-    () => buildKeyColorMap(behaviourEvents.map((event) => event.key), BEHAVIOUR_HUE_RANGE),
-    [behaviourEvents],
+    () =>
+      new Map(
+        Object.entries(behaviourLanes).map(([laneId, events]) => [
+          laneId,
+          buildKeyColorMap(events.map((event) => event.key), BEHAVIOUR_HUE_RANGE),
+        ]),
+      ),
+    [behaviourLanes],
   )
   const trackingColors = useMemo(
     () => buildKeyColorMap((trackingEvents ?? []).map((event) => event.key), TRACKING_HUE_RANGE),
@@ -278,12 +288,18 @@ export function DataSheetPane() {
   )
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
 
-  // 'tracking' only shows up here (as a column and as a group member) when the loaded
-  // file actually declared a tracking lane.
-  const columns = useMemo<ColumnDef[]>(
-    () => [TIME_COLUMN, BEHAVIOUR_COLUMN, ...(trackingEvents !== null ? [TRACKING_COLUMN] : [])],
-    [trackingEvents],
-  )
+  // One column per behaviour lane (file-dependent — a plain CSV/Solomon Coder file has
+  // exactly one, a Loopy file has one per distinct category), plus 'tracking' when the
+  // loaded file actually declared a tracking lane.
+  const columns = useMemo<ColumnDef[]>(() => {
+    const behaviourColumns: ColumnDef[] = Object.keys(behaviourLanes).map((laneId) => ({
+      id: laneId,
+      label: laneDisplayLabel(laneId),
+      defaultWidth: BEHAVIOUR_LANE_DEFAULT_WIDTH,
+      minWidth: MIN_COLUMN_WIDTH,
+    }))
+    return [TIME_COLUMN, ...behaviourColumns, ...(trackingEvents !== null ? [TRACKING_COLUMN] : [])]
+  }, [behaviourLanes, trackingEvents])
 
   // Only one group exists today — the one loaded file — but this is a list so the
   // leafSlots/rendering below already handle however many groups there'll be once
@@ -293,11 +309,22 @@ export function DataSheetPane() {
       {
         id: csvFileName ?? 'file',
         label: csvFileName ?? 'File',
-        columnIds: ['behaviour', ...(trackingEvents !== null ? ['tracking'] : [])],
+        columnIds: [...Object.keys(behaviourLanes), ...(trackingEvents !== null ? ['tracking'] : [])],
       },
     ],
-    [csvFileName, trackingEvents],
+    [csvFileName, behaviourLanes, trackingEvents],
   )
+
+  // Backfills a default width for any column id that doesn't have one yet — covers every
+  // behaviour-lane id the very first time it shows up, since (unlike the two fixed
+  // columns) those aren't known until a file is actually loaded.
+  useEffect(() => {
+    setColumnWidths((widths) => {
+      const missing = columns.filter((column) => widths[column.id] === undefined)
+      if (missing.length === 0) return widths
+      return { ...widths, ...Object.fromEntries(missing.map((column) => [column.id, column.defaultWidth])) }
+    })
+  }, [columns])
 
   // Toggles every column in a group at once (the group header's own click, and the
   // filter popup's per-group checkbox): if any of them are currently visible, hide them
@@ -394,8 +421,11 @@ export function DataSheetPane() {
   )
 
   const behaviourBlocks = useMemo(
-    () => buildLaneBlocks('behaviour', behaviourEvents, 'behaviour', behaviourColors),
-    [buildLaneBlocks, behaviourEvents, behaviourColors],
+    () =>
+      Object.entries(behaviourLanes).flatMap(([laneId, events]) =>
+        buildLaneBlocks(laneId, events, laneId, behaviourColors.get(laneId) ?? new Map()),
+      ),
+    [buildLaneBlocks, behaviourLanes, behaviourColors],
   )
   const trackingBlocks = useMemo(
     () => (trackingEvents !== null ? buildLaneBlocks('tracking', trackingEvents, 'tracking', trackingColors) : []),
@@ -474,7 +504,7 @@ export function DataSheetPane() {
   const handleResizePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const resize = resizeStateRef.current
     if (!resize) return
-    const minWidth = ALL_COLUMNS.find((column) => column.id === resize.columnId)?.minWidth ?? MIN_COLUMN_WIDTH
+    const minWidth = columns.find((column) => column.id === resize.columnId)?.minWidth ?? MIN_COLUMN_WIDTH
     const newWidth = Math.max(minWidth, resize.startWidth + (event.clientX - resize.startX))
     setColumnWidths((widths) => ({ ...widths, [resize.columnId]: newWidth }))
   }

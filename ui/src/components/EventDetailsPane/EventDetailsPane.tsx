@@ -7,6 +7,7 @@ import { findActiveEvent, findFrameIndexAtTime, frameWindow } from '../../store/
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
 import { BEHAVIOUR_HUE_RANGE, TRACKING_HUE_RANGE, buildKeyColorMap, keyColor } from '../TimelinePane/eventColors'
+import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
 import './EventDetailsPane.css'
 
@@ -156,7 +157,7 @@ function Sparkline({ title, values, centerOffset, color }: SparklineProps) {
  * separate named-field layouts. Range editing (previously behaviour-only) is now available
  * for both lanes, since resizeEventEdge is generic across lanes in the store already. */
 function LaneDetails({ lane }: { lane: EventLane }) {
-  const events = useTimelineStore((state) => (lane === 'tracking' ? state.trackingEvents : state.behaviourEvents))
+  const events = useTimelineStore((state) => (lane === 'tracking' ? state.trackingEvents : state.behaviourLanes[lane] ?? null))
   const columnMapping = useTimelineStore((state) => state.columnMapping)
   const setEventValidation = useTimelineStore((state) => state.setEventValidation)
   const setEventNote = useTimelineStore((state) => state.setEventNote)
@@ -195,10 +196,14 @@ function LaneDetails({ lane }: { lane: EventLane }) {
   )
 
   if (events === null) {
-    return <div className="event-details__placeholder">This file has no tracking data</div>
+    return (
+      <div className="event-details__placeholder">
+        {lane === 'tracking' ? 'This file has no tracking data' : 'This category is not available in the loaded file'}
+      </div>
+    )
   }
   if (!event) {
-    return <div className="event-details__placeholder">No {lane} event at the current time</div>
+    return <div className="event-details__placeholder">No {laneDisplayLabel(lane)} event at the current time</div>
   }
 
   const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
@@ -312,34 +317,32 @@ function LaneDetails({ lane }: { lane: EventLane }) {
 }
 
 export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
-  const lane = useEventDetailsStore((state) => state.laneByPaneId[api.id] ?? 'behaviour')
+  const behaviourLanes = useTimelineStore((state) => state.behaviourLanes)
+  const trackingEvents = useTimelineStore((state) => state.trackingEvents)
+  const defaultLane = Object.keys(behaviourLanes)[0] ?? 'tracking'
+  const lane = useEventDetailsStore((state) => state.laneByPaneId[api.id] ?? defaultLane)
   const setLane = useEventDetailsStore((state) => state.setLane)
   const frames = useTimelineStore((state) => state.frames)
-  const trackingEvents = useTimelineStore((state) => state.trackingEvents)
   const currentTime = usePlaybackStore((state) => state.currentTime)
 
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
   const currentFrame = currentIndex >= 0 ? frames[currentIndex] : null
 
+  const tabLanes = [...Object.keys(behaviourLanes), ...(trackingEvents !== null ? ['tracking'] : [])]
+
   return (
     <div className="event-details-pane">
       <div className="event-details-pane__tabs">
-        <button
-          type="button"
-          className={lane === 'behaviour' ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
-          onClick={() => setLane(api.id, 'behaviour')}
-        >
-          Behaviour
-        </button>
-        <button
-          type="button"
-          className={lane === 'tracking' ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
-          disabled={trackingEvents === null}
-          title={trackingEvents === null ? 'This file has no tracking data' : undefined}
-          onClick={() => setLane(api.id, 'tracking')}
-        >
-          Tracking
-        </button>
+        {tabLanes.map((tabLane) => (
+          <button
+            key={tabLane}
+            type="button"
+            className={lane === tabLane ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
+            onClick={() => setLane(api.id, tabLane)}
+          >
+            {laneDisplayLabel(tabLane)}
+          </button>
+        ))}
       </div>
 
       {!currentFrame ? (
