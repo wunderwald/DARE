@@ -17,15 +17,27 @@ function listColumnIndices(headers: string[], rows: string[][]): Set<number> {
   return new Set(headers.map((_, i) => i).filter((i) => isListColumn(rows, i)))
 }
 
+/** An already-tokenized table plus its list-column scan, both of which are an O(columns ×
+ * rows) pass over the whole file — built once per file (see ImportSolomonDialog) and reused
+ * across every subject/column lookup instead of being redone each time. */
+export interface SolomonTable {
+  headers: string[]
+  rows: string[][]
+  listColumns: Set<number>
+}
+
+export function buildSolomonTable(headers: string[], rows: string[][]): SolomonTable {
+  return { headers, rows, listColumns: listColumnIndices(headers, rows) }
+}
+
 /** How many subjects this file codes — the longest semicolon-joined list found in any list
  * column. Every list column is expected to share this length, but each row is read
  * defensively (out-of-range segments are treated as blank) in case an export is
  * inconsistent. */
-export function detectSolomonSubjectCount(headers: string[], rows: string[][]): number {
-  const listColumns = listColumnIndices(headers, rows)
+export function detectSolomonSubjectCount(table: SolomonTable): number {
   let max = 1
-  for (const columnIdx of listColumns) {
-    for (const row of rows) {
+  for (const columnIdx of table.listColumns) {
+    for (const row of table.rows) {
       const segments = (row[columnIdx] ?? '').split(';')
       if (segments.length > max) max = segments.length
     }
@@ -36,11 +48,10 @@ export function detectSolomonSubjectCount(headers: string[], rows: string[][]): 
 /** Resolves every per-subject list column down to one subject's value, leaving scalar
  * columns untouched. Row count/order is unchanged — a per-cell substitution, not a filter
  * — so `frames[i] <-> rawRows[i]` stays 1:1 by row identity afterward. */
-function extractSubjectTable(headers: string[], rows: string[][], subjectIndex: number): string[][] {
-  const listColumns = listColumnIndices(headers, rows)
-  return rows.map((row) =>
+function extractSubjectTable(table: SolomonTable, subjectIndex: number): string[][] {
+  return table.rows.map((row) =>
     row.map((cell, i) => {
-      if (!listColumns.has(i)) return cell
+      if (!table.listColumns.has(i)) return cell
       const segments = cell.split(';')
       return (segments[subjectIndex] ?? '').trim()
     }),
@@ -70,12 +81,12 @@ function columnMappingFor(column: string): ColumnMapping {
   }
 }
 
-/** Descriptive-only — Solomon's real lanes are built per selected column below (one call to
+/** Descriptive-only — Solomon's real lanes are built per selected column (one call to
  * buildGenericAnnotationsFromTable each), not through one shared mapping, since there's no
  * single "key column" once more than one column is selected. Kept only so `columnMapping`
  * stays non-null for UI consistency (e.g. IOPane's `columnMapping.tracking !== null`
  * check) — never used to re-parse. */
-function solomonColumnMapping(): ColumnMapping {
+export function solomonColumnMapping(): ColumnMapping {
   return {
     timeColumn: 'Time',
     timeUnit: 'seconds',
@@ -84,20 +95,19 @@ function solomonColumnMapping(): ColumnMapping {
   }
 }
 
-/**
- * Parses a Solomon Coder file for one subject: `selectedColumns` (from
- * solomonCategoryColumns) each become their own lane, grouped by nothing but "the column's
- * own value stays the same" — no categorical/numerical metadata, matching the format (each
- * column is an independent ethogram dimension, not one lane with sub-tags).
- */
-export function parseSolomonAnnotationCsv(text: string, subjectIndex: number, selectedColumns: string[]): ParsedGenericAnnotations {
-  const { headers, rows: rawRows } = parseCsvTable(text)
-  const timeIdx = requireColumnIndex(buildColumnIndex(headers), 'Time')
-  const subjectRows = extractSubjectTable(headers, rawRows, subjectIndex)
+export interface SolomonSubjectFrames {
+  subjectRows: string[][]
+  frames: GenericFrame[]
+  session: string | null
+}
 
-  // Built directly from the (always-scalar) Time column, independent of which columns are
-  // selected — real per-sample frames, not sparse synthetic boundaries, since Solomon data
-  // genuinely is periodic.
+/** The part of a subject's data that's independent of which columns are checked — the real
+ * per-sample frame axis, built directly from the (always-scalar) Time column. Computed once
+ * per subject and reused for every column's event derivation below, rather than re-extracted
+ * on every checkbox toggle. */
+export function extractSolomonSubjectFrames(table: SolomonTable, subjectIndex: number): SolomonSubjectFrames {
+  const timeIdx = requireColumnIndex(buildColumnIndex(table.headers), 'Time')
+  const subjectRows = extractSubjectTable(table, subjectIndex)
   const frames: GenericFrame[] = subjectRows.map((row, i) => ({
     frameIdx: i,
     timeS: Number(row[timeIdx]),
@@ -105,14 +115,42 @@ export function parseSolomonAnnotationCsv(text: string, subjectIndex: number, se
     tracking: null,
   }))
 
+  const sessionIdx = buildColumnIndex(table.headers).get('session')
+  const session = table.rows.length > 0 && sessionIdx !== undefined ? (table.rows[0][sessionIdx] ?? '').trim() || null : null
+
+  return { subjectRows, frames, session }
+}
+
+/** One column's events for one subject, given that subject's already-extracted rows
+ * (see extractSolomonSubjectFrames) — the one genuinely expensive step (a full
+ * frame-build + contiguous-run grouping pass), isolated per (subject, column) pair so a
+ * caller can cache it independently of which columns happen to be checked right now. */
+export function solomonColumnEvents(headers: string[], subjectRows: string[][], column: string): GenericEvent[] {
+  const result = buildGenericAnnotationsFromTable(headers, subjectRows, columnMappingFor(column))
+  return result.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? []
+}
+
+/**
+ * Parses a Solomon Coder file for one subject: `selectedColumns` (from
+ * solomonCategoryColumns) each become their own lane, grouped by nothing but "the column's
+ * own value stays the same" — no categorical/numerical metadata, matching the format (each
+ * column is an independent ethogram dimension, not one lane with sub-tags).
+ *
+ * This re-tokenizes `text` and re-derives everything from scratch, so it's only meant for a
+ * one-shot parse (the final Import commit — see loadSolomon.ts). Anything that needs to run
+ * repeatedly as the user tweaks the dialog (subject/column selection) should build a
+ * SolomonTable once and reuse extractSolomonSubjectFrames/solomonColumnEvents instead — see
+ * ImportSolomonDialog.
+ */
+export function parseSolomonAnnotationCsv(text: string, subjectIndex: number, selectedColumns: string[]): ParsedGenericAnnotations {
+  const { headers, rows: rawRows } = parseCsvTable(text)
+  const table = buildSolomonTable(headers, rawRows)
+  const { subjectRows, frames, session } = extractSolomonSubjectFrames(table, subjectIndex)
+
   const behaviourLanes: Record<string, GenericEvent[]> = {}
   for (const column of selectedColumns) {
-    const result = buildGenericAnnotationsFromTable(headers, subjectRows, columnMappingFor(column))
-    behaviourLanes[column] = result.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? []
+    behaviourLanes[column] = solomonColumnEvents(headers, subjectRows, column)
   }
-
-  const sessionIdx = buildColumnIndex(headers).get('session')
-  const session = rawRows.length > 0 && sessionIdx !== undefined ? (rawRows[0][sessionIdx] ?? '').trim() || null : null
 
   return {
     session,

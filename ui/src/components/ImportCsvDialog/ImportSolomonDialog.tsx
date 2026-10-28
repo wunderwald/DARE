@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import type { PendingImportFile } from '../../store/importDialogStore'
-import type { ProvenanceTag } from '../../types/annotation'
+import type { GenericEvent, ProvenanceTag } from '../../types/annotation'
 import { parseCsvTable } from '../../utils/csvImport/csvTable'
 import { importSolomon } from '../../utils/csvImport/loadSolomon'
-import { detectSolomonSubjectCount, parseSolomonAnnotationCsv, solomonCategoryColumns } from '../../utils/csvImport/solomonAnnotationParser'
+import {
+  buildSolomonTable,
+  detectSolomonSubjectCount,
+  extractSolomonSubjectFrames,
+  solomonCategoryColumns,
+  solomonColumnEvents,
+  solomonColumnMapping,
+} from '../../utils/csvImport/solomonAnnotationParser'
 import './ImportCsvDialog.css'
 
 // A `key`'d inner component, same reasoning as the other import dialogs: a fresh file gets
@@ -23,6 +30,7 @@ function ImportSolomonDialogContent({ pendingFile }: { pendingFile: PendingImpor
   const { headers, rows } = useMemo(() => parseCsvTable(text), [text])
   const hasTimeColumn = useMemo(() => headers.some((header) => header.trim().toLowerCase() === 'time'), [headers])
   const candidateColumns = useMemo(() => solomonCategoryColumns(headers), [headers])
+  const table = useMemo(() => buildSolomonTable(headers, rows), [headers, rows])
 
   // All checked by default — the common case ("import everything") takes zero clicks; the
   // user unchecks whichever columns turn out to be irrelevant (e.g. always-blank ones).
@@ -39,35 +47,57 @@ function ImportSolomonDialogContent({ pendingFile }: { pendingFile: PendingImpor
     [candidateColumns, selectedColumns],
   )
 
-  const subjectCount = useMemo(() => detectSolomonSubjectCount(headers, rows), [headers, rows])
+  const subjectCount = useMemo(() => detectSolomonSubjectCount(table), [table])
   const [selectedSubject, setSelectedSubject] = useState(0)
   const [provenance, setProvenance] = useState<ProvenanceTag>('human-made')
 
+  // Each subject's frame axis only depends on the Time column, never on which categories
+  // are checked — extracted once per subject rather than on every checkbox toggle.
+  const subjectFrames = useMemo(() => {
+    if (!hasTimeColumn) return []
+    return Array.from({ length: subjectCount }, (_, i) => extractSolomonSubjectFrames(table, i))
+  }, [table, subjectCount, hasTimeColumn])
+
+  // Every (subject, column) pair's events, computed once regardless of the current
+  // checkbox selection — this is the expensive full frame-build + grouping pass, and it no
+  // longer reruns on every toggle. Toggling a checkbox only changes which of these
+  // already-computed arrays get summed/shown below.
+  const columnEventsBySubject = useMemo(() => {
+    if (!hasTimeColumn) return []
+    return subjectFrames.map(({ subjectRows }) => {
+      const byColumn: Record<string, GenericEvent[]> = {}
+      for (const column of candidateColumns) byColumn[column] = solomonColumnEvents(headers, subjectRows, column)
+      return byColumn
+    })
+  }, [headers, subjectFrames, candidateColumns, hasTimeColumn])
+
   const parsed = useMemo(() => {
     if (!hasTimeColumn) return null
-    try {
-      return parseSolomonAnnotationCsv(text, selectedSubject, selectedColumnList)
-    } catch {
-      return null
+    const frameData = subjectFrames[selectedSubject]
+    const byColumn = columnEventsBySubject[selectedSubject]
+    if (!frameData || !byColumn) return null
+    const behaviourLanes: Record<string, GenericEvent[]> = {}
+    for (const column of selectedColumnList) behaviourLanes[column] = byColumn[column] ?? []
+    return {
+      session: frameData.session,
+      frames: frameData.frames,
+      behaviourLanes,
+      trackingEvents: null,
+      rawHeaders: headers,
+      rawRows: rows,
+      mapping: solomonColumnMapping(),
     }
-  }, [text, selectedSubject, selectedColumnList, hasTimeColumn])
+  }, [hasTimeColumn, subjectFrames, columnEventsBySubject, selectedSubject, selectedColumnList, headers, rows])
 
-  // Per-subject TOTAL event count across every currently-checked column — recomputed
-  // whenever the selection or subject changes. Running the real parse per subject (rather
-  // than a cheaper approximation) guarantees this always matches what Import would
-  // actually produce; cheap enough for realistic file sizes (a session's samples are a few
-  // thousand rows, subjectCount a handful).
+  // Per-subject TOTAL event count across every currently-checked column — just a sum over
+  // the already-computed columnEventsBySubject cache, so toggling a checkbox is O(subjects
+  // × selected columns) with no re-parsing involved.
   const subjectEventCounts = useMemo(() => {
     if (!hasTimeColumn) return []
-    return Array.from({ length: subjectCount }, (_, i) => {
-      try {
-        const result = parseSolomonAnnotationCsv(text, i, selectedColumnList)
-        return Object.values(result.behaviourLanes).reduce((sum, events) => sum + events.length, 0)
-      } catch {
-        return null
-      }
-    })
-  }, [text, subjectCount, selectedColumnList, hasTimeColumn])
+    return columnEventsBySubject.map((byColumn) =>
+      selectedColumnList.reduce((sum, column) => sum + (byColumn[column]?.length ?? 0), 0),
+    )
+  }, [columnEventsBySubject, selectedColumnList, hasTimeColumn])
 
   const canImport = hasTimeColumn && selectedColumnList.length > 0 && parsed !== null
 
