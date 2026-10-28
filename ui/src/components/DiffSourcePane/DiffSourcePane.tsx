@@ -35,10 +35,20 @@ function PlusIcon(props: SVGProps<SVGSVGElement>) {
 
 /** Strips a trailing file extension (e.g. "foo.csv" -> "foo") for use in the suggested diff
  * name — a bare filename reads oddly once it's sitting inside an underscore-joined id like
- * `diff_nsrc_2__behaviour_foo`. */
+ * `diff_nrefs1__behaviour_foo__20261028_143207`. */
 function stripExtension(fileName: string): string {
   const dot = fileName.lastIndexOf('.')
   return dot > 0 ? fileName.slice(0, dot) : fileName
+}
+
+/** `YYYYMMDD_HHmmss`, local time — compact and sortable, no characters that look out of
+ * place inside an underscore-joined id. Seconds resolution is enough: this is only ever
+ * regenerated once per distinct source configuration (see suggestedName's own
+ * lastSuggestedNameBase tracking below), never on every render, so two diffs created back
+ * to back from the same sources still each get their own real creation time. */
+function formatNameTimestamp(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
 }
 
 /** A row is "complete" once both dropdowns are set — only then does it count toward
@@ -85,10 +95,26 @@ export function DiffSourcePane() {
     setSelectedFields(new Set(commonFields))
   }
 
-  const suggestedName =
+  // sourceRows.length - 1: reference count only, not base+references — the base is always
+  // exactly one of them, so counting it too would be redundant and just confuse "how many
+  // sources is this diffing" with "how many things disagree with the base."
+  const suggestedNameBase =
     allRowsComplete && !hasDuplicatePair
-      ? `diff_nsrc_${sourceRows.length}__${selections[0].category}_${stripExtension(filesById[selections[0].fileId].csvFileName)}`
+      ? `diff_nrefs${sourceRows.length - 1}__${selections[0].category}_${stripExtension(filesById[selections[0].fileId].csvFileName)}`
       : ''
+
+  // The timestamp suffix is only regenerated when the base actually changes (same
+  // reset-during-render pattern as selectedFields/lastCommonFieldsKey above) — recomputing
+  // it from `new Date()` on every render would make suggestedName differ from `name` on
+  // every render too, which'd fight setName below forever instead of settling.
+  const [lastSuggestedNameBase, setLastSuggestedNameBase] = useState(suggestedNameBase)
+  const [nameTimestamp, setNameTimestamp] = useState(() => formatNameTimestamp(new Date()))
+  if (suggestedNameBase !== lastSuggestedNameBase) {
+    setLastSuggestedNameBase(suggestedNameBase)
+    setNameTimestamp(formatNameTimestamp(new Date()))
+  }
+
+  const suggestedName = suggestedNameBase ? `${suggestedNameBase}__${nameTimestamp}` : ''
   if (!nameTouched && name !== suggestedName) setName(suggestedName)
 
   const canCreate = allRowsComplete && !hasDuplicatePair && sourceRows.length >= 2 && name.trim() !== ''
