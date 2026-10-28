@@ -211,10 +211,16 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
 
   const markerGroups = useMemo(() => groupMarkers(markers), [markers])
 
-  const { windowStart, windowEnd } = useMemo(
-    () => computeTimelineWindow([...markers.map((marker) => marker.time), resolvedStart, resolvedEnd]),
-    [markers, resolvedStart, resolvedEnd],
-  )
+  // Derived purely from the source markers, never from resolvedStart/resolvedEnd — the
+  // resolved span can only ever be dragged/clicked onto an existing marker (see
+  // snapTo/handleMarkerClick) and starts out at the base event's own span, which is itself
+  // always one of the markers (the 'base' source's own start/end — see computeDiff.ts's
+  // makeDiffEvent), so it's always within the markers' own range by construction and never
+  // needs to independently widen the window. Keeping it out of this computation also means
+  // the window can never balloon into a nonsensical span if these two pieces of state are
+  // ever momentarily out of step with each other for one render (e.g. across a Commit that
+  // both resolves the current event and navigates to the next one in the same tick).
+  const { windowStart, windowEnd } = useMemo(() => computeTimelineWindow(markers.map((marker) => marker.time)), [markers])
 
   const windowSpan = windowEnd - windowStart
   // zoom 1 = the content exactly fills the viewport (today's un-zoomable behavior); above
