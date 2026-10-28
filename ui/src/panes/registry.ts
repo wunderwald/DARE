@@ -11,6 +11,7 @@ import { DataSheetPane } from '../components/DataSheetPane/DataSheetPane'
 import { IOPane } from '../components/IOPane/IOPane'
 import { DiffSourcePane } from '../components/DiffSourcePane/DiffSourcePane'
 import { DiffResolverPane } from '../components/DiffResolverPane/DiffResolverPane'
+import { DiffMergePane } from '../components/DiffMergePane/DiffMergePane'
 
 /** MIME type used to identify an "add pane" drag started from the View menu. */
 export const PANE_DRAG_MIME_TYPE = 'application/x-dare-pane'
@@ -105,6 +106,16 @@ export const paneRegistry: PaneDefinition[] = [
     singleton: false,
     readOnly: false,
     render: DiffResolverPane,
+  },
+  {
+    component: 'diffMerge',
+    paneId: 'pane-diff-merge',
+    title: 'Diff Merge',
+    icon: 'diffMerge',
+    removable: true,
+    singleton: false,
+    readOnly: false,
+    render: DiffMergePane,
   },
   {
     component: 'spectrogram',

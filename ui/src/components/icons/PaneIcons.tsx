@@ -135,6 +135,20 @@ function DiffResolverIcon(props: IconProps) {
   )
 }
 
+// Two separate tracks (data lane, resolve lane) converging into one — a plain funnel/merge
+// glyph, same spirit as a git-merge icon.
+function DiffMergeIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="6" cy="5" r="1.8" />
+      <circle cx="6" cy="15" r="1.8" />
+      <circle cx="14" cy="10" r="1.8" />
+      <path d="M6 6.8v2.2a4 4 0 0 0 4 4h2.3" />
+      <path d="M6 13.2v-2.2" />
+    </svg>
+  )
+}
+
 export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Element> = {
   grid: GridIcon,
   notes: NotesIcon,
@@ -147,4 +161,5 @@ export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Ele
   io: IOIcon,
   diffSource: DiffSourceIcon,
   diffResolver: DiffResolverIcon,
+  diffMerge: DiffMergeIcon,
 }
