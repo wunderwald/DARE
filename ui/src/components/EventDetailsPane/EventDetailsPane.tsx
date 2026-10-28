@@ -335,10 +335,37 @@ function LaneDetails({ fileId, file, lane }: { fileId: string; file: LoadedFile;
 const EMPTY_DIFF_EVENTS: GenericEvent[] = []
 
 function diffReasonLabel(reason: string): string {
-  if (reason === 'missing') return 'Missing in a reference'
+  if (reason === 'missing') return 'Missing'
   if (reason === 'name') return 'Name'
   if (reason === 'duration') return 'Duration'
   return reason
+}
+
+/** Splits a diff event's flat, multi-reason opinions list back out into one group per
+ * reason (first-seen order) — a bundled event's `diffOpinions` spans every reason it was
+ * raised for at once (see computeDiff.ts), so each reason's own histogram/chart below only
+ * ever sees its own slice. */
+function groupOpinionsByReason(opinions: DiffOpinion[]): Array<[string, DiffOpinion[]]> {
+  const groups = new Map<string, DiffOpinion[]>()
+  for (const opinion of opinions) {
+    const group = groups.get(opinion.reason)
+    if (group) group.push(opinion)
+    else groups.set(opinion.reason, [opinion])
+  }
+  return [...groups.entries()]
+}
+
+/** One opinion per unique source (role + file), regardless of how many reasons that source
+ * contributed an opinion to — a source's own underlying event is the same no matter which
+ * reason(s) flagged it, so the Source Events list below shows it once rather than once per
+ * reason. */
+function uniqueSourceOpinions(opinions: DiffOpinion[]): DiffOpinion[] {
+  const seen = new Map<string, DiffOpinion>()
+  for (const opinion of opinions) {
+    const key = `${opinion.role}:${opinion.sourceFileId}`
+    if (!seen.has(key)) seen.set(key, opinion)
+  }
+  return [...seen.values()]
 }
 
 /** Buckets opinions by their own value (a `null` value — the "missing" reason's absent
@@ -381,26 +408,27 @@ function OpinionHistogram({ title, opinions }: { title: string; opinions: DiffOp
   )
 }
 
-/** Distribution of a diff event's opinions, three ways — matches the three-histogram
- * layout described for every diff reason except `duration` (see DurationStackChart). */
+/** Distribution of one reason's own opinions, three ways — matches the three-histogram
+ * layout described for every diff reason except `duration` (see DurationStackChart). Not
+ * self-wrapped in a titled group — the caller (DiffLaneDetails) titles each reason's own
+ * block, since a bundled diff event can show several of these side by side. */
 function OpinionHistograms({ opinions }: { opinions: DiffOpinion[] }) {
   const aiOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'ai-generated'), [opinions])
   const humanOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'human-made'), [opinions])
   return (
-    <div className="event-details__group">
-      <div className="event-details__group-title">Opinions</div>
+    <>
       <OpinionHistogram title="All sources" opinions={opinions} />
       <OpinionHistogram title="AI-generated" opinions={aiOpinions} />
       <OpinionHistogram title="Human-made" opinions={humanOpinions} />
-    </div>
+    </>
   )
 }
 
-/** A `duration`-reason diff event's opinions as one bar per source, length proportional to
- * that source's own duration value, labeled/colored by AI vs human provenance — "a mini
- * timeline with stacked durations" per the spec, rows rather than a literal shared time
- * axis (the sources' durations aren't positioned in real time relative to each other, just
- * compared by length). */
+/** A `duration` reason's own opinions as one bar per source, length proportional to that
+ * source's own duration value, labeled/colored by AI vs human provenance — "a mini timeline
+ * with stacked durations" per the spec, rows rather than a literal shared time axis (the
+ * sources' durations aren't positioned in real time relative to each other, just compared
+ * by length). Not self-wrapped in a titled group — same reasoning as OpinionHistograms. */
 function DurationStackChart({ opinions }: { opinions: DiffOpinion[] }) {
   const rows = useMemo(
     () =>
@@ -412,31 +440,28 @@ function DurationStackChart({ opinions }: { opinions: DiffOpinion[] }) {
   )
   const max = Math.max(1e-6, ...rows.map((row) => row.durationS))
   return (
-    <div className="event-details__group">
-      <div className="event-details__group-title">Durations</div>
-      <div className="event-details__duration-chart">
-        {rows.map((row, index) => (
-          <div key={index} className="event-details__duration-row">
-            <span
-              className={`event-details__duration-label event-details__duration-label--${
+    <div className="event-details__duration-chart">
+      {rows.map((row, index) => (
+        <div key={index} className="event-details__duration-row">
+          <span
+            className={`event-details__duration-label event-details__duration-label--${
+              row.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
+            }`}
+            title={row.sourceFileName}
+          >
+            {row.sourceFileName}
+          </span>
+          <div className="event-details__duration-track">
+            <div
+              className={`event-details__duration-fill event-details__duration-fill--${
                 row.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
               }`}
-              title={row.sourceFileName}
-            >
-              {row.sourceFileName}
-            </span>
-            <div className="event-details__duration-track">
-              <div
-                className={`event-details__duration-fill event-details__duration-fill--${
-                  row.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
-                }`}
-                style={{ width: `${(row.durationS / max) * 100}%` }}
-              />
-            </div>
-            <span className="event-details__duration-value">{row.durationS.toFixed(2)}s</span>
+              style={{ width: `${(row.durationS / max) * 100}%` }}
+            />
           </div>
-        ))}
-      </div>
+          <span className="event-details__duration-value">{row.durationS.toFixed(2)}s</span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -502,10 +527,11 @@ function SourceEventsList({ opinions }: { opinions: DiffOpinion[] }) {
 
 /** A computed diff event's details — no categorical field list, no numerical sparklines,
  * no Validation section (there's nothing to annotate on data that's itself derived), just
- * the diff reason plus its opinions' distribution. A separate component (not a branch
- * inside LaneDetails) so switching between a diff file and a real file never changes which
- * hooks run for the same component instance — see where this is chosen in
- * EventDetailsPane below. */
+ * every reason its base occurrence was flagged for (a bundled event can have more than
+ * one — see computeDiff.ts) and each one's own opinions' distribution. A separate
+ * component (not a branch inside LaneDetails) so switching between a diff file and a real
+ * file never changes which hooks run for the same component instance — see where this is
+ * chosen in EventDetailsPane below. */
 function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) {
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const events = file.behaviourLanes[lane] ?? EMPTY_DIFF_EVENTS
@@ -516,13 +542,16 @@ function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) 
   }
 
   const opinions = event.diffOpinions ?? []
+  const reasonGroups = groupOpinionsByReason(opinions)
 
   return (
     <div className="event-details__content">
       <div className="event-details__group">
         <div className="event-details__group-title">Diff</div>
         <div className="event-details__row">
-          <span className="event-details__value">Reason: {diffReasonLabel(event.key)}</span>
+          <span className="event-details__value">
+            {reasonGroups.length === 1 ? 'Reason' : 'Reasons'}: {reasonGroups.map(([reason]) => diffReasonLabel(reason)).join(', ')}
+          </span>
         </div>
         <div className="event-details__field">
           <span className="event-details__label">Range</span>
@@ -532,9 +561,14 @@ function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) 
         </div>
       </div>
 
-      {event.key === 'duration' ? <DurationStackChart opinions={opinions} /> : <OpinionHistograms opinions={opinions} />}
+      {reasonGroups.map(([reason, reasonOpinions]) => (
+        <div key={reason} className="event-details__group">
+          <div className="event-details__group-title">{diffReasonLabel(reason)}</div>
+          {reason === 'duration' ? <DurationStackChart opinions={reasonOpinions} /> : <OpinionHistograms opinions={reasonOpinions} />}
+        </div>
+      ))}
 
-      <SourceEventsList opinions={opinions} />
+      <SourceEventsList opinions={uniqueSourceOpinions(opinions)} />
     </div>
   )
 }

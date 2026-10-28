@@ -50,6 +50,7 @@ function findBestOverlap(target: RangedEvent, candidates: GenericEvent[]): Gener
 }
 
 function toOpinion(
+  reason: string,
   role: DiffOpinion['role'],
   selection: DiffSourceSelection,
   value: string | null,
@@ -58,6 +59,7 @@ function toOpinion(
 ): DiffOpinion {
   const file = filesById[selection.fileId]
   return {
+    reason,
     value,
     sourceFileId: selection.fileId,
     sourceFileName: file.csvFileName,
@@ -67,7 +69,7 @@ function toOpinion(
   }
 }
 
-function makeDiffEvent(reason: string, span: RangedEvent, opinions: DiffOpinion[]): GenericEvent {
+function makeDiffEvent(label: string, span: RangedEvent, opinions: DiffOpinion[]): GenericEvent {
   return {
     id: crypto.randomUUID(),
     start: span.start,
@@ -77,7 +79,7 @@ function makeDiffEvent(reason: string, span: RangedEvent, opinions: DiffOpinion[
     // frameEnd directly.
     frameStart: 0,
     frameEnd: 0,
-    key: reason,
+    key: label,
     // Unused — diffOpinions carries the real per-source payload instead.
     categorical: {},
     edited: false,
@@ -105,33 +107,28 @@ interface Participant {
 
 /**
  * For each base event, finds each reference's greatest-overlap counterpart (or none), then
- * emits one diff event per way the participants disagree:
- * - `missing`: any reference with no overlapping event at all, bundled into one diff event
- *   (opinions: the base as "present", each missing reference as `null`).
+ * bundles every way the participants disagree into a single diff event (one event per base
+ * occurrence, not one per reason) — its `diffOpinions` spans every differing reason's
+ * participants at once, filterable by `.reason`:
+ * - `missing`: any reference with no overlapping event at all (opinions: the base as
+ *   "present", each missing reference as `null`).
  * - `name` / `duration` / each selected field: evaluated only among the base + whichever
  *   references DID find a match — a missing reference contributes only to `missing`.
+ * No event is emitted at all if every reason agrees. The event's own `key` is a joined
+ * summary of its reasons (e.g. "name + duration") — enough for the existing generic
+ * key-based coloring/labels (Timeline, Data Sheet) to keep working unchanged.
  *
- * Every emitted diff event's own span is the base event's own `[start, end]`, not a union
- * with its matched references — several base events that fragment one longer reference
- * event (e.g. a brief metadata blip splitting an otherwise-continuous bout) each stay at
- * their own distinct position instead of collapsing onto one shared, reference-dominated
- * span. Each opinion still carries its own source's full real event (see DiffOpinion.
- * sourceEvent), so nothing about the references' own actual spans is lost.
- *
- * Grouped into one lane per reason (`name`, `duration`, `missing`, or a field name) rather
- * than one flat list: a base event that disagrees in more than one way at once would
- * otherwise put two diff events at the exact same span in the same lane, and only one of
- * them is ever resolvable as "the" active event there at a given time — separate lanes
- * means both stay independently visible/selectable instead of silently shadowing each
- * other.
+ * Its span is the base event's own `[start, end]`, not a union with its matched references
+ * — several base events that fragment one longer reference event (e.g. a brief metadata
+ * blip splitting an otherwise-continuous bout) each stay at their own distinct position
+ * instead of collapsing onto one shared, reference-dominated span. Each opinion still
+ * carries its own source's full real event (see DiffOpinion.sourceEvent), so nothing about
+ * the references' own actual spans is lost.
  */
-export function buildDiffEvents(options: BuildDiffOptions): Record<string, GenericEvent[]> {
+export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
   const { base, references, selectedFields, toleranceS, filesById } = options
   const baseEvents = filesById[base.fileId]?.behaviourLanes[base.category] ?? []
-  const lanes: Record<string, GenericEvent[]> = {}
-  const emit = (reason: string, span: RangedEvent, opinions: DiffOpinion[]) => {
-    ;(lanes[reason] ??= []).push(makeDiffEvent(reason, span, opinions))
-  }
+  const result: GenericEvent[] = []
 
   for (const baseEvent of baseEvents) {
     const matchedParticipants: Participant[] = []
@@ -147,50 +144,45 @@ export function buildDiffEvents(options: BuildDiffOptions): Record<string, Gener
     const baseParticipant: Participant = { role: 'base', selection: base, event: baseEvent }
     const participants = [baseParticipant, ...matchedParticipants]
 
+    const reasons: string[] = []
+    const opinions: DiffOpinion[] = []
+
     if (missingReferences.length > 0) {
-      const opinions: DiffOpinion[] = [
-        toOpinion('base', base, 'present', baseEvent, filesById),
-        ...missingReferences.map((selection) => toOpinion('reference', selection, null, null, filesById)),
-      ]
-      emit('missing', baseEvent, opinions)
+      reasons.push('missing')
+      opinions.push(toOpinion('missing', 'base', base, 'present', baseEvent, filesById))
+      for (const selection of missingReferences) opinions.push(toOpinion('missing', 'reference', selection, null, null, filesById))
     }
 
     // Nothing else to compare name/duration/fields against once every reference is missing.
-    if (matchedParticipants.length === 0) continue
+    if (matchedParticipants.length > 0) {
+      const names = participants.map((p) => p.event.key.trim())
+      if (new Set(names).size > 1) {
+        reasons.push('name')
+        for (const p of participants) opinions.push(toOpinion('name', p.role, p.selection, p.event.key, p.event, filesById))
+      }
 
-    // Anchored to the base event's own span, not a union with the matched references —
-    // several base events that each happen to overlap the same (possibly much longer)
-    // reference event stay visually distinct at their own real positions instead of all
-    // collapsing onto one shared, reference-dominated span. Each reference's own actual
-    // span is still fully available via its opinion's sourceEvent (see EventDetailsPane's
-    // Source Events list) for resolving later.
-    const span: RangedEvent = baseEvent
+      const durations = participants.map((p) => p.event.end - p.event.start)
+      if (Math.max(...durations) - Math.min(...durations) > toleranceS) {
+        reasons.push('duration')
+        for (const p of participants) {
+          opinions.push(toOpinion('duration', p.role, p.selection, String(p.event.end - p.event.start), p.event, filesById))
+        }
+      }
 
-    const names = participants.map((p) => p.event.key.trim())
-    if (new Set(names).size > 1) {
-      emit('name', span, participants.map((p) => toOpinion(p.role, p.selection, p.event.key, p.event, filesById)))
-    }
-
-    const durations = participants.map((p) => p.event.end - p.event.start)
-    if (Math.max(...durations) - Math.min(...durations) > toleranceS) {
-      emit(
-        'duration',
-        span,
-        participants.map((p) => toOpinion(p.role, p.selection, String(p.event.end - p.event.start), p.event, filesById)),
-      )
-    }
-
-    for (const field of selectedFields) {
-      const values = participants.map((p) => p.event.categorical[field] ?? '')
-      if (new Set(values).size > 1) {
-        emit(
-          field,
-          span,
-          participants.map((p) => toOpinion(p.role, p.selection, p.event.categorical[field] ?? '', p.event, filesById)),
-        )
+      for (const field of selectedFields) {
+        const values = participants.map((p) => p.event.categorical[field] ?? '')
+        if (new Set(values).size > 1) {
+          reasons.push(field)
+          for (const p of participants) {
+            opinions.push(toOpinion(field, p.role, p.selection, p.event.categorical[field] ?? '', p.event, filesById))
+          }
+        }
       }
     }
+
+    if (reasons.length === 0) continue
+    result.push(makeDiffEvent(reasons.join(' + '), baseEvent, opinions))
   }
 
-  return lanes
+  return result
 }

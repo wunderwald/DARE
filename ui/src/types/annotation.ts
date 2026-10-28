@@ -78,8 +78,9 @@ export interface GenericEvent {
   valid: boolean | null
   validationNote: string
   /** Present only on a diff-lane event (see computeDiff.ts) — absent on every ordinary
-   * imported event. `key` holds the diff reason ('name' | 'duration' | a metadata field
-   * name | 'missing'); this is the per-source value distribution behind it. */
+   * imported event. `key` is a joined summary of every reason this event was raised for
+   * ('name' | 'duration' | a metadata field name | 'missing', e.g. "name + duration");
+   * `diffOpinions` is the full per-source, per-reason value distribution behind it. */
   diffOpinions?: DiffOpinion[]
 }
 
@@ -91,10 +92,14 @@ export interface FileTags {
   provenance: ProvenanceTag
 }
 
-/** One source's value for a diffed field (name/duration/a categorical column), carried by a
- * diff event — see computeDiff.ts. `value` is null only for the `missing` reason's entries
- * (a reference with no corresponding event at all). */
+/** One source's value for one reason a diff event was raised ('name' | 'duration' |
+ * 'missing' | a compared field name), carried by a diff event — see computeDiff.ts. A
+ * single diff event bundles every reason its base occurrence disagreed on, so its
+ * `diffOpinions` spans multiple reasons at once (filter/group by `reason` to isolate one).
+ * `value` is null only for the `missing` reason's entries (a reference with no
+ * corresponding event at all). */
 export interface DiffOpinion {
+  reason: string
   value: string | null
   sourceFileId: string
   sourceFileName: string
