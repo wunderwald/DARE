@@ -7,7 +7,6 @@ import type { GenericEvent, LoadedFile } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
-import type { DiffOpinion } from '../../types/annotation'
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
@@ -161,7 +160,20 @@ function Sparkline({ title, values, centerOffset, color }: SparklineProps) {
  * to resolve which file's data to show. Range editing (previously behaviour-only) is now
  * available for both lanes, since resizeEventEdge is generic across lanes in the store
  * already. */
-function LaneDetails({ fileId, file, lane }: { fileId: string; file: LoadedFile; lane: EventLane }) {
+function LaneDetails({
+  fileId,
+  file,
+  lane,
+  readOnly = false,
+}: {
+  fileId: string
+  file: LoadedFile
+  lane: EventLane
+  /** True for a resolve-file event — structurally an ordinary event (real categorical
+   * data, unlike a diff event), but "like diff events — read-only": no Validation section,
+   * no range editing. */
+  readOnly?: boolean
+}) {
   const setEventValidation = useTimelineStore((state) => state.setEventValidation)
   const setEventNote = useTimelineStore((state) => state.setEventNote)
   const resizeEventEdge = useTimelineStore((state) => state.resizeEventEdge)
@@ -276,14 +288,16 @@ function LaneDetails({ fileId, file, lane }: { fileId: string; file: LoadedFile;
           ) : (
             <span className="event-details__range-display">
               {formatTime(event.start)} – {formatTime(event.end)}
-              <button
-                type="button"
-                className="event-details__pen-button"
-                onClick={handleStartEditingRange}
-                title="Edit start/end time"
-              >
-                <PenIcon />
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="event-details__pen-button"
+                  onClick={handleStartEditingRange}
+                  title="Edit start/end time"
+                >
+                  <PenIcon />
+                </button>
+              )}
             </span>
           )}
         </div>
@@ -318,13 +332,15 @@ function LaneDetails({ fileId, file, lane }: { fileId: string; file: LoadedFile;
         </div>
       )}
 
-      <ValidationSection
-        eventId={event.id}
-        valid={event.valid}
-        note={event.validationNote}
-        onSetValidation={(eventId, valid) => setEventValidation(fileId, lane, eventId, valid)}
-        onSetNote={(eventId, note) => setEventNote(fileId, lane, eventId, note)}
-      />
+      {!readOnly && (
+        <ValidationSection
+          eventId={event.id}
+          valid={event.valid}
+          note={event.validationNote}
+          onSetValidation={(eventId, valid) => setEventValidation(fileId, lane, eventId, valid)}
+          onSetNote={(eventId, note) => setEventNote(fileId, lane, eventId, note)}
+        />
+      )}
     </div>
   )
 }
@@ -341,197 +357,12 @@ function diffReasonLabel(reason: string): string {
   return reason
 }
 
-/** Splits a diff event's flat, multi-reason opinions list back out into one group per
- * reason (first-seen order) — a bundled event's `diffOpinions` spans every reason it was
- * raised for at once (see computeDiff.ts), so each reason's own histogram/chart below only
- * ever sees its own slice. */
-function groupOpinionsByReason(opinions: DiffOpinion[]): Array<[string, DiffOpinion[]]> {
-  const groups = new Map<string, DiffOpinion[]>()
-  for (const opinion of opinions) {
-    const group = groups.get(opinion.reason)
-    if (group) group.push(opinion)
-    else groups.set(opinion.reason, [opinion])
-  }
-  return [...groups.entries()]
-}
-
-/** One opinion per unique source (role + file), regardless of how many reasons that source
- * contributed an opinion to — a source's own underlying event is the same no matter which
- * reason(s) flagged it, so the Source Events list below shows it once rather than once per
- * reason. */
-function uniqueSourceOpinions(opinions: DiffOpinion[]): DiffOpinion[] {
-  const seen = new Map<string, DiffOpinion>()
-  for (const opinion of opinions) {
-    const key = `${opinion.role}:${opinion.sourceFileId}`
-    if (!seen.has(key)) seen.set(key, opinion)
-  }
-  return [...seen.values()]
-}
-
-/** Buckets opinions by their own value (a `null` value — the "missing" reason's absent
- * references — gets its own bucket rather than being dropped), in first-seen order. */
-function groupOpinionCounts(opinions: DiffOpinion[]): Array<[string, number]> {
-  const counts = new Map<string, number>()
-  for (const opinion of opinions) {
-    const bucket = opinion.value ?? '— missing —'
-    counts.set(bucket, (counts.get(bucket) ?? 0) + 1)
-  }
-  return [...counts.entries()]
-}
-
-/** One small hand-rolled bar chart — same reasoning as Sparkline above, no charting library
- * needed for a handful of bars. */
-function OpinionHistogram({ title, opinions }: { title: string; opinions: DiffOpinion[] }) {
-  const entries = useMemo(() => groupOpinionCounts(opinions), [opinions])
-  const max = Math.max(1, ...entries.map(([, count]) => count))
-  return (
-    <div className="event-details__histogram">
-      <div className="event-details__histogram-title">
-        {title} <span className="event-details__histogram-total">({opinions.length})</span>
-      </div>
-      {entries.length === 0 ? (
-        <div className="event-details__histogram-empty">No data</div>
-      ) : (
-        <div className="event-details__histogram-bars">
-          {entries.map(([value, count]) => (
-            <div key={value} className="event-details__histogram-bar-row">
-              <span className="event-details__histogram-bar-label">{value}</span>
-              <div className="event-details__histogram-bar-track">
-                <div className="event-details__histogram-bar-fill" style={{ width: `${(count / max) * 100}%` }} />
-              </div>
-              <span className="event-details__histogram-bar-count">{count}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Distribution of one reason's own opinions, three ways — matches the three-histogram
- * layout described for every diff reason except `duration` (see DurationStackChart). Not
- * self-wrapped in a titled group — the caller (DiffLaneDetails) titles each reason's own
- * block, since a bundled diff event can show several of these side by side. */
-function OpinionHistograms({ opinions }: { opinions: DiffOpinion[] }) {
-  const aiOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'ai-generated'), [opinions])
-  const humanOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'human-made'), [opinions])
-  return (
-    <>
-      <OpinionHistogram title="All sources" opinions={opinions} />
-      <OpinionHistogram title="AI-generated" opinions={aiOpinions} />
-      <OpinionHistogram title="Human-made" opinions={humanOpinions} />
-    </>
-  )
-}
-
-/** A `duration` reason's own opinions as one bar per source, length proportional to that
- * source's own duration value, labeled/colored by AI vs human provenance — "a mini timeline
- * with stacked durations" per the spec, rows rather than a literal shared time axis (the
- * sources' durations aren't positioned in real time relative to each other, just compared
- * by length). Not self-wrapped in a titled group — same reasoning as OpinionHistograms. */
-function DurationStackChart({ opinions }: { opinions: DiffOpinion[] }) {
-  const rows = useMemo(
-    () =>
-      opinions
-        .filter((opinion): opinion is DiffOpinion & { value: string } => opinion.value !== null)
-        .map((opinion) => ({ ...opinion, durationS: Number(opinion.value) }))
-        .sort((a, b) => b.durationS - a.durationS),
-    [opinions],
-  )
-  const max = Math.max(1e-6, ...rows.map((row) => row.durationS))
-  return (
-    <div className="event-details__duration-chart">
-      {rows.map((row, index) => (
-        <div key={index} className="event-details__duration-row">
-          <span
-            className={`event-details__duration-label event-details__duration-label--${
-              row.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
-            }`}
-            title={row.sourceFileName}
-          >
-            {row.sourceFileName}
-          </span>
-          <div className="event-details__duration-track">
-            <div
-              className={`event-details__duration-fill event-details__duration-fill--${
-                row.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
-              }`}
-              style={{ width: `${(row.durationS / max) * 100}%` }}
-            />
-          </div>
-          <span className="event-details__duration-value">{row.durationS.toFixed(2)}s</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** Every participant's own underlying event — not just the single field being diffed — so
- * it's clear exactly what each source actually annotated (e.g. why several diff events can
- * share almost the same displayed range: distinct base events that each happened to match
- * the same long reference event). */
-function SourceEventsList({ opinions }: { opinions: DiffOpinion[] }) {
-  return (
-    <div className="event-details__group">
-      <div className="event-details__group-title">Source Events</div>
-      <div className="event-details__source-events">
-        {opinions.map((opinion, index) => (
-          <div key={index} className="event-details__source-event">
-            <div className="event-details__source-event-header">
-              <span
-                className={`event-details__source-event-role event-details__source-event-role--${opinion.role}`}
-              >
-                {opinion.role === 'base' ? 'Base' : 'Reference'}
-              </span>
-              <span className="event-details__source-event-file" title={opinion.sourceFileName}>
-                {opinion.sourceFileName}
-              </span>
-              <span
-                className={`event-details__source-event-provenance event-details__source-event-provenance--${
-                  opinion.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
-                }`}
-              >
-                {opinion.sourceProvenance === 'ai-generated' ? 'AI' : 'Human'}
-              </span>
-            </div>
-            {opinion.sourceEvent ? (
-              <>
-                <div className="event-details__field">
-                  <span className="event-details__label">Name</span>
-                  <span className="event-details__value">{opinion.sourceEvent.key}</span>
-                </div>
-                <div className="event-details__field">
-                  <span className="event-details__label">Range</span>
-                  <span className="event-details__value">
-                    {formatTime(opinion.sourceEvent.start)} – {formatTime(opinion.sourceEvent.end)}
-                  </span>
-                </div>
-                {Object.entries(opinion.sourceEvent.categorical)
-                  .filter(([, value]) => value !== '')
-                  .map(([column, value]) => (
-                    <div className="event-details__field" key={column}>
-                      <span className="event-details__label">{column}</span>
-                      <span className="event-details__value">{value}</span>
-                    </div>
-                  ))}
-              </>
-            ) : (
-              <div className="event-details__source-event-missing">No corresponding event found</div>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** A computed diff event's details — no categorical field list, no numerical sparklines,
- * no Validation section (there's nothing to annotate on data that's itself derived), just
- * every reason its base occurrence was flagged for (a bundled event can have more than
- * one — see computeDiff.ts) and each one's own opinions' distribution. A separate
- * component (not a branch inside LaneDetails) so switching between a diff file and a real
- * file never changes which hooks run for the same component instance — see where this is
- * chosen in EventDetailsPane below. */
+/** A computed diff event's details — minimal by design: which reason(s) this base
+ * occurrence was flagged for and its range, nothing else. The full opinion distributions,
+ * source events, and the actual resolving UI live entirely in Diff Resolver now. A
+ * separate component (not a branch inside LaneDetails) so switching between a diff file and
+ * a real file never changes which hooks run for the same component instance — see where
+ * this is chosen in EventDetailsPane below. */
 function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) {
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const events = file.behaviourLanes[lane] ?? EMPTY_DIFF_EVENTS
@@ -541,8 +372,7 @@ function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) 
     return <div className="event-details__placeholder">No {laneDisplayLabel(lane)} event at the current time</div>
   }
 
-  const opinions = event.diffOpinions ?? []
-  const reasonGroups = groupOpinionsByReason(opinions)
+  const reasons = [...new Set((event.diffOpinions ?? []).map((opinion) => opinion.reason))]
 
   return (
     <div className="event-details__content">
@@ -550,7 +380,7 @@ function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) 
         <div className="event-details__group-title">Diff</div>
         <div className="event-details__row">
           <span className="event-details__value">
-            {reasonGroups.length === 1 ? 'Reason' : 'Reasons'}: {reasonGroups.map(([reason]) => diffReasonLabel(reason)).join(', ')}
+            {reasons.length === 1 ? 'Reason' : 'Reasons'}: {reasons.map(diffReasonLabel).join(', ')}
           </span>
         </div>
         <div className="event-details__field">
@@ -560,15 +390,6 @@ function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) 
           </span>
         </div>
       </div>
-
-      {reasonGroups.map(([reason, reasonOpinions]) => (
-        <div key={reason} className="event-details__group">
-          <div className="event-details__group-title">{diffReasonLabel(reason)}</div>
-          {reason === 'duration' ? <DurationStackChart opinions={reasonOpinions} /> : <OpinionHistograms opinions={reasonOpinions} />}
-        </div>
-      ))}
-
-      <SourceEventsList opinions={uniqueSourceOpinions(opinions)} />
     </div>
   )
 }
@@ -636,7 +457,12 @@ export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
       {selectedFile.diffInfo !== undefined ? (
         <DiffLaneDetails file={selectedFile} lane={selectedLane} />
       ) : (
-        <LaneDetails fileId={selectedFileId} file={selectedFile} lane={selectedLane} />
+        <LaneDetails
+          fileId={selectedFileId}
+          file={selectedFile}
+          lane={selectedLane}
+          readOnly={selectedFile.resolveInfo !== undefined}
+        />
       )}
     </div>
   )
