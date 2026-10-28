@@ -137,147 +137,156 @@ export function DiffSourcePane() {
 
   return (
     <div className="diff-source-pane">
-      <div className="diff-source-pane__section">
-        <div className="diff-source-pane__section-label">Sources</div>
-        <div className="diff-source-pane__rows">
-          {sourceRows.map((row, index) => {
-            const categories = row.fileId ? Object.keys(filesById[row.fileId]?.behaviourLanes ?? {}) : []
-            return (
-              <div key={index} className="diff-source-pane__row">
-                <span className={index === 0 ? 'diff-source-pane__row-role diff-source-pane__row-role--base' : 'diff-source-pane__row-role'}>
-                  {index === 0 ? 'Base' : 'Reference'}
-                </span>
-                <select value={row.fileId ?? ''} onChange={(e) => handleFileChange(index, e.target.value)}>
-                  <option value="" disabled>
-                    Select file…
-                  </option>
-                  {fileOrder.map((fileId) => (
-                    <option key={fileId} value={fileId}>
-                      {filesById[fileId].csvFileName}
-                    </option>
-                  ))}
-                </select>
-                <select value={row.category ?? ''} onChange={(e) => handleCategoryChange(index, e.target.value)} disabled={!row.fileId}>
-                  <option value="" disabled>
-                    Select category…
-                  </option>
-                  {categories.map((category) => (
-                    <option key={category} value={category}>
-                      {laneDisplayLabel(category)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="diff-source-pane__row-remove"
-                  disabled={sourceRows.length <= 2}
-                  title="Remove this source"
-                  aria-label="Remove this source"
-                  onClick={() => handleRemoveRow(index)}
-                >
-                  ✕
-                </button>
-              </div>
-            )
-          })}
-        </div>
-        <button type="button" className="diff-source-pane__add-row" onClick={handleAddRow}>
-          <PlusIcon className="diff-source-pane__add-row-icon" />
-          Add source
-        </button>
-        {hasDuplicatePair && (
-          <div className="diff-source-pane__warning">Two sources point at the same file and category — pick a different one.</div>
-        )}
-      </div>
-
-      <div className="diff-source-pane__section">
-        <div className="diff-source-pane__section-label">Compared fields</div>
-        <div className="diff-source-pane__fields">
-          <label className="diff-source-pane__field-row">
-            <input type="checkbox" checked readOnly disabled />
-            Name
-          </label>
-          <label className="diff-source-pane__field-row">
-            <input type="checkbox" checked readOnly disabled />
-            Duration
-            <span className="diff-source-pane__tolerance">
-              tolerance
-              <input
-                type="number"
-                min={0}
-                step={0.01}
-                value={toleranceS}
-                onChange={(e) => setToleranceS(Math.max(0, Number(e.target.value) || 0))}
-              />
-              s
-            </span>
-          </label>
-          {commonFields.map((field) => (
-            <label key={field} className="diff-source-pane__field-row">
-              <input type="checkbox" checked={selectedFields.has(field)} onChange={() => toggleField(field)} />
-              {field}
-            </label>
-          ))}
-          {allRowsComplete && !hasDuplicatePair && commonFields.length === 0 && (
-            <div className="diff-source-pane__hint">No metadata fields are common to every selected source.</div>
-          )}
-        </div>
-      </div>
-
-      <div className="diff-source-pane__section">
-        <input
-          type="text"
-          className="diff-source-pane__name-input"
-          placeholder="Diff name…"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value)
-            setNameTouched(true)
-          }}
-        />
-        <button type="button" className="diff-source-pane__create-btn" disabled={createDisabled} onClick={handleCreate}>
-          Create Diff Events
-        </button>
-      </div>
-
-      <div className="diff-source-pane__section diff-source-pane__section--results">
-        <div className="diff-source-pane__section-label">Diff Results</div>
-        {diffFileIds.length === 0 ? (
-          <div className="diff-source-pane__results-empty">No diffs created yet</div>
-        ) : (
-          <div className="diff-source-pane__results">
-            {diffFileIds.map((fileId) => {
-              const file = filesById[fileId]
-              const info = file.diffInfo!
+      {/* The padding lives here, one level in from the scrolling root — Chromium doesn't
+          reliably include a scroll container's own bottom padding in its scrollable area,
+          so the last row ends up clipped right at the edge; a plain content wrapper inside
+          the scroller (whose own padding is just an ordinary child box) doesn't have that
+          problem. */}
+      <div className="diff-source-pane__content">
+        <div className="diff-source-pane__section">
+          <div className="diff-source-pane__section-label">Sources</div>
+          <div className="diff-source-pane__rows">
+            {sourceRows.map((row, index) => {
+              const categories = row.fileId ? Object.keys(filesById[row.fileId]?.behaviourLanes ?? {}) : []
               return (
-                <div key={fileId} className="diff-source-pane__result-row">
-                  <div className="diff-source-pane__result-group">
-                    <span className="diff-source-pane__result-name">{file.csvFileName}</span>
-                    <button
-                      type="button"
-                      className="diff-source-pane__result-delete"
-                      title="Delete this diff"
-                      aria-label="Delete this diff"
-                      onClick={() => unloadAnnotations(fileId)}
-                    >
-                      <TrashIcon />
-                    </button>
-                  </div>
-                  <div className="diff-source-pane__result-sources">
-                    <span className="diff-source-pane__result-base">
-                      Base: {info.base.fileName} — {laneDisplayLabel(info.base.category)}
-                    </span>
-                    {info.references.map((reference, i) => (
-                      <span key={i} className="diff-source-pane__result-reference">
-                        Ref: {reference.fileName} — {laneDisplayLabel(reference.category)}
-                      </span>
+                <div key={index} className="diff-source-pane__row">
+                  <span
+                    className={index === 0 ? 'diff-source-pane__row-role diff-source-pane__row-role--base' : 'diff-source-pane__row-role'}
+                  >
+                    {index === 0 ? 'Base' : 'Reference'}
+                  </span>
+                  <select value={row.fileId ?? ''} onChange={(e) => handleFileChange(index, e.target.value)}>
+                    <option value="" disabled>
+                      Select file…
+                    </option>
+                    {fileOrder.map((fileId) => (
+                      <option key={fileId} value={fileId}>
+                        {filesById[fileId].csvFileName}
+                      </option>
                     ))}
-                  </div>
+                  </select>
+                  <select value={row.category ?? ''} onChange={(e) => handleCategoryChange(index, e.target.value)} disabled={!row.fileId}>
+                    <option value="" disabled>
+                      Select category…
+                    </option>
+                    {categories.map((category) => (
+                      <option key={category} value={category}>
+                        {laneDisplayLabel(category)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="diff-source-pane__row-remove"
+                    disabled={sourceRows.length <= 2}
+                    title="Remove this source"
+                    aria-label="Remove this source"
+                    onClick={() => handleRemoveRow(index)}
+                  >
+                    ✕
+                  </button>
                 </div>
               )
             })}
           </div>
-        )}
+          <button type="button" className="diff-source-pane__add-row" onClick={handleAddRow}>
+            <PlusIcon className="diff-source-pane__add-row-icon" />
+            Add source
+          </button>
+          {hasDuplicatePair && (
+            <div className="diff-source-pane__warning">Two sources point at the same file and category — pick a different one.</div>
+          )}
+        </div>
+
+        <div className="diff-source-pane__section">
+          <div className="diff-source-pane__section-label">Compared fields</div>
+          <div className="diff-source-pane__fields">
+            <label className="diff-source-pane__field-row">
+              <input type="checkbox" checked readOnly disabled />
+              Name
+            </label>
+            <label className="diff-source-pane__field-row">
+              <input type="checkbox" checked readOnly disabled />
+              Duration
+              <span className="diff-source-pane__tolerance">
+                tolerance
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  value={toleranceS}
+                  onChange={(e) => setToleranceS(Math.max(0, Number(e.target.value) || 0))}
+                />
+                s
+              </span>
+            </label>
+            {commonFields.map((field) => (
+              <label key={field} className="diff-source-pane__field-row">
+                <input type="checkbox" checked={selectedFields.has(field)} onChange={() => toggleField(field)} />
+                {field}
+              </label>
+            ))}
+            {allRowsComplete && !hasDuplicatePair && commonFields.length === 0 && (
+              <div className="diff-source-pane__hint">No metadata fields are common to every selected source.</div>
+            )}
+          </div>
+        </div>
+
+        <div className="diff-source-pane__section">
+          <input
+            type="text"
+            className="diff-source-pane__name-input"
+            placeholder="Diff name…"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              setNameTouched(true)
+            }}
+          />
+          <button type="button" className="diff-source-pane__create-btn" disabled={createDisabled} onClick={handleCreate}>
+            Create Diff Events
+          </button>
+        </div>
+
+        <div className="diff-source-pane__section">
+          <div className="diff-source-pane__section-label">Diff Results</div>
+          {diffFileIds.length === 0 ? (
+            <div className="diff-source-pane__results-empty">No diffs created yet</div>
+          ) : (
+            <div className="diff-source-pane__results">
+              {diffFileIds.map((fileId) => {
+                const file = filesById[fileId]
+                const info = file.diffInfo!
+                return (
+                  <div key={fileId} className="diff-source-pane__result-row">
+                    <div className="diff-source-pane__result-group">
+                      <span className="diff-source-pane__result-name">{file.csvFileName}</span>
+                      <button
+                        type="button"
+                        className="diff-source-pane__result-delete"
+                        title="Delete this diff"
+                        aria-label="Delete this diff"
+                        onClick={() => unloadAnnotations(fileId)}
+                      >
+                        <TrashIcon />
+                      </button>
+                    </div>
+                    <div className="diff-source-pane__result-sources">
+                      <span className="diff-source-pane__result-base">
+                        Base: {info.base.fileName} — {laneDisplayLabel(info.base.category)}
+                      </span>
+                      {info.references.map((reference, i) => (
+                        <span key={i} className="diff-source-pane__result-reference">
+                          Ref: {reference.fileName} — {laneDisplayLabel(reference.category)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

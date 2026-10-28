@@ -2,14 +2,21 @@
    natural height, in order; the pane as a whole scrolls once that total exceeds the
    available height. No pinning, no section gets special treatment. */
 .io-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
   height: 100%;
-  padding: 14px;
   background: #1e1e1e;
   color: #d8d8d8;
   overflow-y: auto;
+}
+
+/* The padding lives on this inner wrapper, not on .io-pane itself — a scroll container's
+   own bottom padding isn't reliably included in its scrollable area (Chromium clips it
+   once content actually overflows), which cropped the last file row. An ordinary child
+   element's padding doesn't have that problem. */
+.io-pane__content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
 }
 
 .io-pane__section-label {

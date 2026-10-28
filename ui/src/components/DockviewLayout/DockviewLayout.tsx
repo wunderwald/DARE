@@ -66,6 +66,13 @@ interface PendingDrop {
   group: DockviewGroupPanel | undefined
 }
 
+/** How long a burst of DOM mutations must go quiet before the effect below actually calls
+ * api.layout() — long enough that continuous mutation (e.g. Data Sheet's virtualized rows
+ * swapping during playback) never fires it at all (the timer keeps resetting), short
+ * enough that it's unnoticeable after a one-off interaction (expanding a group, a file
+ * list growing) actually settles. */
+const RELAYOUT_SETTLE_MS = 120
+
 export function DockviewLayout() {
   const setActivePaneId = usePaneStore((state) => state.setActivePaneId)
   const setApi = useLayoutStore((state) => state.setApi)
@@ -76,6 +83,38 @@ export function DockviewLayout() {
   // 'drop' event actually fires (see the effect below) to know where to dock
   // the new pane.
   const pendingDropRef = useRef<PendingDrop | null>(null)
+  // dockview-core positions each panel's rendered content via its own internal overlay
+  // mechanism (`.dv-render-overlay`, see RenderContainer in dockview-core), whose geometry
+  // is only re-measured against its actual panel slot on dockview-recognised resize events
+  // — never just because a pane's OWN content grew taller (expanding a Timeline group,
+  // a file list gaining rows, …). That leaves the overlay — and so every pane's effective
+  // clip/scroll boundary — pinned to a stale box until something explicitly forces
+  // dockview to re-run its layout pass; a dockview-level resize (dragging a splitter) is
+  // exactly such an event, which is why that's always observed to "fix" it. This watches
+  // the whole dockview tree for DOM mutations and, once they settle, forces that same
+  // re-layout pass ourselves via the public `api.layout(width, height, true)` escape hatch
+  // (the `force` flag — dockview's own internal `forceRelayout()` does the same, at the
+  // same current size, but isn't exposed on the public API).
+  const dockviewRootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = dockviewRootRef.current
+    if (!root) return
+
+    let settleTimeoutId: number | undefined
+    const observer = new MutationObserver(() => {
+      window.clearTimeout(settleTimeoutId)
+      settleTimeoutId = window.setTimeout(() => {
+        const api = useLayoutStore.getState().api
+        if (api) api.layout(api.width, api.height, true)
+      }, RELAYOUT_SETTLE_MS)
+    })
+    observer.observe(root, { childList: true, subtree: true })
+
+    return () => {
+      window.clearTimeout(settleTimeoutId)
+      observer.disconnect()
+    }
+  }, [])
 
   const onReady = useCallback(
     (event: DockviewReadyEvent) => {
@@ -196,22 +235,24 @@ export function DockviewLayout() {
   }, [])
 
   return (
-    <DockviewReact
-      className="dockview-theme-dark"
-      components={components}
-      defaultTabComponent={tabComponent}
-      rightHeaderActionsComponent={rightHeaderActionsComponent}
-      getTabContextMenuItems={({ group, panel }) => {
-        const removable = (panel.params as PaneParams | undefined)?.removable ?? false
-        // Undocking is only offered from the main page; a group already
-        // popped out into its own window can only be dragged back in.
-        const base: BuiltInContextMenuItem[] =
-          group.api.location.type === 'popout'
-            ? ['float', 'separator', 'maximize']
-            : ['popout', 'float', 'separator', 'maximize']
-        return removable ? [...base, 'separator', 'close'] : base
-      }}
-      onReady={onReady}
-    />
+    <div ref={dockviewRootRef} style={{ height: '100%', width: '100%' }}>
+      <DockviewReact
+        className="dockview-theme-dark"
+        components={components}
+        defaultTabComponent={tabComponent}
+        rightHeaderActionsComponent={rightHeaderActionsComponent}
+        getTabContextMenuItems={({ group, panel }) => {
+          const removable = (panel.params as PaneParams | undefined)?.removable ?? false
+          // Undocking is only offered from the main page; a group already
+          // popped out into its own window can only be dragged back in.
+          const base: BuiltInContextMenuItem[] =
+            group.api.location.type === 'popout'
+              ? ['float', 'separator', 'maximize']
+              : ['popout', 'float', 'separator', 'maximize']
+          return removable ? [...base, 'separator', 'close'] : base
+        }}
+        onReady={onReady}
+      />
+    </div>
   )
 }

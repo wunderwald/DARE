@@ -163,145 +163,152 @@ export function IOPane() {
 
   return (
     <div className="io-pane">
-      <div className="io-pane__section">
-        <div className="io-pane__section-label">Import</div>
-        <div className="io-pane__row">
-          <button type="button" onClick={handlePickVideo}>
-            Open Video…
-          </button>
-          <span className="io-pane__filename">{videoFileName ?? 'No video loaded'}</span>
-          <input ref={videoFileInputRef} type="file" accept="video/*" hidden onChange={handleVideoChange} />
+      {/* The padding lives here, one level in from the scrolling root — Chromium doesn't
+          reliably include a scroll container's own bottom padding in its scrollable area,
+          so the last row ends up clipped right at the edge; a plain content wrapper inside
+          the scroller (whose own padding is just an ordinary child box) doesn't have that
+          problem. */}
+      <div className="io-pane__content">
+        <div className="io-pane__section">
+          <div className="io-pane__section-label">Import</div>
+          <div className="io-pane__row">
+            <button type="button" onClick={handlePickVideo}>
+              Open Video…
+            </button>
+            <span className="io-pane__filename">{videoFileName ?? 'No video loaded'}</span>
+            <input ref={videoFileInputRef} type="file" accept="video/*" hidden onChange={handleVideoChange} />
+          </div>
+          <div className="io-pane__row">
+            <button
+              type="button"
+              onClick={handlePickCsv}
+              disabled={videoUrl === null}
+              title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
+            >
+              Open CSV…
+            </button>
+            <input ref={csvFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleCsvChange} />
+          </div>
+          <div className="io-pane__row">
+            <button
+              type="button"
+              onClick={handlePickLoopy}
+              disabled={videoUrl === null}
+              title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
+            >
+              Open Loopy CSV…
+            </button>
+            <input ref={loopyFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleLoopyChange} />
+          </div>
+          <div className="io-pane__row">
+            <button
+              type="button"
+              onClick={handlePickSolomon}
+              disabled={videoUrl === null}
+              title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
+            >
+              Open Solomon Coder CSV…
+            </button>
+            <input ref={solomonFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleSolomonChange} />
+          </div>
+          <div className="io-pane__row">
+            <button type="button" disabled title="Not implemented yet">
+              Open Sensor Data…
+            </button>
+          </div>
         </div>
-        <div className="io-pane__row">
-          <button
-            type="button"
-            onClick={handlePickCsv}
-            disabled={videoUrl === null}
-            title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
-          >
-            Open CSV…
-          </button>
-          <input ref={csvFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleCsvChange} />
-        </div>
-        <div className="io-pane__row">
-          <button
-            type="button"
-            onClick={handlePickLoopy}
-            disabled={videoUrl === null}
-            title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
-          >
-            Open Loopy CSV…
-          </button>
-          <input ref={loopyFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleLoopyChange} />
-        </div>
-        <div className="io-pane__row">
-          <button
-            type="button"
-            onClick={handlePickSolomon}
-            disabled={videoUrl === null}
-            title={videoUrl === null ? 'Load a video before importing a CSV' : undefined}
-          >
-            Open Solomon Coder CSV…
-          </button>
-          <input ref={solomonFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleSolomonChange} />
-        </div>
-        <div className="io-pane__row">
-          <button type="button" disabled title="Not implemented yet">
-            Open Sensor Data…
-          </button>
-        </div>
-      </div>
 
-      <div className="io-pane__section">
-        <div className="io-pane__section-label">Files</div>
-        {files.length === 0 ? (
-          <div className="io-pane__files-empty">No files loaded</div>
-        ) : (
-          <div className="io-pane__files">
-            {files.map((file) => {
-              const isBoundingBoxSource = bboxSourceFileId === file.id
-              return (
-                <div key={file.id} className="io-pane__file-row">
-                  <div className="io-pane__file-group">
-                    <span className="io-pane__file-name">{file.name}</span>
-                    <div className="io-pane__file-tags">
-                      <span className="io-pane__file-tag">{file.tags.format}</span>
-                      <span className="io-pane__file-tag">{file.tags.provenance}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="io-pane__file-delete"
-                      title="Unload this file"
-                      aria-label="Unload this file"
-                      onClick={() => handleUnloadFile(file.id)}
-                    >
-                      <TrashIcon />
-                    </button>
-                  </div>
-
-                  <div className="io-pane__file-group">
-                    <CategoriesIcon className="io-pane__file-group-icon" />
-                    <span className="io-pane__file-category-count">
-                      {file.categories.length} event {file.categories.length === 1 ? 'category' : 'categories'}
-                    </span>
-                  </div>
-
-                  {file.hasTrackingData && (
+        <div className="io-pane__section">
+          <div className="io-pane__section-label">Files</div>
+          {files.length === 0 ? (
+            <div className="io-pane__files-empty">No files loaded</div>
+          ) : (
+            <div className="io-pane__files">
+              {files.map((file) => {
+                const isBoundingBoxSource = bboxSourceFileId === file.id
+                return (
+                  <div key={file.id} className="io-pane__file-row">
                     <div className="io-pane__file-group">
-                      <BoundingBoxIcon className="io-pane__file-group-icon" />
+                      <span className="io-pane__file-name">{file.name}</span>
+                      <div className="io-pane__file-tags">
+                        <span className="io-pane__file-tag">{file.tags.format}</span>
+                        <span className="io-pane__file-tag">{file.tags.provenance}</span>
+                      </div>
                       <button
                         type="button"
-                        className={
-                          isBoundingBoxSource
-                            ? 'io-pane__file-bbox-toggle io-pane__file-bbox-toggle--active'
-                            : 'io-pane__file-bbox-toggle'
-                        }
-                        onClick={() => setBboxSource(isBoundingBoxSource ? null : file.id)}
+                        className="io-pane__file-delete"
+                        title="Unload this file"
+                        aria-label="Unload this file"
+                        onClick={() => handleUnloadFile(file.id)}
                       >
-                        Show bounding boxes
+                        <TrashIcon />
                       </button>
-                      {isBoundingBoxSource && (
-                        <select
-                          className="io-pane__file-hover-info"
-                          value={bboxLane}
-                          onChange={(event) => setBboxLane(event.target.value as EventLane)}
-                          title="Which category's data to show when hovering a bounding box"
-                        >
-                          <option value="tracking">Tracking</option>
-                          <option value="behaviour">Behaviour</option>
-                        </select>
-                      )}
                     </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
 
-      <div className="io-pane__section">
-        <div className="io-pane__section-label">Export</div>
-        <div className="io-pane__row">
-          {/* TODO(multi-file export): temporarily disabled — exporting now needs its own
-              dialog to pick which file(s), which categories, and which format, rather than
-              always acting on "the" file the way these did when only one could be loaded. */}
-          <button
-            type="button"
-            disabled
-            title="Export is temporarily disabled while multi-file support is being built — a dialog to choose files, categories, and format is planned."
-            onClick={exportExtendedCsv}
-          >
-            Extended CSV
-          </button>
-          <button
-            type="button"
-            disabled
-            title="Export is temporarily disabled while multi-file support is being built — a dialog to choose files, categories, and format is planned."
-            onClick={exportEventsJson}
-          >
-            JSON Events
-          </button>
+                    <div className="io-pane__file-group">
+                      <CategoriesIcon className="io-pane__file-group-icon" />
+                      <span className="io-pane__file-category-count">
+                        {file.categories.length} event {file.categories.length === 1 ? 'category' : 'categories'}
+                      </span>
+                    </div>
+
+                    {file.hasTrackingData && (
+                      <div className="io-pane__file-group">
+                        <BoundingBoxIcon className="io-pane__file-group-icon" />
+                        <button
+                          type="button"
+                          className={
+                            isBoundingBoxSource
+                              ? 'io-pane__file-bbox-toggle io-pane__file-bbox-toggle--active'
+                              : 'io-pane__file-bbox-toggle'
+                          }
+                          onClick={() => setBboxSource(isBoundingBoxSource ? null : file.id)}
+                        >
+                          Show bounding boxes
+                        </button>
+                        {isBoundingBoxSource && (
+                          <select
+                            className="io-pane__file-hover-info"
+                            value={bboxLane}
+                            onChange={(event) => setBboxLane(event.target.value as EventLane)}
+                            title="Which category's data to show when hovering a bounding box"
+                          >
+                            <option value="tracking">Tracking</option>
+                            <option value="behaviour">Behaviour</option>
+                          </select>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="io-pane__section">
+          <div className="io-pane__section-label">Export</div>
+          <div className="io-pane__row">
+            {/* TODO(multi-file export): temporarily disabled — exporting now needs its own
+                dialog to pick which file(s), which categories, and which format, rather than
+                always acting on "the" file the way these did when only one could be loaded. */}
+            <button
+              type="button"
+              disabled
+              title="Export is temporarily disabled while multi-file support is being built — a dialog to choose files, categories, and format is planned."
+              onClick={exportExtendedCsv}
+            >
+              Extended CSV
+            </button>
+            <button
+              type="button"
+              disabled
+              title="Export is temporarily disabled while multi-file support is being built — a dialog to choose files, categories, and format is planned."
+              onClick={exportEventsJson}
+            >
+              JSON Events
+            </button>
+          </div>
         </div>
       </div>
     </div>
