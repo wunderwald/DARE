@@ -12,6 +12,11 @@ import { buildSourceColorMap, sourceKey } from './resolverColors'
 import { DiffEventTimeline } from './DiffEventTimeline'
 import './DiffResolverPane.css'
 
+// A stable empty-array fallback — never inline `?? []`, which would create a fresh array
+// reference every render and defeat the useMemo below it feeds (same pitfall noted in
+// EventDetailsPane's EMPTY_DIFF_EVENTS).
+const EMPTY_OPINIONS: DiffOpinion[] = []
+
 function diffReasonLabel(reason: string): string {
   if (reason === 'missing') return 'Missing'
   if (reason === 'name') return 'Name'
@@ -152,7 +157,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
 
   const currentIndex = laneEvents.findIndex((event) => event.id === currentEventId)
   const currentEvent = currentIndex >= 0 ? laneEvents[currentIndex] : null
-  const opinions = currentEvent?.diffOpinions ?? []
+  const opinions = currentEvent?.diffOpinions ?? EMPTY_OPINIONS
   const reasonGroups = groupOpinionsByReason(opinions)
   // `duration` is resolved through the timeline widget, `missing` is informational only —
   // neither gets a dropdown.
