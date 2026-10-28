@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type MouseEvent } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
@@ -50,6 +50,13 @@ function uniqueSourceOpinions(opinions: DiffOpinion[]): DiffOpinion[] {
     if (!seen.has(key)) seen.set(key, opinion)
   }
   return [...seen.values()]
+}
+
+/** Every unique source's own event title, as a 'name'-reason opinion set — used to show the
+ * title histogram even for an event where titles all agree (so `name` never became one of
+ * its actual diff reasons, and no 'name' opinions exist in `diffOpinions` at all). */
+function titleOpinionsFrom(opinions: DiffOpinion[]): DiffOpinion[] {
+  return uniqueSourceOpinions(opinions).map((opinion) => ({ ...opinion, reason: 'name', value: opinion.sourceEvent?.key ?? null }))
 }
 
 /** Splits a diff event's flat, multi-reason opinions list back out into one group per
@@ -256,6 +263,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
   const fileOrder = useTimelineStore((state) => state.fileOrder)
   const filesById = useTimelineStore((state) => state.filesById)
   const commitDiffResolution = useTimelineStore((state) => state.commitDiffResolution)
+  const discardDiffEvent = useTimelineStore((state) => state.discardDiffEvent)
   const selection = useDiffResolverStore((state) => state.selectionByPaneId[api.id])
   const setSelection = useDiffResolverStore((state) => state.setSelection)
   const controller = usePlaybackStore((state) => state.controller)
@@ -292,6 +300,11 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
   const resolvableGroups = reasonGroups.filter(([reason]) => reason !== 'duration' && reason !== 'missing')
   const missingGroup = reasonGroups.find(([reason]) => reason === 'missing')
   const hasDurationReason = reasonGroups.some(([reason]) => reason === 'duration')
+  const nameGroup = reasonGroups.find(([reason]) => reason === 'name')
+  // Titles agree (no 'name' reason, no opinions for it) — still worth showing for context
+  // next to the timeline. When titles DO differ, ResolveFieldRow below already renders the
+  // full title histogram + dropdown, so this would just be a duplicate.
+  const titleOpinions = useMemo(() => (nameGroup ? null : titleOpinionsFrom(opinions)), [nameGroup, opinions])
 
   const colorByKey = useMemo(() => buildSourceColorMap(opinions), [opinions])
 
@@ -404,6 +417,20 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
     if (nextEvent) seekToTimelineSegmentStart(nextEvent)
   }
 
+  const handleDelete = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!currentEvent || !selectedDiffFileId || !selectedLane) return
+
+    const view = event.currentTarget.ownerDocument.defaultView ?? window
+    const confirmed = view.confirm('Delete this diff event without resolving it? It will not be added to the resolve lane.')
+    if (!confirmed) return
+
+    discardDiffEvent({ diffFileId: selectedDiffFileId, diffLane: selectedLane, diffEventId: currentEvent.id })
+
+    const nextEvent = laneEvents[currentIndex + 1] ?? laneEvents[currentIndex - 1] ?? null
+    setSelection(api.id, { diffFileId: selectedDiffFileId, lane: selectedLane, currentEventId: nextEvent?.id ?? null })
+    if (nextEvent) seekToTimelineSegmentStart(nextEvent)
+  }
+
   return (
     <div className="diff-resolver-pane">
       <div className="diff-resolver-pane__content">
@@ -468,12 +495,21 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                   <div className="diff-resolver-pane__section-label">
                     {hasDurationReason ? 'Resolve duration' : 'Resolve duration: nothing to do here'}
                   </div>
-                  <DiffEventTimeline
-                    opinions={opinions}
-                    resolvedStart={resolvedStart}
-                    resolvedEnd={resolvedEnd}
-                    onResolvedSpanChange={handleSpanChange}
-                  />
+                  {titleOpinions && (
+                    <div className="diff-resolver-pane__field">
+                      <div className="diff-resolver-pane__field-label">Event title</div>
+                      <OpinionHistograms opinions={titleOpinions} colorByKey={colorByKey} />
+                    </div>
+                  )}
+                  <div className="diff-resolver-pane__field">
+                    <div className="diff-resolver-pane__field-label">Timeline</div>
+                    <DiffEventTimeline
+                      opinions={opinions}
+                      resolvedStart={resolvedStart}
+                      resolvedEnd={resolvedEnd}
+                      onResolvedSpanChange={handleSpanChange}
+                    />
+                  </div>
                 </div>
 
                 <div className="diff-resolver-pane__section">
@@ -498,6 +534,9 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                 <div className="diff-resolver-pane__section">
                   <button type="button" className="diff-resolver-pane__commit-btn" disabled={!canCommit} onClick={handleCommit}>
                     Commit
+                  </button>
+                  <button type="button" className="diff-resolver-pane__delete-btn" onClick={handleDelete}>
+                    Delete without resolving
                   </button>
                 </div>
               </>

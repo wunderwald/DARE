@@ -165,7 +165,11 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
       if (Math.max(...durations) - Math.min(...durations) > toleranceS) {
         reasons.push('duration')
         for (const p of participants) {
-          opinions.push(toOpinion('duration', p.role, p.selection, String(p.event.end - p.event.start), p.event, filesById))
+          // Rounded, not the raw float subtraction — two sources whose durations are
+          // "the same" down to floating-point noise (e.g. 8.399999999999999 vs 8.4) would
+          // otherwise land in different scoreOptions buckets and never actually agree, on
+          // top of rendering unreadably in the histogram.
+          opinions.push(toOpinion('duration', p.role, p.selection, (p.event.end - p.event.start).toFixed(2), p.event, filesById))
         }
       }
 

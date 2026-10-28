@@ -120,6 +120,10 @@ interface TimelineState {
     resolveLaneId: EventLane
     resolveEvent: GenericEvent
   }) => { resolveFileId: string; diffFileDeleted: boolean }
+  /** Diff Resolver's "Delete" — discards one diff event with no resolve event spawned for
+   * it, otherwise identical to commitDiffResolution's own removal half (including the
+   * same auto-delete-the-now-empty-diff-file behavior). */
+  discardDiffEvent: (params: { diffFileId: string; diffLane: EventLane; diffEventId: string }) => { diffFileDeleted: boolean }
   /** Removes one loaded file — the "bin" button in the I/O pane's Files list, and in the
    * Diff Source pane's Diff Results list. */
   unloadAnnotations: (fileId: string) => void
@@ -163,6 +167,39 @@ function updateLaneEvents(
   return {
     filesById: { ...state.filesById, [fileId]: { ...file, behaviourLanes: { ...file.behaviourLanes, [lane]: update(laneEvents) } } },
   }
+}
+
+/** The shared removal half of commitDiffResolution/discardDiffEvent: strips one event out
+ * of a diff file's lane and auto-deletes that file once it's empty across every lane. */
+function removeDiffEvent(
+  state: TimelineState,
+  diffFileId: string,
+  diffLane: EventLane,
+  diffEventId: string,
+): { fileOrder: string[]; filesById: Record<string, LoadedFile>; diffFileDeleted: boolean } {
+  const diffFile = state.filesById[diffFileId]
+  if (!diffFile) return { fileOrder: state.fileOrder, filesById: state.filesById, diffFileDeleted: false }
+
+  const updatedDiffFile: LoadedFile = {
+    ...diffFile,
+    behaviourLanes: {
+      ...diffFile.behaviourLanes,
+      [diffLane]: (diffFile.behaviourLanes[diffLane] ?? []).filter((event) => event.id !== diffEventId),
+    },
+  }
+  const diffFileNowEmpty = Object.values(updatedDiffFile.behaviourLanes).every((events) => events.length === 0)
+
+  let fileOrder = state.fileOrder
+  const filesById = { ...state.filesById }
+
+  if (diffFileNowEmpty) {
+    delete filesById[diffFileId]
+    fileOrder = fileOrder.filter((id) => id !== diffFileId)
+  } else {
+    filesById[diffFileId] = updatedDiffFile
+  }
+
+  return { fileOrder, filesById, diffFileDeleted: diffFileNowEmpty }
 }
 
 export const useTimelineStore = create<TimelineState>((set) => ({
@@ -221,28 +258,12 @@ export const useTimelineStore = create<TimelineState>((set) => ({
     let diffFileDeleted = false
 
     set((state) => {
-      const diffFile = state.filesById[diffFileId]
-      if (!diffFile) return state
+      const removal = removeDiffEvent(state, diffFileId, diffLane, diffEventId)
+      if (!state.filesById[diffFileId]) return state
+      diffFileDeleted = removal.diffFileDeleted
 
-      const updatedDiffFile: LoadedFile = {
-        ...diffFile,
-        behaviourLanes: {
-          ...diffFile.behaviourLanes,
-          [diffLane]: (diffFile.behaviourLanes[diffLane] ?? []).filter((event) => event.id !== diffEventId),
-        },
-      }
-      const diffFileNowEmpty = Object.values(updatedDiffFile.behaviourLanes).every((events) => events.length === 0)
-      diffFileDeleted = diffFileNowEmpty
-
-      let fileOrder = state.fileOrder
-      const filesById = { ...state.filesById }
-
-      if (diffFileNowEmpty) {
-        delete filesById[diffFileId]
-        fileOrder = fileOrder.filter((id) => id !== diffFileId)
-      } else {
-        filesById[diffFileId] = updatedDiffFile
-      }
+      let { fileOrder } = removal
+      const filesById = removal.filesById
 
       let resolveFile = fileOrder.map((id) => filesById[id]).find((file) => file.resolveInfo?.sourceDiffFileId === diffFileId)
       if (!resolveFile) {
@@ -278,6 +299,16 @@ export const useTimelineStore = create<TimelineState>((set) => ({
     })
 
     return { resolveFileId, diffFileDeleted }
+  },
+
+  discardDiffEvent: ({ diffFileId, diffLane, diffEventId }) => {
+    let diffFileDeleted = false
+    set((state) => {
+      const removal = removeDiffEvent(state, diffFileId, diffLane, diffEventId)
+      diffFileDeleted = removal.diffFileDeleted
+      return { fileOrder: removal.fileOrder, filesById: removal.filesById }
+    })
+    return { diffFileDeleted }
   },
 
   unloadAnnotations: (fileId) =>

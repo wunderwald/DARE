@@ -357,3 +357,19 @@ button.diff-resolver-pane__commit-btn:disabled {
   color: #7a7a7a;
   cursor: default;
 }
+
+button.diff-resolver-pane__delete-btn {
+  width: 100%;
+  margin-top: 8px;
+  background: transparent;
+  border: 1px solid #a33c3c;
+  border-radius: 4px;
+  color: #e07070;
+  padding: 7px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button.diff-resolver-pane__delete-btn:hover {
+  background: rgba(163, 60, 60, 0.15);
+}

@@ -89,6 +89,32 @@ function dotOffsets(count: number, anchor: LabelAnchor): number[] {
   return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * DOT_SPACING_PX)
 }
 
+// Rough on-screen width of a marker label ("▶ 0:31.80") — only used to decide whether two
+// labels would collide, not for exact pixel layout.
+const ESTIMATED_LABEL_WIDTH_PX = 62
+// Extra vertical offset applied to a label (and its dot row, directly under it) once it's
+// been pushed into a lower stack row to avoid colliding with a label beside it.
+const LABEL_ROW_HEIGHT_PX = 13
+
+/** Greedily assigns each marker group a stack row (0, 1, 2…), same idea as
+ * assignEventStackRows for overlapping TimelinePane bars: two markers close together in
+ * time would otherwise render their labels on top of each other (both anchored to the
+ * same fixed row) — this pushes the later one down a row instead whenever its estimated
+ * label width would overlap the previous one still occupying that row. */
+function assignLabelRows(xPositions: number[]): number[] {
+  const order = xPositions.map((_, index) => index).sort((a, b) => xPositions[a] - xPositions[b])
+  const rows = new Array<number>(xPositions.length).fill(0)
+  const rowRightEdges: number[] = []
+  for (const index of order) {
+    const x = xPositions[index]
+    let row = 0
+    while (row < rowRightEdges.length && rowRightEdges[row] > x - ESTIMATED_LABEL_WIDTH_PX / 2) row += 1
+    rows[index] = row
+    rowRightEdges[row] = x + ESTIMATED_LABEL_WIDTH_PX / 2
+  }
+  return rows
+}
+
 /** The local time window a mini-timeline fits itself to: tightly bounding every given time
  * (source event boundaries, the resolved span) plus a little padding. Exported so
  * DiffResolverPane can compute the *same* window for an event that isn't the currently
@@ -373,6 +399,7 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
   const barLeft = xFor(resolvedStart)
   const barWidth = Math.max(2, xFor(resolvedEnd) - barLeft)
   const trackWidthForAnchors = contentWidth
+  const labelRows = assignLabelRows(markerGroups.map((group) => xFor(group.time)))
 
   return (
     <div className="diff-event-timeline">
@@ -441,11 +468,12 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
           ))}
           {markerGroups.map((group, index) => {
             const x = xFor(group.time)
+            const rowOffset = labelRows[index] * LABEL_ROW_HEIGHT_PX
             return (
               <div
                 key={`label-${index}`}
                 className={`diff-event-timeline__marker-label ${labelAnchorClass(labelAnchorFor(x, trackWidthForAnchors))}`}
-                style={{ left: x }}
+                style={{ left: x, marginTop: rowOffset }}
                 title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
                 onPointerDown={handleMarkerPointerDown}
                 onClick={() => handleMarkerClick(group)}
@@ -460,19 +488,22 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
           {/* The dot — not the line or label text — is what's colored by source, so the
               line/label stay legible (plain white) regardless of how dark or light a
               source's own hue happens to be. Always directly under its own label (never
-              split top/bottom by kind), x-anchored exactly the same way as that label so the
-              row lines up under it instead of drifting independently near the track's edges.
-              Several sources sharing the exact same (kind, time) each get their own dot,
-              laid out as a row instead of stacking invisibly on top of one another. */}
+              split top/bottom by kind, and shifted down the same extra row as it when two
+              labels land close enough in time to collide — see assignLabelRows), x-anchored
+              exactly the same way as that label so the row lines up under it instead of
+              drifting independently near the track's edges. Several sources sharing the
+              exact same (kind, time) each get their own dot, laid out as a row instead of
+              stacking invisibly on top of one another. */}
           {markerGroups.flatMap((group, groupIndex) => {
             const x = xFor(group.time)
             const anchor = labelAnchorFor(x, trackWidthForAnchors)
             const offsets = dotOffsets(group.sources.length, anchor)
+            const rowOffset = labelRows[groupIndex] * LABEL_ROW_HEIGHT_PX
             return group.sources.map((source, sourceIndex) => (
               <div
                 key={`dot-${groupIndex}-${sourceIndex}`}
                 className="diff-event-timeline__marker-dot"
-                style={{ left: x + offsets[sourceIndex], background: source.color }}
+                style={{ left: x + offsets[sourceIndex], marginTop: rowOffset, background: source.color }}
                 title={`${source.sourceFileName} ${group.kind}: ${formatTick(group.time)}`}
                 onPointerDown={handleMarkerPointerDown}
                 onClick={() => handleMarkerClick(group)}
