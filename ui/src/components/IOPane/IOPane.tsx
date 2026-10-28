@@ -77,13 +77,16 @@ export function IOPane() {
   // DataSheetPane and TimelinePane group under that same file (see ColumnGroup/LaneGroup
   // there). Two loaded files can share a csvFileName (e.g. two raters' copies of the same
   // export) — disambiguated in the displayed name with a short id suffix when that happens.
+  // Computed diff "files" (file.diffInfo set) are excluded — those get their own list at
+  // the bottom of the Diff Source pane instead.
   const files = useMemo<FileEntry[]>(() => {
+    const realFileOrder = fileOrder.filter((id) => filesById[id].diffInfo === undefined)
     const nameCounts = new Map<string, number>()
-    for (const id of fileOrder) {
+    for (const id of realFileOrder) {
       const name = filesById[id].csvFileName
       nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
     }
-    return fileOrder.map((id) => {
+    return realFileOrder.map((id) => {
       const file = filesById[id]
       const hasTrackingData = file.columnMapping.tracking !== null
       const isDuplicateName = (nameCounts.get(file.csvFileName) ?? 0) > 1
