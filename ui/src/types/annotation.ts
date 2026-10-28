@@ -90,7 +90,7 @@ export interface GenericEvent {
   diffResolved?: boolean
 }
 
-export type ImportFormatTag = 'csv' | 'loopy' | 'solomon' | 'diff' | 'resolve'
+export type ImportFormatTag = 'csv' | 'loopy' | 'solomon' | 'diff'
 export type ProvenanceTag = 'human-made' | 'ai-generated'
 
 export interface FileTags {

@@ -1,7 +1,7 @@
 import { useMemo, useState, type MouseEvent } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
-import { useTimelineStore } from '../../store/timelineStore'
+import { deriveResolveLaneId, isDiffLaneId, useTimelineStore } from '../../store/timelineStore'
 import type { GenericEvent } from '../../store/timelineStore'
 import { useDiffResolverStore } from '../../store/diffResolverStore'
 import type { DiffOpinion } from '../../types/annotation'
@@ -32,13 +32,6 @@ function diffReasonLabel(reason: string): string {
   if (reason === 'name') return 'Name'
   if (reason === 'duration') return 'Duration'
   return reason
-}
-
-/** Per the spec: strip a leading "diff_" if present, else prepend "resolve_" — never
- * blindly concatenate, since the diff file's own name is freely user-edited in Diff Source
- * and isn't guaranteed to start with "diff_" at all. */
-function deriveResolveFileName(diffFileName: string): string {
-  return diffFileName.startsWith('diff_') ? `resolve_${diffFileName.slice('diff_'.length)}` : `resolve_${diffFileName}`
 }
 
 /** One opinion per unique source (role + file) — a source's own underlying event is the
@@ -276,7 +269,10 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
   const selectedDiffFileId =
     selection && filesById[selection.diffFileId]?.diffInfo !== undefined ? selection.diffFileId : (diffFileIds[0] ?? null)
   const selectedDiffFile = selectedDiffFileId ? filesById[selectedDiffFileId] : null
-  const diffLanes = selectedDiffFile ? Object.keys(selectedDiffFile.behaviourLanes) : []
+  // Only the file's actual diff lanes — once any of its events has been resolved, the same
+  // file also holds that lane's resolve_* sibling (see deriveResolveLaneId), which isn't
+  // itself a lane of diffs to step through.
+  const diffLanes = selectedDiffFile ? Object.keys(selectedDiffFile.behaviourLanes).filter(isDiffLaneId) : []
   const selectedLane =
     selection && selection.diffFileId === selectedDiffFileId && diffLanes.includes(selection.lane) ? selection.lane : (diffLanes[0] ?? null)
 
@@ -341,7 +337,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
 
   const handleSelectDiffFile = (fileId: string) => {
     const file = filesById[fileId]
-    const lane = Object.keys(file.behaviourLanes)[0] ?? ''
+    const lane = Object.keys(file.behaviourLanes).filter(isDiffLaneId)[0] ?? ''
     setSelection(api.id, { diffFileId: fileId, lane, currentEventId: null })
   }
 
@@ -394,7 +390,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
       id: crypto.randomUUID(),
       start: resolvedStart,
       end: resolvedEnd,
-      // Unused — a resolve file has no `frames` to index into, same as a diff file.
+      // Unused — the diff file this lands in has no `frames` to index into.
       frameStart: 0,
       frameEnd: 0,
       key: resolvedFieldValues.name ?? baseOpinion.sourceEvent.key,
@@ -408,8 +404,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
       diffFileId: selectedDiffFileId,
       diffLane: selectedLane,
       diffEventId: currentEvent.id,
-      resolveFileName: deriveResolveFileName(selectedDiffFile.csvFileName),
-      resolveLaneId: selectedLane,
+      resolveLaneId: deriveResolveLaneId(selectedLane),
       resolveEvent,
     })
 
@@ -462,8 +457,8 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
               </div>
               {selectedDiffFile && selectedLane && (
                 <div className="diff-resolver-pane__resolve-target">
-                  → resolving into <strong>{deriveResolveFileName(selectedDiffFile.csvFileName)}</strong> /{' '}
-                  {laneDisplayLabel(selectedLane)}
+                  → resolving into <strong>{laneDisplayLabel(deriveResolveLaneId(selectedLane))}</strong>, right here in{' '}
+                  {selectedDiffFile.csvFileName}
                 </div>
               )}
             </div>

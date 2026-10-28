@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { SVGProps } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
-import { useTimelineStore } from '../../store/timelineStore'
+import { isDiffLaneId, useTimelineStore } from '../../store/timelineStore'
 import type { GenericEvent, LoadedFile } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
@@ -455,14 +455,14 @@ export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
         ))}
       </div>
 
-      {selectedFile.diffInfo !== undefined ? (
+      {selectedFile.diffInfo !== undefined && isDiffLaneId(selectedLane) ? (
         <DiffLaneDetails file={selectedFile} lane={selectedLane} />
       ) : (
         <LaneDetails
           fileId={selectedFileId}
           file={selectedFile}
           lane={selectedLane}
-          readOnly={selectedFile.resolveInfo !== undefined}
+          readOnly={selectedFile.diffInfo !== undefined}
         />
       )}
     </div>

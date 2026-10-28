@@ -23,22 +23,39 @@ export interface DiffInfo {
   toleranceS: number
 }
 
-/** Present only on a `LoadedFile` created by committing a diff resolution (see
- * DiffResolverPane) — absent on every other file, diff files included. `sourceDiffFileId`
- * is the diff file this resolve file was (and keeps being) resolved from — looked up each
- * commit so every resolution for the same diff file lands in the same resolve file/lane
- * rather than creating a new one each time. */
-export interface ResolveInfo {
-  sourceDiffFileId: string
+/** True for a computed (diff) file — never a real import. The one place "is this read-only,
+ * like IOPane/TimelinePane/EventDetailsPane all need to know" is decided. A resolve lane
+ * lives inside the very same file as the diff lane it was resolved from (see
+ * commitDiffResolution/deriveResolveLaneId below), so it's automatically covered by this
+ * same check too — there's no separate "resolve file" kind to also test for. */
+export function isComputedFile(file: LoadedFile): boolean {
+  return file.diffInfo !== undefined
 }
 
-/** True for a computed file (a diff result or a resolve result) — never a real import.
- * The one place "is this read-only, like IOPane/TimelinePane/EventDetailsPane all need to
- * know" is decided, so a resolve file automatically gets the exact same treatment a diff
- * file already does, per "the events of the resolve lane are — like diff events —
- * read-only." */
-export function isComputedFile(file: LoadedFile): boolean {
-  return file.diffInfo !== undefined || file.resolveInfo !== undefined
+/** The fixed prefix DiffSourcePane gives every diff lane's id (`diff_<category>`) — shared
+ * here so `isDiffLaneId`/`deriveResolveLaneId` and DiffSourcePane's own lane-id construction
+ * never drift apart. */
+export const DIFF_LANE_PREFIX = 'diff_'
+/** Resolve lanes are never freely named — always this prefix plus whatever
+ * deriveResolveLaneId strips off the diff lane's own id. */
+export const RESOLVE_LANE_PREFIX = 'resolve_'
+
+/** True for a diff file's own diff lane (carries diffOpinions-shaped events) — false for a
+ * resolve lane living alongside it in the very same file (carries ordinary resolved
+ * events), and false for every lane of a non-diff file too. Lets a per-file "is this a diff
+ * file" check (isComputedFile/diffInfo) be refined to "which of this file's lanes am I
+ * actually looking at" wherever both kinds of lane can appear side by side — see
+ * EventDetailsPane's DiffLaneDetails/LaneDetails branch. */
+export function isDiffLaneId(laneId: string): boolean {
+  return laneId.startsWith(DIFF_LANE_PREFIX)
+}
+
+/** Diff Resolver's own lane-naming rule: the resolve lane for a given diff lane replaces
+ * that lane id's leading "diff_" with "resolve_" (never blindly concatenates — a diff lane
+ * id is always `diff_<category>` by construction, per DiffSourcePane, but this stays
+ * defensive the same way the old deriveResolveFileName did). */
+export function deriveResolveLaneId(diffLaneId: string): string {
+  return diffLaneId.startsWith(DIFF_LANE_PREFIX) ? `${RESOLVE_LANE_PREFIX}${diffLaneId.slice(DIFF_LANE_PREFIX.length)}` : `${RESOLVE_LANE_PREFIX}${diffLaneId}`
 }
 
 /** A computed (diff or resolve) file's own placeholder column mapping — never used to
@@ -80,15 +97,14 @@ export interface LoadedFile {
   tags: FileTags
   frames: GenericFrame[]
   /** Keyed by lane id — exactly one entry (DEFAULT_BEHAVIOUR_LANE_ID = 'behaviour') for
-   * plain CSV and Solomon Coder imports, one entry per distinct category for Loopy, or one
-   * entry (a `diff_<category>` lane) for a computed diff file. */
+   * plain CSV and Solomon Coder imports, one entry per distinct category for Loopy, or for a
+   * computed diff file one `diff_<category>` lane plus (once at least one of its events has
+   * been resolved) its sibling `resolve_<category>` lane — see deriveResolveLaneId. */
   behaviourLanes: Record<string, GenericEvent[]>
   /** null when this file declared it has no tracking data. */
   trackingEvents: GenericEvent[] | null
   /** Present only on a file created by "Create Diff Events" — see DiffInfo. */
   diffInfo?: DiffInfo
-  /** Present only on a file created by committing a diff resolution — see ResolveInfo. */
-  resolveInfo?: ResolveInfo
 }
 
 interface TimelineState {
@@ -108,19 +124,17 @@ interface TimelineState {
   loadDiffResult: (name: string, laneId: string, events: GenericEvent[], diffInfo: DiffInfo) => string
   /** The one atomic action behind Diff Resolver's "Commit": marks one event in a diff
    * file's lane as resolved (`diffResolved: true`) — it's kept, never removed; only the
-   * explicit "Delete" (discardDiffEvent below) ever removes a diff event — and
-   * finds-or-creates the matching resolve file (one per diff file, reused across commits)
-   * to append the resolved event into. Done as a single set() — not separate calls — so
-   * there's never an intermediate state where the diff event is marked resolved but its
-   * resolve event isn't there yet. */
+   * explicit "Delete" (discardDiffEvent below) ever removes a diff event — and appends the
+   * resolved event into that SAME file's resolve lane (created on first use). Done as a
+   * single set() — not separate calls — so there's never an intermediate state where the
+   * diff event is marked resolved but its resolve event isn't there yet. */
   commitDiffResolution: (params: {
     diffFileId: string
     diffLane: EventLane
     diffEventId: string
-    resolveFileName: string
     resolveLaneId: EventLane
     resolveEvent: GenericEvent
-  }) => { resolveFileId: string }
+  }) => void
   /** Diff Resolver's "Delete" — discards one diff event with no resolve event spawned for
    * it, otherwise identical to commitDiffResolution's own removal half (including the
    * same auto-delete-the-now-empty-diff-file behavior). */
@@ -254,62 +268,27 @@ export const useTimelineStore = create<TimelineState>((set) => ({
     return id
   },
 
-  commitDiffResolution: ({ diffFileId, diffLane, diffEventId, resolveFileName, resolveLaneId, resolveEvent }) => {
-    let resolveFileId = ''
-
+  commitDiffResolution: ({ diffFileId, diffLane, diffEventId, resolveLaneId, resolveEvent }) =>
     set((state) => {
       const diffFile = state.filesById[diffFileId]
       if (!diffFile) return state
 
-      let fileOrder = state.fileOrder
-      const filesById: Record<string, LoadedFile> = {
-        ...state.filesById,
-        [diffFileId]: {
-          ...diffFile,
-          behaviourLanes: {
-            ...diffFile.behaviourLanes,
-            [diffLane]: (diffFile.behaviourLanes[diffLane] ?? []).map((event) =>
-              event.id === diffEventId ? { ...event, diffResolved: true } : event,
-            ),
+      return {
+        filesById: {
+          ...state.filesById,
+          [diffFileId]: {
+            ...diffFile,
+            behaviourLanes: {
+              ...diffFile.behaviourLanes,
+              [diffLane]: (diffFile.behaviourLanes[diffLane] ?? []).map((event) =>
+                event.id === diffEventId ? { ...event, diffResolved: true } : event,
+              ),
+              [resolveLaneId]: [...(diffFile.behaviourLanes[resolveLaneId] ?? []), resolveEvent],
+            },
           },
         },
       }
-
-      let resolveFile = fileOrder.map((id) => filesById[id]).find((file) => file.resolveInfo?.sourceDiffFileId === diffFileId)
-      if (!resolveFile) {
-        resolveFile = {
-          id: crypto.randomUUID(),
-          csvFileName: resolveFileName,
-          session: null,
-          columnMapping: computedFileColumnMapping(),
-          rawHeaders: [],
-          rawRows: [],
-          // 'human-made': a resolve file is the adjudicated result of a human stepping
-          // through each disagreement, even though individual opinions behind it may have
-          // come from AI sources.
-          tags: { format: 'resolve', provenance: 'human-made' },
-          frames: [],
-          behaviourLanes: {},
-          trackingEvents: null,
-          resolveInfo: { sourceDiffFileId: diffFileId },
-        }
-        fileOrder = [...fileOrder, resolveFile.id]
-      }
-      resolveFileId = resolveFile.id
-
-      filesById[resolveFile.id] = {
-        ...resolveFile,
-        behaviourLanes: {
-          ...resolveFile.behaviourLanes,
-          [resolveLaneId]: [...(resolveFile.behaviourLanes[resolveLaneId] ?? []), resolveEvent],
-        },
-      }
-
-      return { fileOrder, filesById }
-    })
-
-    return { resolveFileId }
-  },
+    }),
 
   discardDiffEvent: ({ diffFileId, diffLane, diffEventId }) => {
     let diffFileDeleted = false

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { SVGProps } from 'react'
-import { useTimelineStore } from '../../store/timelineStore'
+import { DIFF_LANE_PREFIX, useTimelineStore } from '../../store/timelineStore'
 import type { DiffInfo, DiffSourceDescriptor } from '../../store/timelineStore'
 import { buildDiffEvents, commonCategoricalFields } from '../../utils/diff/computeDiff'
 import type { DiffSourceSelection } from '../../utils/diff/computeDiff'
@@ -129,7 +129,7 @@ export function DiffSourcePane() {
       comparedFields: [...selectedFields],
       toleranceS,
     }
-    loadDiffResult(name.trim(), `diff_${base.category}`, events, diffInfo)
+    loadDiffResult(name.trim(), `${DIFF_LANE_PREFIX}${base.category}`, events, diffInfo)
     setLastCreatedSignature(signature)
   }
 
