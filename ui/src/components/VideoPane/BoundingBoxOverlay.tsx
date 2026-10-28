@@ -160,10 +160,8 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   const boxWidthPct = ((x1 - x0) / intrinsicSize.width) * 100
   const boxHeightPct = ((y1 - y0) / intrinsicSize.height) * 100
 
-  // Box border and the card's header chip both use the tracking event's key color — the
-  // old split (box by per-frame `state`, card by per-event `category`) doesn't generalize
-  // since `state` is now ordinary categorical metadata like any other, not a special
-  // always-present field.
+  // The card's header chip still uses the tracking event's own key color (useful for
+  // telling categories apart there); the box itself is always a fixed green (see the CSS).
   const trackingKeyColor = keyColor(trackingColors, event.key)
   const showCard = isHovering || isPinned
 
@@ -183,7 +181,6 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
           top: `${boxTopPct}%`,
           width: `${boxWidthPct}%`,
           height: `${boxHeightPct}%`,
-          borderColor: trackingKeyColor,
         }}
         onMouseEnter={() => setIsHovering(true)}
         onMouseLeave={() => setIsHovering(false)}

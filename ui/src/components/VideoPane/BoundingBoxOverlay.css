@@ -6,7 +6,10 @@
 .bbox-overlay__box {
   position: absolute;
   box-sizing: border-box;
-  border: 2px solid;
+  /* Always this one green, regardless of the tracking event's own key/color — a detection
+     box reads better as a single consistent color than one that shifts per category (the
+     card's own chip still uses the category color, for telling categories apart there). */
+  border: 2px solid #2fd480;
   background: rgba(255, 255, 255, 0.04);
   pointer-events: auto;
   cursor: pointer;
