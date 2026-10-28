@@ -117,11 +117,21 @@ interface Participant {
  * their own distinct position instead of collapsing onto one shared, reference-dominated
  * span. Each opinion still carries its own source's full real event (see DiffOpinion.
  * sourceEvent), so nothing about the references' own actual spans is lost.
+ *
+ * Grouped into one lane per reason (`name`, `duration`, `missing`, or a field name) rather
+ * than one flat list: a base event that disagrees in more than one way at once would
+ * otherwise put two diff events at the exact same span in the same lane, and only one of
+ * them is ever resolvable as "the" active event there at a given time — separate lanes
+ * means both stay independently visible/selectable instead of silently shadowing each
+ * other.
  */
-export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
+export function buildDiffEvents(options: BuildDiffOptions): Record<string, GenericEvent[]> {
   const { base, references, selectedFields, toleranceS, filesById } = options
   const baseEvents = filesById[base.fileId]?.behaviourLanes[base.category] ?? []
-  const result: GenericEvent[] = []
+  const lanes: Record<string, GenericEvent[]> = {}
+  const emit = (reason: string, span: RangedEvent, opinions: DiffOpinion[]) => {
+    ;(lanes[reason] ??= []).push(makeDiffEvent(reason, span, opinions))
+  }
 
   for (const baseEvent of baseEvents) {
     const matchedParticipants: Participant[] = []
@@ -142,7 +152,7 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
         toOpinion('base', base, 'present', baseEvent, filesById),
         ...missingReferences.map((selection) => toOpinion('reference', selection, null, null, filesById)),
       ]
-      result.push(makeDiffEvent('missing', baseEvent, opinions))
+      emit('missing', baseEvent, opinions)
     }
 
     // Nothing else to compare name/duration/fields against once every reference is missing.
@@ -158,33 +168,29 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
 
     const names = participants.map((p) => p.event.key.trim())
     if (new Set(names).size > 1) {
-      result.push(makeDiffEvent('name', span, participants.map((p) => toOpinion(p.role, p.selection, p.event.key, p.event, filesById))))
+      emit('name', span, participants.map((p) => toOpinion(p.role, p.selection, p.event.key, p.event, filesById)))
     }
 
     const durations = participants.map((p) => p.event.end - p.event.start)
     if (Math.max(...durations) - Math.min(...durations) > toleranceS) {
-      result.push(
-        makeDiffEvent(
-          'duration',
-          span,
-          participants.map((p) => toOpinion(p.role, p.selection, String(p.event.end - p.event.start), p.event, filesById)),
-        ),
+      emit(
+        'duration',
+        span,
+        participants.map((p) => toOpinion(p.role, p.selection, String(p.event.end - p.event.start), p.event, filesById)),
       )
     }
 
     for (const field of selectedFields) {
       const values = participants.map((p) => p.event.categorical[field] ?? '')
       if (new Set(values).size > 1) {
-        result.push(
-          makeDiffEvent(
-            field,
-            span,
-            participants.map((p) => toOpinion(p.role, p.selection, p.event.categorical[field] ?? '', p.event, filesById)),
-          ),
+        emit(
+          field,
+          span,
+          participants.map((p) => toOpinion(p.role, p.selection, p.event.categorical[field] ?? '', p.event, filesById)),
         )
       }
     }
   }
 
-  return result
+  return lanes
 }

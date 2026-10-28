@@ -82,8 +82,10 @@ interface TimelineState {
   loadAnnotations: (fileName: string, data: LoadedAnnotations, tags: FileTags) => string
   /** Adds a computed diff result as its own file — mirrors loadAnnotations, but for
    * "Create Diff Events" (see DiffSourcePane/computeDiff.ts) rather than a parsed import.
-   * Returns the new file's id. */
-  loadDiffResult: (name: string, laneId: string, events: GenericEvent[], diffInfo: DiffInfo) => string
+   * `lanes` is one lane per diff reason (name/duration/missing/a field) — see
+   * computeDiff.ts's buildDiffEvents, which already groups its output this way. Returns the
+   * new file's id. */
+  loadDiffResult: (name: string, lanes: Record<string, GenericEvent[]>, diffInfo: DiffInfo) => string
   /** Removes one loaded file — the "bin" button in the I/O pane's Files list, and in the
    * Diff Source pane's Diff Results list. */
   unloadAnnotations: (fileId: string) => void
@@ -156,7 +158,7 @@ export const useTimelineStore = create<TimelineState>((set) => ({
     return id
   },
 
-  loadDiffResult: (name, laneId, events, diffInfo) => {
+  loadDiffResult: (name, lanes, diffInfo) => {
     const id = crypto.randomUUID()
     set((state) => ({
       fileOrder: [...state.fileOrder, id],
@@ -171,7 +173,7 @@ export const useTimelineStore = create<TimelineState>((set) => ({
           rawRows: [],
           tags: { format: 'diff', provenance: 'ai-generated' },
           frames: [],
-          behaviourLanes: { [laneId]: events },
+          behaviourLanes: lanes,
           trackingEvents: null,
           diffInfo,
         },

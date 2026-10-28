@@ -117,7 +117,7 @@ export function DiffSourcePane() {
   const handleCreate = () => {
     if (createDisabled) return
     const [base, ...references] = selections
-    const events = buildDiffEvents({ base, references, selectedFields: [...selectedFields], toleranceS, filesById })
+    const lanes = buildDiffEvents({ base, references, selectedFields: [...selectedFields], toleranceS, filesById })
     const toDescriptor = (selection: DiffSourceSelection): DiffSourceDescriptor => ({
       fileId: selection.fileId,
       fileName: filesById[selection.fileId].csvFileName,
@@ -129,7 +129,7 @@ export function DiffSourcePane() {
       comparedFields: [...selectedFields],
       toleranceS,
     }
-    loadDiffResult(name.trim(), `diff_${base.category}`, events, diffInfo)
+    loadDiffResult(name.trim(), lanes, diffInfo)
     setLastCreatedSignature(signature)
   }
 
