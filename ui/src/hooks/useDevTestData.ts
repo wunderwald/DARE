@@ -11,8 +11,8 @@ const TEST_CSV_URL = '/test-data/1I7A2261.csv'
 // each loaded with only its "behaviour"/"Behavior" lane checked — mirrors the subset a
 // user would actually pick in the real import dialog, rather than importing every
 // category these multi-category fixtures contain.
-const TEST_LOOPY_CSV_URL = '/test-data/generated/1I7A2261__loopy__pc0.0253_pt0.0253__7a1dfc.csv'
-const TEST_SOLOMON_CSV_URL = '/test-data/generated/1I7A2261__solomon__pc0.0253_pt0.0253__ab8973.csv'
+const TEST_LOOPY_CSV_URL = '/test-data/generated/1I7A2261__loopy__pc0.0253_pt0.0253__afc7b6.csv'
+const TEST_SOLOMON_CSV_URL = '/test-data/generated/1I7A2261__solomon__pc0.0253_pt0.0253__95cdd2.csv'
 
 /**
  * TEMPORARY dev convenience: auto-loads the local test video and CSV on
