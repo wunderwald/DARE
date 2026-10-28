@@ -33,6 +33,14 @@ function PlusIcon(props: SVGProps<SVGSVGElement>) {
   )
 }
 
+/** Strips a trailing file extension (e.g. "foo.csv" -> "foo") for use in the suggested diff
+ * name — a bare filename reads oddly once it's sitting inside an underscore-joined id like
+ * `diff_nsrc_2__behaviour_foo`. */
+function stripExtension(fileName: string): string {
+  const dot = fileName.lastIndexOf('.')
+  return dot > 0 ? fileName.slice(0, dot) : fileName
+}
+
 /** A row is "complete" once both dropdowns are set — only then does it count toward
  * commonCategoricalFields, duplicate detection, or being sent to buildDiffEvents. */
 function isComplete(row: SourceRow): row is { fileId: string; category: string } {
@@ -79,7 +87,7 @@ export function DiffSourcePane() {
 
   const suggestedName =
     allRowsComplete && !hasDuplicatePair
-      ? `diff_nsrc_${sourceRows.length}__${selections[0].category}_${filesById[selections[0].fileId].csvFileName}`
+      ? `diff_nsrc_${sourceRows.length}__${selections[0].category}_${stripExtension(filesById[selections[0].fileId].csvFileName)}`
       : ''
   if (!nameTouched && name !== suggestedName) setName(suggestedName)
 
