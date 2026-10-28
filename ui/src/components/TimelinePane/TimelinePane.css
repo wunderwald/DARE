@@ -227,6 +227,17 @@ button.timeline-pane__filter-button {
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
+  /* .timeline-pane__body is the one vertical scroller for both columns together — this
+     column's own overflow-y:hidden only exists to suppress ITS OWN scrollbar so there's
+     just the one. Without align-self, flexbox's default align-items:stretch pins this
+     element's height to .timeline-pane__body's own (viewport-bound) cross size rather than
+     its true content height, and overflow-y:hidden then hard-clips every lane past that
+     point — invisible and permanently unreachable, not just unscrolled. The legend column
+     next to it never showed this, since it has no overflow of its own: its excess content
+     harmlessly overflows:visible past its stretched box, which .timeline-pane__body's own
+     overflow-y:auto still picks up correctly. flex-start here instead sizes this column to
+     its own natural (un-clipped) content height, matching the legend. */
+  align-self: flex-start;
 }
 
 .timeline-pane__tracks {
