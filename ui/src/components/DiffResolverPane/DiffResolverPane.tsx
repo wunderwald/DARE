@@ -304,7 +304,6 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
   // neither gets a dropdown.
   const resolvableGroups = reasonGroups.filter(([reason]) => reason !== 'duration' && reason !== 'missing')
   const missingGroup = reasonGroups.find(([reason]) => reason === 'missing')
-  const hasDurationReason = reasonGroups.some(([reason]) => reason === 'duration')
   const nameGroup = reasonGroups.find(([reason]) => reason === 'name')
   // Titles agree (no 'name' reason, no opinions for it) — still worth stating plainly next
   // to the timeline so it's clear what event is being resolved. When titles DO differ,
@@ -498,7 +497,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
 
                 <div className="diff-resolver-pane__section">
                   <div className="diff-resolver-pane__section-label">
-                    {hasDurationReason ? 'Resolve duration' : 'Resolve duration: nothing to do here'}
+                    Resolve timing
                   </div>
                   {plainTitle !== null && (
                     <div className="diff-resolver-pane__field">
@@ -507,7 +506,6 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                     </div>
                   )}
                   <div className="diff-resolver-pane__field">
-                    <div className="diff-resolver-pane__field-label">Timeline</div>
                     <DiffEventTimeline
                       opinions={opinions}
                       resolvedStart={resolvedStart}
