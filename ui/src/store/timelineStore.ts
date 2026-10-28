@@ -106,12 +106,13 @@ interface TimelineState {
    * every reason its own base occurrence disagreed on (see buildDiffEvents), rather than
    * being split across one lane per reason. Returns the new file's id. */
   loadDiffResult: (name: string, laneId: string, events: GenericEvent[], diffInfo: DiffInfo) => string
-  /** The one atomic action behind Diff Resolver's "Commit": removes one event from a diff
-   * file's lane, auto-deletes that diff file if it's now empty across every lane, and
+  /** The one atomic action behind Diff Resolver's "Commit": marks one event in a diff
+   * file's lane as resolved (`diffResolved: true`) — it's kept, never removed; only the
+   * explicit "Delete" (discardDiffEvent below) ever removes a diff event — and
    * finds-or-creates the matching resolve file (one per diff file, reused across commits)
    * to append the resolved event into. Done as a single set() — not separate calls — so
-   * there's never an intermediate state where the diff event is gone but its resolve event
-   * isn't there yet. */
+   * there's never an intermediate state where the diff event is marked resolved but its
+   * resolve event isn't there yet. */
   commitDiffResolution: (params: {
     diffFileId: string
     diffLane: EventLane
@@ -119,7 +120,7 @@ interface TimelineState {
     resolveFileName: string
     resolveLaneId: EventLane
     resolveEvent: GenericEvent
-  }) => { resolveFileId: string; diffFileDeleted: boolean }
+  }) => { resolveFileId: string }
   /** Diff Resolver's "Delete" — discards one diff event with no resolve event spawned for
    * it, otherwise identical to commitDiffResolution's own removal half (including the
    * same auto-delete-the-now-empty-diff-file behavior). */
@@ -255,15 +256,24 @@ export const useTimelineStore = create<TimelineState>((set) => ({
 
   commitDiffResolution: ({ diffFileId, diffLane, diffEventId, resolveFileName, resolveLaneId, resolveEvent }) => {
     let resolveFileId = ''
-    let diffFileDeleted = false
 
     set((state) => {
-      const removal = removeDiffEvent(state, diffFileId, diffLane, diffEventId)
-      if (!state.filesById[diffFileId]) return state
-      diffFileDeleted = removal.diffFileDeleted
+      const diffFile = state.filesById[diffFileId]
+      if (!diffFile) return state
 
-      let { fileOrder } = removal
-      const filesById = removal.filesById
+      let fileOrder = state.fileOrder
+      const filesById: Record<string, LoadedFile> = {
+        ...state.filesById,
+        [diffFileId]: {
+          ...diffFile,
+          behaviourLanes: {
+            ...diffFile.behaviourLanes,
+            [diffLane]: (diffFile.behaviourLanes[diffLane] ?? []).map((event) =>
+              event.id === diffEventId ? { ...event, diffResolved: true } : event,
+            ),
+          },
+        },
+      }
 
       let resolveFile = fileOrder.map((id) => filesById[id]).find((file) => file.resolveInfo?.sourceDiffFileId === diffFileId)
       if (!resolveFile) {
@@ -298,7 +308,7 @@ export const useTimelineStore = create<TimelineState>((set) => ({
       return { fileOrder, filesById }
     })
 
-    return { resolveFileId, diffFileDeleted }
+    return { resolveFileId }
   },
 
   discardDiffEvent: ({ diffFileId, diffLane, diffEventId }) => {

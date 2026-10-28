@@ -280,8 +280,13 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
   const selectedLane =
     selection && selection.diffFileId === selectedDiffFileId && diffLanes.includes(selection.lane) ? selection.lane : (diffLanes[0] ?? null)
 
+  // Only the events still awaiting resolution — a resolved one is kept in the lane (so it
+  // stays visible, read-only, in Timeline/Data Sheet) but there's nothing left to do with
+  // it here, so Diff Resolver's own navigation steps over it entirely.
   const laneEvents =
-    selectedDiffFile && selectedLane ? [...(selectedDiffFile.behaviourLanes[selectedLane] ?? [])].sort((a, b) => a.start - b.start) : []
+    selectedDiffFile && selectedLane
+      ? [...(selectedDiffFile.behaviourLanes[selectedLane] ?? [])].filter((event) => !event.diffResolved).sort((a, b) => a.start - b.start)
+      : []
 
   const currentEventId =
     selection &&
@@ -435,7 +440,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
     <div className="diff-resolver-pane">
       <div className="diff-resolver-pane__content">
         {diffFileIds.length === 0 ? (
-          <div className="diff-resolver-pane__placeholder">No diffs to resolve — create one in Diff Source first.</div>
+          <div className="diff-resolver-pane__placeholder">No diffs to resolve. Create one in Diff Source first.</div>
         ) : (
           <>
             <div className="diff-resolver-pane__section">

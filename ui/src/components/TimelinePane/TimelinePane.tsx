@@ -52,7 +52,7 @@ function eventTooltip(event: GenericEvent): string {
   return `${event.key}  ${range}${metadata ? `  (${metadata})` : ''}`
 }
 
-function eventBarClassName(event: { edited: boolean; valid: boolean | null }, isReadOnlyFile: boolean): string {
+function eventBarClassName(event: { edited: boolean; valid: boolean | null; diffResolved?: boolean }, isReadOnlyFile: boolean): string {
   const classes = ['timeline-pane__bar']
   // A reviewer's own verdict, not the AI pipeline's own flags — those are now ordinary
   // dynamic categorical metadata with no special meaning to this generic renderer.
@@ -63,6 +63,9 @@ function eventBarClassName(event: { edited: boolean; valid: boolean | null }, is
   // split/resized here, so it gets its own visual cue rather than looking identical to an
   // editable bar.
   if (isReadOnlyFile) classes.push('timeline-pane__bar--diff')
+  // Already committed in Diff Resolver — kept in the lane (see commitDiffResolution), but
+  // dimmed here so it reads as "done" rather than still awaiting resolution.
+  if (event.diffResolved) classes.push('timeline-pane__bar--resolved')
   return classes.join(' ')
 }
 

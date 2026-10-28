@@ -82,6 +82,12 @@ export interface GenericEvent {
    * ('name' | 'duration' | a metadata field name | 'missing', e.g. "name + duration");
    * `diffOpinions` is the full per-source, per-reason value distribution behind it. */
   diffOpinions?: DiffOpinion[]
+  /** True once Diff Resolver's "Commit" has produced a resolve event for this diff event —
+   * the diff event itself is kept (not removed) so its place in the lane/Timeline stays
+   * visible, just read-only and done. Only an explicit "Delete" in Diff Resolver actually
+   * removes a diff event; Commit never does (see timelineStore.ts's commitDiffResolution).
+   * Absent/false on every other event, diff or not. */
+  diffResolved?: boolean
 }
 
 export type ImportFormatTag = 'csv' | 'loopy' | 'solomon' | 'diff' | 'resolve'

@@ -354,6 +354,14 @@ button.timeline-pane__filter-button {
   cursor: pointer;
 }
 
+/* Already committed in Diff Resolver — dimmed further than a plain diff bar, and the
+ * dashed outline turns a muted green, so "done" reads at a glance against the still
+ * dashed-white, still-awaiting-resolution bars around it. */
+.timeline-pane__bar--resolved {
+  opacity: 0.4;
+  outline-color: rgba(47, 212, 128, 0.55);
+}
+
 .timeline-pane__playhead {
   position: absolute;
   top: 0;

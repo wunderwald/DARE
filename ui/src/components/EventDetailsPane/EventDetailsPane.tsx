@@ -381,6 +381,7 @@ function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) 
         <div className="event-details__row">
           <span className="event-details__value">
             {reasons.length === 1 ? 'Reason' : 'Reasons'}: {reasons.map(diffReasonLabel).join(', ')}
+            {event.diffResolved ? ' — Resolved' : ''}
           </span>
         </div>
         <div className="event-details__field">
