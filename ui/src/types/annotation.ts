@@ -77,12 +77,27 @@ export interface GenericEvent {
   edited: boolean
   valid: boolean | null
   validationNote: string
+  /** Present only on a diff-lane event (see computeDiff.ts) — absent on every ordinary
+   * imported event. `key` holds the diff reason ('name' | 'duration' | a metadata field
+   * name | 'missing'); this is the per-source value distribution behind it. */
+  diffOpinions?: DiffOpinion[]
 }
 
-export type ImportFormatTag = 'csv' | 'loopy' | 'solomon'
+export type ImportFormatTag = 'csv' | 'loopy' | 'solomon' | 'diff'
 export type ProvenanceTag = 'human-made' | 'ai-generated'
 
 export interface FileTags {
   format: ImportFormatTag
   provenance: ProvenanceTag
+}
+
+/** One source's value for a diffed field (name/duration/a categorical column), carried by a
+ * diff event — see computeDiff.ts. `value` is null only for the `missing` reason's entries
+ * (a reference with no corresponding event at all). */
+export interface DiffOpinion {
+  value: string | null
+  sourceFileId: string
+  sourceFileName: string
+  sourceProvenance: ProvenanceTag
+  role: 'base' | 'reference'
 }

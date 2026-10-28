@@ -4,6 +4,38 @@ import { frameDurationOf } from './timelineSelectors'
 import { usePlaybackStore } from './playbackStore'
 import type { ColumnMapping, EventLane, FileTags, GenericEvent, GenericFrame } from '../types/annotation'
 
+/** One (file, category) pair that contributed to a diff result — see computeDiff.ts. */
+export interface DiffSourceDescriptor {
+  fileId: string
+  fileName: string
+  category: string
+}
+
+/** Present only on a `LoadedFile` created by "Create Diff Events" (see DiffSourcePane) —
+ * absent on every real imported file. Kept alongside the file so the Diff Source pane's own
+ * "Diff Results" list can describe what went into it, and so it can be deleted the same way
+ * as any other loaded file (unloadAnnotations). */
+export interface DiffInfo {
+  base: DiffSourceDescriptor
+  references: DiffSourceDescriptor[]
+  /** Categorical fields actually compared, beyond the always-compared name/duration. */
+  comparedFields: string[]
+  toleranceS: number
+}
+
+/** A diff file's own placeholder column mapping — never used to re-parse (diff events don't
+ * come from a column mapping at all), kept only so `columnMapping` stays non-null for UI
+ * consistency (e.g. IOPane's `columnMapping.tracking !== null` check correctly reads
+ * false). */
+function diffColumnMapping(): ColumnMapping {
+  return {
+    timeColumn: '',
+    timeUnit: 'seconds',
+    behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
+    tracking: null,
+  }
+}
+
 export type { GenericEvent, GenericFrame } from '../types/annotation'
 
 interface LoadedAnnotations {
@@ -30,10 +62,13 @@ export interface LoadedFile {
   tags: FileTags
   frames: GenericFrame[]
   /** Keyed by lane id — exactly one entry (DEFAULT_BEHAVIOUR_LANE_ID = 'behaviour') for
-   * plain CSV and Solomon Coder imports, one entry per distinct category for Loopy. */
+   * plain CSV and Solomon Coder imports, one entry per distinct category for Loopy, or one
+   * entry (a `diff_<category>` lane) for a computed diff file. */
   behaviourLanes: Record<string, GenericEvent[]>
   /** null when this file declared it has no tracking data. */
   trackingEvents: GenericEvent[] | null
+  /** Present only on a file created by "Create Diff Events" — see DiffInfo. */
+  diffInfo?: DiffInfo
 }
 
 interface TimelineState {
@@ -45,7 +80,12 @@ interface TimelineState {
   /** Adds a newly-parsed file to the collection — never replaces what's already loaded.
    * Returns the new file's id (e.g. so a caller can auto-activate it as something). */
   loadAnnotations: (fileName: string, data: LoadedAnnotations, tags: FileTags) => string
-  /** Removes one loaded file — the "bin" button in the I/O pane's Files list. */
+  /** Adds a computed diff result as its own file — mirrors loadAnnotations, but for
+   * "Create Diff Events" (see DiffSourcePane/computeDiff.ts) rather than a parsed import.
+   * Returns the new file's id. */
+  loadDiffResult: (name: string, laneId: string, events: GenericEvent[], diffInfo: DiffInfo) => string
+  /** Removes one loaded file — the "bin" button in the I/O pane's Files list, and in the
+   * Diff Source pane's Diff Results list. */
   unloadAnnotations: (fileId: string) => void
   /** Splits the event at `atTime` into two, unless that's within one frame of either edge. */
   splitEvent: (fileId: string, lane: EventLane, eventId: string, atTime: number) => void
@@ -110,6 +150,30 @@ export const useTimelineStore = create<TimelineState>((set) => ({
           frames: data.frames,
           behaviourLanes: data.behaviourLanes,
           trackingEvents: data.trackingEvents,
+        },
+      },
+    }))
+    return id
+  },
+
+  loadDiffResult: (name, laneId, events, diffInfo) => {
+    const id = crypto.randomUUID()
+    set((state) => ({
+      fileOrder: [...state.fileOrder, id],
+      filesById: {
+        ...state.filesById,
+        [id]: {
+          id,
+          csvFileName: name,
+          session: null,
+          columnMapping: diffColumnMapping(),
+          rawHeaders: [],
+          rawRows: [],
+          tags: { format: 'diff', provenance: 'ai-generated' },
+          frames: [],
+          behaviourLanes: { [laneId]: events },
+          trackingEvents: null,
+          diffInfo,
         },
       },
     }))
