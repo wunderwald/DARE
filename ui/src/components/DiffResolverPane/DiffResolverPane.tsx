@@ -9,7 +9,7 @@ import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
 import { scoreOptions } from './resolveScoring'
 import { buildSourceColorMap, sourceKey } from './resolverColors'
-import { DiffEventTimeline } from './DiffEventTimeline'
+import { computeTimelineWindow, DiffEventTimeline } from './DiffEventTimeline'
 import './DiffResolverPane.css'
 
 // A stable empty-array fallback — never inline `?? []`, which would create a fresh array
@@ -21,8 +21,17 @@ const EMPTY_OPINIONS: DiffOpinion[] = []
  * better than the raw "name" reason for a human, every other field keeps its own column
  * name so it's unambiguous which field is being resolved. */
 function resolveFieldHeading(reason: string): string {
-  if (reason === 'name') return 'Resolve title'
+  if (reason === 'name') return 'Resolve event title'
   return `Resolve ${reason}`
+}
+
+/** A passive (not imperative) label for a diff event's own reason(s) — shown as a second
+ * line under "Diff event K of N" in the navigation bar. */
+function diffReasonLabel(reason: string): string {
+  if (reason === 'missing') return 'Missing'
+  if (reason === 'name') return 'Name'
+  if (reason === 'duration') return 'Duration'
+  return reason
 }
 
 /** Per the spec: strip a leading "diff_" if present, else prepend "resolve_" — never
@@ -282,6 +291,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
   // neither gets a dropdown.
   const resolvableGroups = reasonGroups.filter(([reason]) => reason !== 'duration' && reason !== 'missing')
   const missingGroup = reasonGroups.find(([reason]) => reason === 'missing')
+  const hasDurationReason = reasonGroups.some(([reason]) => reason === 'duration')
 
   const colorByKey = useMemo(() => buildSourceColorMap(opinions), [opinions])
 
@@ -323,12 +333,24 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
     setSelection(api.id, { diffFileId: selectedDiffFileId, lane, currentEventId: null })
   }
 
+  // The mini-timeline's own local window — not the raw event's own start — so switching to
+  // a diff seeks the shared playhead to where that diff's timeline segment actually begins
+  // (it's padded a little before the earliest marker; see computeTimelineWindow).
+  const seekToTimelineSegmentStart = (event: GenericEvent) => {
+    const times = [event.start, event.end]
+    for (const opinion of event.diffOpinions ?? []) {
+      if (opinion.sourceEvent) times.push(opinion.sourceEvent.start, opinion.sourceEvent.end)
+    }
+    const { windowStart } = computeTimelineWindow(times)
+    controller?.seek(windowStart)
+  }
+
   const handleNavigate = (direction: -1 | 1) => {
     if (!selectedDiffFileId || !selectedLane) return
     const nextEvent = laneEvents[currentIndex + direction]
     if (!nextEvent) return
     setSelection(api.id, { diffFileId: selectedDiffFileId, lane: selectedLane, currentEventId: nextEvent.id })
-    controller?.seek(nextEvent.start)
+    seekToTimelineSegmentStart(nextEvent)
   }
 
   const handleFieldSelect = (reason: string, value: string) => setResolvedFieldValues((current) => ({ ...current, [reason]: value }))
@@ -379,6 +401,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
     // resolve) once the lane is fully empty.
     const nextEvent = laneEvents[currentIndex + 1] ?? laneEvents[currentIndex - 1] ?? null
     setSelection(api.id, { diffFileId: selectedDiffFileId, lane: selectedLane, currentEventId: nextEvent?.id ?? null })
+    if (nextEvent) seekToTimelineSegmentStart(nextEvent)
   }
 
   return (
@@ -423,7 +446,13 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                     ‹ Prev
                   </button>
                   <span className="diff-resolver-pane__nav-label">
-                    Diff event {currentIndex + 1} of {laneEvents.length}
+                    <span className="diff-resolver-pane__nav-label-line">
+                      Diff event {currentIndex + 1} of {laneEvents.length}
+                    </span>
+                    <span className="diff-resolver-pane__nav-label-line diff-resolver-pane__nav-label-line--reason">
+                      {reasonGroups.length === 1 ? 'Reason' : 'Reasons'}:{' '}
+                      {reasonGroups.map(([reason]) => diffReasonLabel(reason)).join(', ')}
+                    </span>
                   </span>
                   <button type="button" onClick={() => handleNavigate(1)} disabled={currentIndex >= laneEvents.length - 1}>
                     Next ›
@@ -436,7 +465,9 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                 </div>
 
                 <div className="diff-resolver-pane__section">
-                  <div className="diff-resolver-pane__section-label">Resolve duration</div>
+                  <div className="diff-resolver-pane__section-label">
+                    {hasDurationReason ? 'Resolve duration' : 'Resolve duration: nothing to do here'}
+                  </div>
                   <DiffEventTimeline
                     opinions={opinions}
                     resolvedStart={resolvedStart}

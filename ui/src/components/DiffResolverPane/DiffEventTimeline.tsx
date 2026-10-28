@@ -89,6 +89,19 @@ function dotOffsets(count: number, anchor: LabelAnchor): number[] {
   return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * DOT_SPACING_PX)
 }
 
+/** The local time window a mini-timeline fits itself to: tightly bounding every given time
+ * (source event boundaries, the resolved span) plus a little padding. Exported so
+ * DiffResolverPane can compute the *same* window for an event that isn't the currently
+ * mounted one yet — e.g. to seek the shared playhead to a just-navigated-to event's own
+ * timeline-segment start, not its raw event start. */
+export function computeTimelineWindow(times: number[]): { windowStart: number; windowEnd: number } {
+  const rawStart = Math.min(...times)
+  const rawEnd = Math.max(...times)
+  const span = Math.max(MIN_WINDOW_SPAN_S, rawEnd - rawStart)
+  const padding = span * WINDOW_PADDING_FRACTION
+  return { windowStart: Math.max(0, rawStart - padding), windowEnd: rawEnd + padding }
+}
+
 function groupMarkers(markers: Marker[]): MarkerGroup[] {
   const groups = new Map<string, MarkerGroup>()
   for (const marker of markers) {
@@ -172,14 +185,10 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
 
   const markerGroups = useMemo(() => groupMarkers(markers), [markers])
 
-  const { windowStart, windowEnd } = useMemo(() => {
-    const times = [...markers.map((marker) => marker.time), resolvedStart, resolvedEnd]
-    const rawStart = Math.min(...times)
-    const rawEnd = Math.max(...times)
-    const span = Math.max(MIN_WINDOW_SPAN_S, rawEnd - rawStart)
-    const padding = span * WINDOW_PADDING_FRACTION
-    return { windowStart: Math.max(0, rawStart - padding), windowEnd: rawEnd + padding }
-  }, [markers, resolvedStart, resolvedEnd])
+  const { windowStart, windowEnd } = useMemo(
+    () => computeTimelineWindow([...markers.map((marker) => marker.time), resolvedStart, resolvedEnd]),
+    [markers, resolvedStart, resolvedEnd],
+  )
 
   const windowSpan = windowEnd - windowStart
   // zoom 1 = the content exactly fills the viewport (today's un-zoomable behavior); above
@@ -299,6 +308,17 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
     [markers, resolvedStart, resolvedEnd, timeFromClientX, onResolvedSpanChange],
   )
 
+  // A quicker alternative to dragging: clicking a marker directly snaps that edge to it,
+  // clamped against the other edge exactly like a drag-snap would.
+  const handleMarkerClick = (group: MarkerGroup) => {
+    if (group.kind === 'start') onResolvedSpanChange(Math.min(group.time, resolvedEnd), resolvedEnd)
+    else onResolvedSpanChange(resolvedStart, Math.max(group.time, resolvedStart))
+  }
+  // Markers sit visually on top of the track/ruler — without this, pressing one would also
+  // start a ruler-scrub (the pointerdown bubbling up to the track) at the same time as the
+  // click resolves the edge, seeking the playhead somewhere unintended.
+  const handleMarkerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => event.stopPropagation()
+
   const handleHandlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -308,6 +328,14 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
   }
 
   const allMarkerTimes = useMemo(() => [...new Set(markers.map((marker) => marker.time))].sort((a, b) => a - b), [markers])
+
+  // The latest candidate end, not whichever one happens to be currently resolved — so
+  // playing through previews every source's full candidate range, even the ones later
+  // than the resolved choice, rather than stopping early at it.
+  const lastEndMarkerTime = useMemo(() => {
+    const endTimes = markers.filter((marker) => marker.kind === 'end').map((marker) => marker.time)
+    return endTimes.length > 0 ? Math.max(...endTimes) : resolvedEnd
+  }, [markers, resolvedEnd])
 
   const handleSkipToPreviousMarker = () => {
     if (!controller) return
@@ -333,12 +361,13 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
     controller.togglePlay()
   }
 
-  // Auto-pauses the instant playback reaches the resolved end — previewing a candidate
-  // span this way (play, watch it stop exactly at the chosen end) is a much more direct
-  // check than reading two timestamps off the markers.
+  // Auto-pauses the instant playback reaches the *last* end marker (every source's latest
+  // candidate end, not just the currently resolved one) — so playing through previews the
+  // full range of disagreement in one pass instead of stopping as soon as it passes
+  // whichever end happens to be resolved right now.
   useEffect(() => {
-    if (isPlaying && currentTime >= resolvedEnd) controller?.pause()
-  }, [isPlaying, currentTime, resolvedEnd, controller])
+    if (isPlaying && currentTime >= lastEndMarkerTime) controller?.pause()
+  }, [isPlaying, currentTime, lastEndMarkerTime, controller])
 
   const playheadVisible = currentTime >= windowStart && currentTime <= windowEnd
   const barLeft = xFor(resolvedStart)
@@ -396,12 +425,18 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
             )
           })}
 
+          {/* Clicking any part of a marker (line, label, or one of its dots) snaps that edge
+              to it directly — a quicker alternative to dragging. onPointerDown stops
+              propagation so pressing a marker doesn't also start a ruler-scrub underneath
+              it (see handleMarkerPointerDown). */}
           {markerGroups.map((group, index) => (
             <div
               key={`line-${index}`}
               className={`diff-event-timeline__marker-line diff-event-timeline__marker-line--${group.kind}`}
               style={{ left: xFor(group.time) }}
               title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
+              onPointerDown={handleMarkerPointerDown}
+              onClick={() => handleMarkerClick(group)}
             />
           ))}
           {markerGroups.map((group, index) => {
@@ -412,6 +447,8 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
                 className={`diff-event-timeline__marker-label ${labelAnchorClass(labelAnchorFor(x, trackWidthForAnchors))}`}
                 style={{ left: x }}
                 title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
+                onPointerDown={handleMarkerPointerDown}
+                onClick={() => handleMarkerClick(group)}
               >
                 {/* A right-pointing glyph for a start marker, left-pointing for an end marker —
                     both "point into" the span they bound, so the glyph itself hints at which
@@ -437,6 +474,8 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
                 className="diff-event-timeline__marker-dot"
                 style={{ left: x + offsets[sourceIndex], background: source.color }}
                 title={`${source.sourceFileName} ${group.kind}: ${formatTick(group.time)}`}
+                onPointerDown={handleMarkerPointerDown}
+                onClick={() => handleMarkerClick(group)}
               />
             ))
           })}
@@ -461,9 +500,8 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
       </div>
 
       <div className="diff-event-timeline__hint">
-        Drag the blue bar's left edge onto a <strong>start</strong> marker and its right edge onto an <strong>end</strong> marker to
-        resolve the duration — each marker is colored and labeled by the source it came from. Scroll with ctrl/⌘ or use the zoom
-        controls to zoom in.
+        Drag the blue bar's left edge onto a <strong>start</strong> marker and its right edge onto an <strong>end</strong> marker or
+        click start/end markers to resolve the duration. Scroll with ctrl/⌘ or use the zoom controls to zoom in.
       </div>
     </div>
   )

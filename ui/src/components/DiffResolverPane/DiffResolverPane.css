@@ -96,15 +96,29 @@
   cursor: default;
 }
 
+/* .diff-resolver-pane__nav's own align-items:center already vertically centers this
+   (now two-line) block against the single-line Prev/Next buttons beside it. */
 .diff-resolver-pane__nav-label {
   flex: 1 1 auto;
   min-width: 0;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.diff-resolver-pane__nav-label-line {
   font-size: 12.5px;
   color: #d8d8d8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 100%;
+}
+
+.diff-resolver-pane__nav-label-line--reason {
+  font-size: 11px;
+  color: #8a8a8a;
 }
 
 .diff-resolver-pane__legend {
