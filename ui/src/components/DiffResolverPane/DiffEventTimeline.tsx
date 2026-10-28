@@ -42,6 +42,14 @@ const MIN_WINDOW_SPAN_S = 1
 // even split reads fine regardless of its exact span.
 const GRID_DIVISIONS = 5
 
+const MIN_ZOOM = 1
+const MAX_ZOOM = 30
+const ZOOM_BUTTON_STEP = 0.5
+
+function clampZoom(zoom: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
+}
+
 function formatTick(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   const secs = (seconds % 60).toFixed(2).padStart(5, '0')
@@ -92,15 +100,17 @@ function groupMarkers(markers: Marker[]): MarkerGroup[] {
   return [...groups.values()]
 }
 
-/** Measures the track element's width and keeps it live via ResizeObserver — same pattern
- * as TimelinePane's own useElementWidth, duplicated locally since this widget's sizing
- * needs (a single local time window, not the whole video's duration) aren't shared with it. */
-function useTrackWidth() {
-  const elementRef = useRef<HTMLDivElement | null>(null)
+/** Measures an element's width and keeps it live via ResizeObserver — same pattern as
+ * TimelinePane's own useElementWidth, duplicated locally since this widget's sizing needs
+ * (a single local time window, not the whole video's duration) aren't shared with it. Used
+ * here for the scrollable *viewport*, not the (now wider-than-it, at any zoom > 1%) content
+ * track itself. */
+function useElementWidth<T extends HTMLElement>() {
+  const elementRef = useRef<T | null>(null)
   const observerRef = useRef<ResizeObserver | null>(null)
   const [width, setWidth] = useState(0)
 
-  const refCallback = useCallback((element: HTMLDivElement | null) => {
+  const refCallback = useCallback((element: T | null) => {
     elementRef.current = element
     observerRef.current?.disconnect()
     observerRef.current = null
@@ -122,14 +132,22 @@ function useTrackWidth() {
  * matching kind — the left edge snaps to a start marker, the right edge to an end marker,
  * each clamped against the other edge so start never crosses end. Not a reuse of
  * TimelinePane (different semantics entirely: one fixed event, snap-only resize, no
- * lanes/zoom/stacking), but its ruler-scrub and edge-drag mechanics (pointer capture,
- * nearest-candidate pick) follow the same shape.
+ * lanes/stacking), but its zoom (content wider than viewport, ctrl+wheel, zoom-around-
+ * cursor), ruler-scrub, and edge-drag mechanics (pointer capture, nearest-candidate pick)
+ * follow the same shape.
  */
 export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onResolvedSpanChange }: DiffEventTimelineProps) {
-  const [trackRefCallback, trackWidth, trackRef] = useTrackWidth()
+  const [viewportRefCallback, viewportWidth, viewportRef] = useElementWidth<HTMLDivElement>()
+  const trackRef = useRef<HTMLDivElement | null>(null)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const isPlaying = usePlaybackStore((state) => state.isPlaying)
   const controller = usePlaybackStore((state) => state.controller)
+
+  const [zoom, setZoom] = useState(1)
+  const zoomRef = useRef(zoom)
+  useEffect(() => {
+    zoomRef.current = zoom
+  }, [zoom])
 
   const colorByKey = useMemo(() => buildSourceColorMap(opinions), [opinions])
 
@@ -164,7 +182,11 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
   }, [markers, resolvedStart, resolvedEnd])
 
   const windowSpan = windowEnd - windowStart
-  const pixelsPerSecond = windowSpan > 0 ? trackWidth / windowSpan : 0
+  // zoom 1 = the content exactly fills the viewport (today's un-zoomable behavior); above
+  // that, content is wider than the viewport and the viewport's own horizontal scrollbar
+  // (overflow-x: auto) takes over panning.
+  const contentWidth = viewportWidth * zoom
+  const pixelsPerSecond = windowSpan > 0 ? contentWidth / windowSpan : 0
   const xFor = (time: number) => (time - windowStart) * pixelsPerSecond
 
   const gridTicks = useMemo(() => {
@@ -181,8 +203,60 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
       const ratio = (clientX - rect.left) / rect.width
       return windowStart + Math.min(Math.max(ratio, 0), 1) * windowSpan
     },
-    [trackRef, windowSpan, windowStart],
+    [windowSpan, windowStart],
   )
+
+  // Zooms to an explicit level around a fixed screen position (the cursor, or the
+  // viewport's own centre for the toolbar buttons) so the content under it doesn't jump —
+  // same approach as TimelinePane's own applyZoom.
+  const applyZoom = useCallback(
+    (nextZoomRaw: number, clientX: number) => {
+      const nextZoom = clampZoom(nextZoomRaw)
+      const viewportEl = viewportRef.current
+      if (!viewportEl || windowSpan <= 0 || viewportWidth <= 0) {
+        setZoom(nextZoom)
+        return
+      }
+
+      const rect = viewportEl.getBoundingClientRect()
+      const pointerX = clientX - rect.left
+      const oldContentWidth = viewportWidth * zoomRef.current
+      const timeAtPointer = oldContentWidth > 0 ? windowStart + ((viewportEl.scrollLeft + pointerX) / oldContentWidth) * windowSpan : 0
+
+      setZoom(nextZoom)
+      requestAnimationFrame(() => {
+        const newContentWidth = viewportWidth * nextZoom
+        viewportEl.scrollLeft = Math.max(0, ((timeAtPointer - windowStart) / windowSpan) * newContentWidth - pointerX)
+      })
+    },
+    [viewportRef, viewportWidth, windowSpan, windowStart],
+  )
+
+  const handleZoomIn = () => {
+    const rect = viewportRef.current?.getBoundingClientRect()
+    applyZoom(zoom + ZOOM_BUTTON_STEP, rect ? rect.left + rect.width / 2 : 0)
+  }
+  const handleZoomOut = () => {
+    const rect = viewportRef.current?.getBoundingClientRect()
+    applyZoom(zoom - ZOOM_BUTTON_STEP, rect ? rect.left + rect.width / 2 : 0)
+  }
+  const handleZoomReset = () => setZoom(1)
+
+  // Two-finger trackpad pinch surfaces as a ctrl-modified wheel event. Non-passive so we
+  // can preventDefault and stop the page from zooming — same as TimelinePane's own handler.
+  useEffect(() => {
+    const viewportEl = viewportRef.current
+    if (!viewportEl) return
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      applyZoom(zoomRef.current * Math.exp(-event.deltaY * 0.01), event.clientX)
+    }
+
+    viewportEl.addEventListener('wheel', handleWheel, { passive: false })
+    return () => viewportEl.removeEventListener('wheel', handleWheel)
+  }, [viewportRef, applyZoom])
 
   // Ruler scrub — click/drag anywhere on the track (that isn't a handle, which stops
   // propagation) seeks the shared playhead, same as TimelinePane's own ruler.
@@ -248,11 +322,14 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
 
   // Pressing play while the playhead is off-screen (scrubbed elsewhere in another pane)
   // would otherwise start playback somewhere the user can't see on this widget at all —
-  // jump back into view first. Play itself always toggles (so the button still pauses
-  // normally once playing).
+  // jump back into view (and scroll the viewport back to the start) first. Play itself
+  // always toggles (so the button still pauses normally once playing).
   const handleTogglePlay = () => {
     if (!controller) return
-    if (!isPlaying && (currentTime < windowStart || currentTime > windowEnd)) controller.seek(windowStart)
+    if (!isPlaying && (currentTime < windowStart || currentTime > windowEnd)) {
+      controller.seek(windowStart)
+      if (viewportRef.current) viewportRef.current.scrollLeft = 0
+    }
     controller.togglePlay()
   }
 
@@ -266,6 +343,7 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
   const playheadVisible = currentTime >= windowStart && currentTime <= windowEnd
   const barLeft = xFor(resolvedStart)
   const barWidth = Math.max(2, xFor(resolvedEnd) - barLeft)
+  const trackWidthForAnchors = contentWidth
 
   return (
     <div className="diff-event-timeline">
@@ -285,92 +363,107 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
         <button type="button" onClick={handleSkipToNextMarker} title="Next marker" disabled={!controller}>
           ▸|
         </button>
+        <div className="diff-event-timeline__zoom">
+          <button type="button" onClick={handleZoomOut} title="Zoom out" disabled={zoom <= MIN_ZOOM}>
+            −
+          </button>
+          <button type="button" onClick={handleZoomReset} title="Reset zoom">
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" onClick={handleZoomIn} title="Zoom in" disabled={zoom >= MAX_ZOOM}>
+            +
+          </button>
+        </div>
       </div>
 
-      <div
-        ref={trackRefCallback}
-        className="diff-event-timeline__track"
-        onPointerDown={handleTrackPointerDown}
-        onPointerMove={handleTrackPointerMove}
-        onPointerUp={handleTrackPointerUp}
-      >
-        {gridTicks.map((time, index) => {
-          const x = xFor(time)
-          return (
-            <div key={index} className="diff-event-timeline__grid-line" style={{ left: x }}>
-              <span className={`diff-event-timeline__grid-label ${labelAnchorClass(labelAnchorFor(x, trackWidth))}`}>
-                {formatTick(time)}
-              </span>
-            </div>
-          )
-        })}
+      <div ref={viewportRefCallback} className="diff-event-timeline__viewport">
+        <div
+          ref={trackRef}
+          className="diff-event-timeline__track"
+          style={{ width: contentWidth }}
+          onPointerDown={handleTrackPointerDown}
+          onPointerMove={handleTrackPointerMove}
+          onPointerUp={handleTrackPointerUp}
+        >
+          {gridTicks.map((time, index) => {
+            const x = xFor(time)
+            return (
+              <div key={index} className="diff-event-timeline__grid-line" style={{ left: x }}>
+                <span className={`diff-event-timeline__grid-label ${labelAnchorClass(labelAnchorFor(x, trackWidthForAnchors))}`}>
+                  {formatTick(time)}
+                </span>
+              </div>
+            )
+          })}
 
-        {markerGroups.map((group, index) => (
-          <div
-            key={`line-${index}`}
-            className={`diff-event-timeline__marker-line diff-event-timeline__marker-line--${group.kind}`}
-            style={{ left: xFor(group.time) }}
-            title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
-          />
-        ))}
-        {markerGroups.map((group, index) => {
-          const x = xFor(group.time)
-          return (
+          {markerGroups.map((group, index) => (
             <div
-              key={`label-${index}`}
-              className={`diff-event-timeline__marker-label ${labelAnchorClass(labelAnchorFor(x, trackWidth))}`}
-              style={{ left: x }}
+              key={`line-${index}`}
+              className={`diff-event-timeline__marker-line diff-event-timeline__marker-line--${group.kind}`}
+              style={{ left: xFor(group.time) }}
               title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
-            >
-              {/* A right-pointing glyph for a start marker, left-pointing for an end marker —
-                  both "point into" the span they bound, so the glyph itself hints at which
-                  side of the marker the event lies on. */}
-              {group.kind === 'start' ? '▶' : '◀'} {formatTick(group.time)}
-            </div>
-          )
-        })}
-        {/* The dot — not the line or label text — is what's colored by source, so the
-            line/label stay legible (plain white) regardless of how dark or light a
-            source's own hue happens to be. Always directly under its own label (never
-            split top/bottom by kind), x-anchored exactly the same way as that label so the
-            row lines up under it instead of drifting independently near the track's edges.
-            Several sources sharing the exact same (kind, time) each get their own dot,
-            laid out as a row instead of stacking invisibly on top of one another. */}
-        {markerGroups.flatMap((group, groupIndex) => {
-          const x = xFor(group.time)
-          const anchor = labelAnchorFor(x, trackWidth)
-          const offsets = dotOffsets(group.sources.length, anchor)
-          return group.sources.map((source, sourceIndex) => (
-            <div
-              key={`dot-${groupIndex}-${sourceIndex}`}
-              className="diff-event-timeline__marker-dot"
-              style={{ left: x + offsets[sourceIndex], background: source.color }}
-              title={`${source.sourceFileName} ${group.kind}: ${formatTick(group.time)}`}
             />
-          ))
-        })}
+          ))}
+          {markerGroups.map((group, index) => {
+            const x = xFor(group.time)
+            return (
+              <div
+                key={`label-${index}`}
+                className={`diff-event-timeline__marker-label ${labelAnchorClass(labelAnchorFor(x, trackWidthForAnchors))}`}
+                style={{ left: x }}
+                title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
+              >
+                {/* A right-pointing glyph for a start marker, left-pointing for an end marker —
+                    both "point into" the span they bound, so the glyph itself hints at which
+                    side of the marker the event lies on. */}
+                {group.kind === 'start' ? '▶' : '◀'} {formatTick(group.time)}
+              </div>
+            )
+          })}
+          {/* The dot — not the line or label text — is what's colored by source, so the
+              line/label stay legible (plain white) regardless of how dark or light a
+              source's own hue happens to be. Always directly under its own label (never
+              split top/bottom by kind), x-anchored exactly the same way as that label so the
+              row lines up under it instead of drifting independently near the track's edges.
+              Several sources sharing the exact same (kind, time) each get their own dot,
+              laid out as a row instead of stacking invisibly on top of one another. */}
+          {markerGroups.flatMap((group, groupIndex) => {
+            const x = xFor(group.time)
+            const anchor = labelAnchorFor(x, trackWidthForAnchors)
+            const offsets = dotOffsets(group.sources.length, anchor)
+            return group.sources.map((source, sourceIndex) => (
+              <div
+                key={`dot-${groupIndex}-${sourceIndex}`}
+                className="diff-event-timeline__marker-dot"
+                style={{ left: x + offsets[sourceIndex], background: source.color }}
+                title={`${source.sourceFileName} ${group.kind}: ${formatTick(group.time)}`}
+              />
+            ))
+          })}
 
-        <div className="diff-event-timeline__bar" style={{ left: barLeft, width: barWidth }}>
-          <div
-            className="diff-event-timeline__handle diff-event-timeline__handle--start"
-            onPointerDown={handleHandlePointerDown}
-            onPointerMove={(event) => snapTo('start', event.clientX)}
-            onPointerUp={handleHandlePointerUp}
-          />
-          <div
-            className="diff-event-timeline__handle diff-event-timeline__handle--end"
-            onPointerDown={handleHandlePointerDown}
-            onPointerMove={(event) => snapTo('end', event.clientX)}
-            onPointerUp={handleHandlePointerUp}
-          />
+          <div className="diff-event-timeline__bar" style={{ left: barLeft, width: barWidth }}>
+            <div
+              className="diff-event-timeline__handle diff-event-timeline__handle--start"
+              onPointerDown={handleHandlePointerDown}
+              onPointerMove={(event) => snapTo('start', event.clientX)}
+              onPointerUp={handleHandlePointerUp}
+            />
+            <div
+              className="diff-event-timeline__handle diff-event-timeline__handle--end"
+              onPointerDown={handleHandlePointerDown}
+              onPointerMove={(event) => snapTo('end', event.clientX)}
+              onPointerUp={handleHandlePointerUp}
+            />
+          </div>
+
+          {playheadVisible && <div className="diff-event-timeline__playhead" style={{ left: xFor(currentTime) }} />}
         </div>
-
-        {playheadVisible && <div className="diff-event-timeline__playhead" style={{ left: xFor(currentTime) }} />}
       </div>
 
       <div className="diff-event-timeline__hint">
         Drag the blue bar's left edge onto a <strong>start</strong> marker and its right edge onto an <strong>end</strong> marker to
-        resolve the duration — each marker is colored and labeled by the source it came from.
+        resolve the duration — each marker is colored and labeled by the source it came from. Scroll with ctrl/⌘ or use the zoom
+        controls to zoom in.
       </div>
     </div>
   )

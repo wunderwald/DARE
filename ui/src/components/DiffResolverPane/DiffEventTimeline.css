@@ -29,20 +29,45 @@
   cursor: default;
 }
 
-/* Layout, top to bottom: marker lines run through the bar (14-74px) -> marker labels
-   (76-88px, every one — see .diff-event-timeline__marker-label) -> grid lines/axis labels
-   (0-108px / ~110px). */
-.diff-event-timeline__track {
+.diff-event-timeline__zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.diff-event-timeline__zoom button {
+  min-width: 26px;
+}
+
+/* The scroll/clip frame — holds the visual background/rounding and the horizontal
+   scrollbar once the track (below) is wider than it at zoom > 100%. overflow-y stays
+   hidden since the track's own height always exactly fills it; overflow-x is the one axis
+   that actually needs to scroll. */
+.diff-event-timeline__viewport {
   position: relative;
   height: 132px;
   background: #181818;
   border-radius: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Layout, top to bottom: marker lines run through the bar (14-74px) -> marker labels
+   (76-88px, every one — see .diff-event-timeline__marker-label) -> grid lines/axis labels
+   (0-108px / ~110px). Width is set inline (viewport width × zoom) — at 100% it exactly
+   fills .diff-event-timeline__viewport above; above that it's wider, and that element's
+   own overflow-x:auto is what actually scrolls it. */
+.diff-event-timeline__track {
+  position: relative;
+  height: 100%;
   cursor: pointer;
   user-select: none;
   /* Not hidden — a marker/grid label right at the track's own edge is centered on it
      (translateX(-50%)) and so is half off the track by construction; overflow:hidden would
      silently crop its text instead of just letting it spill into the pane's own padding,
-     same as TimelinePane's ruler ticks, which don't clip either. */
+     same as TimelinePane's ruler ticks, which don't clip either — the surrounding viewport
+     above is still the one that actually clips/scrolls the content as a whole. */
   overflow: visible;
 }
 
