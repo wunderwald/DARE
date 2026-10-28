@@ -58,6 +58,21 @@ export function deriveResolveLaneId(diffLaneId: string): string {
   return diffLaneId.startsWith(DIFF_LANE_PREFIX) ? `${RESOLVE_LANE_PREFIX}${diffLaneId.slice(DIFF_LANE_PREFIX.length)}` : `${RESOLVE_LANE_PREFIX}${diffLaneId}`
 }
 
+/** Diff Merge's own lane lives alongside diff_X/resolve_X in that very same file, named by
+ * the same "swap the prefix" rule. */
+export const MERGED_LANE_PREFIX = 'merged_'
+
+export function isResolveLaneId(laneId: string): boolean {
+  return laneId.startsWith(RESOLVE_LANE_PREFIX)
+}
+
+/** See deriveResolveLaneId — same defensive-prefix-swap rule, one step further. */
+export function deriveMergedLaneId(resolveLaneId: string): string {
+  return resolveLaneId.startsWith(RESOLVE_LANE_PREFIX)
+    ? `${MERGED_LANE_PREFIX}${resolveLaneId.slice(RESOLVE_LANE_PREFIX.length)}`
+    : `${MERGED_LANE_PREFIX}${resolveLaneId}`
+}
+
 /** A computed (diff or resolve) file's own placeholder column mapping — never used to
  * re-parse (neither kind of file comes from a column mapping at all), kept only so
  * `columnMapping` stays non-null for UI consistency (e.g. IOPane's
@@ -139,6 +154,13 @@ interface TimelineState {
    * it, otherwise identical to commitDiffResolution's own removal half (including the
    * same auto-delete-the-now-empty-diff-file behavior). */
   discardDiffEvent: (params: { diffFileId: string; diffLane: EventLane; diffEventId: string }) => { diffFileDeleted: boolean }
+  /** Diff Merge's "Merge": writes a freshly computed events array (see
+   * utils/diff/mergeResolved.ts) into one lane of one file — the same file the resolve lane
+   * it was computed from lives in, under its own `merged_<category>` lane id (see
+   * deriveMergedLaneId). A plain overwrite, not an append: re-merging after resolving more
+   * diff events is expected, and just replaces whatever the merged lane held before, since
+   * its contents are entirely derived from its two source lanes each time. */
+  writeMergedLane: (params: { fileId: string; laneId: EventLane; events: GenericEvent[] }) => void
   /** Removes one loaded file — the "bin" button in the I/O pane's Files list, and in the
    * Diff Source pane's Diff Results list. */
   unloadAnnotations: (fileId: string) => void
@@ -299,6 +321,18 @@ export const useTimelineStore = create<TimelineState>((set) => ({
     })
     return { diffFileDeleted }
   },
+
+  writeMergedLane: ({ fileId, laneId, events }) =>
+    set((state) => {
+      const file = state.filesById[fileId]
+      if (!file) return state
+      return {
+        filesById: {
+          ...state.filesById,
+          [fileId]: { ...file, behaviourLanes: { ...file.behaviourLanes, [laneId]: events } },
+        },
+      }
+    }),
 
   unloadAnnotations: (fileId) =>
     set((state) => {
