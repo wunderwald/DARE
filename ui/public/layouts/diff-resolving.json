@@ -33,7 +33,7 @@
                   "size": 667
                 }
               ],
-              "size": 585
+              "size": 500
             },
             {
               "type": "branch",
@@ -61,16 +61,16 @@
                   "size": 667
                 }
               ],
-              "size": 331
+              "size": 329
             }
           ],
           "size": 1512
         }
       ],
-      "size": 916
+      "size": 829
     },
     "width": 1512,
-    "height": 916,
+    "height": 829,
     "orientation": "HORIZONTAL"
   },
   "panels": {
