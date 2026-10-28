@@ -1,0 +1,139 @@
+{
+  "grid": {
+    "root": {
+      "type": "branch",
+      "data": [
+        {
+          "type": "branch",
+          "data": [
+            {
+              "type": "branch",
+              "data": [
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-video"
+                    ],
+                    "activeView": "pane-video",
+                    "id": "1"
+                  },
+                  "size": 845
+                },
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-io",
+                      "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48"
+                    ],
+                    "activeView": "pane-io",
+                    "id": "5"
+                  },
+                  "size": 667
+                }
+              ],
+              "size": 585
+            },
+            {
+              "type": "branch",
+              "data": [
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-timeline"
+                    ],
+                    "activeView": "pane-timeline",
+                    "id": "2"
+                  },
+                  "size": 845
+                },
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84"
+                    ],
+                    "activeView": "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84",
+                    "id": "3"
+                  },
+                  "size": 667
+                }
+              ],
+              "size": 331
+            }
+          ],
+          "size": 1512
+        }
+      ],
+      "size": 916
+    },
+    "width": 1512,
+    "height": 916,
+    "orientation": "HORIZONTAL"
+  },
+  "panels": {
+    "pane-video": {
+      "id": "pane-video",
+      "contentComponent": "videoPlayer",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Video Player",
+        "icon": "video",
+        "removable": false,
+        "readOnly": true
+      },
+      "title": "Video Player"
+    },
+    "pane-io": {
+      "id": "pane-io",
+      "contentComponent": "ioPane",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "I/O",
+        "icon": "io",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "I/O"
+    },
+    "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48": {
+      "id": "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48",
+      "contentComponent": "diffSource",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Diff Source",
+        "icon": "diffSource",
+        "removable": true,
+        "readOnly": false
+      },
+      "title": "Diff Source"
+    },
+    "pane-timeline": {
+      "id": "pane-timeline",
+      "contentComponent": "timeline",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Timeline",
+        "icon": "timeline",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Timeline"
+    },
+    "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84": {
+      "id": "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84",
+      "contentComponent": "diffResolver",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Diff Resolver",
+        "icon": "diffResolver",
+        "removable": true,
+        "readOnly": false
+      },
+      "title": "Diff Resolver"
+    }
+  },
+  "activeGroup": "5"
+}

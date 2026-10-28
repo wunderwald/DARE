@@ -1,0 +1,184 @@
+{
+  "grid": {
+    "root": {
+      "type": "branch",
+      "data": [
+        {
+          "type": "branch",
+          "data": [
+            {
+              "type": "branch",
+              "data": [
+                {
+                  "type": "branch",
+                  "data": [
+                    {
+                      "type": "leaf",
+                      "data": {
+                        "views": [
+                          "pane-video"
+                        ],
+                        "activeView": "pane-video",
+                        "id": "1"
+                      },
+                      "size": 458
+                    },
+                    {
+                      "type": "leaf",
+                      "data": {
+                        "views": [
+                          "pane-event-details"
+                        ],
+                        "activeView": "pane-event-details",
+                        "id": "6"
+                      },
+                      "size": 219
+                    }
+                  ],
+                  "size": 740
+                },
+                {
+                  "type": "branch",
+                  "data": [
+                    {
+                      "type": "leaf",
+                      "data": {
+                        "views": [
+                          "pane-spectrogram"
+                        ],
+                        "activeView": "pane-spectrogram",
+                        "id": "7"
+                      },
+                      "size": 458
+                    },
+                    {
+                      "type": "leaf",
+                      "data": {
+                        "views": [
+                          "pane-oscillogram"
+                        ],
+                        "activeView": "pane-oscillogram",
+                        "id": "4"
+                      },
+                      "size": 219
+                    }
+                  ],
+                  "size": 772
+                }
+              ],
+              "size": 677
+            },
+            {
+              "type": "branch",
+              "data": [
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-timeline"
+                    ],
+                    "activeView": "pane-timeline",
+                    "id": "2"
+                  },
+                  "size": 1154
+                },
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-io"
+                    ],
+                    "activeView": "pane-io",
+                    "id": "5"
+                  },
+                  "size": 358
+                }
+              ],
+              "size": 239
+            }
+          ],
+          "size": 1512
+        }
+      ],
+      "size": 916
+    },
+    "width": 1512,
+    "height": 916,
+    "orientation": "HORIZONTAL"
+  },
+  "panels": {
+    "pane-video": {
+      "id": "pane-video",
+      "contentComponent": "videoPlayer",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Video Player",
+        "icon": "video",
+        "removable": false,
+        "readOnly": true
+      },
+      "title": "Video Player"
+    },
+    "pane-io": {
+      "id": "pane-io",
+      "contentComponent": "ioPane",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "I/O",
+        "icon": "io",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "I/O"
+    },
+    "pane-timeline": {
+      "id": "pane-timeline",
+      "contentComponent": "timeline",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Timeline",
+        "icon": "timeline",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Timeline"
+    },
+    "pane-oscillogram": {
+      "id": "pane-oscillogram",
+      "contentComponent": "oscillogram",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Oscillogram",
+        "icon": "oscillogram",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Oscillogram"
+    },
+    "pane-event-details": {
+      "id": "pane-event-details",
+      "contentComponent": "eventDetails",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Event Details",
+        "icon": "chart",
+        "removable": true,
+        "readOnly": false
+      },
+      "title": "Event Details"
+    },
+    "pane-spectrogram": {
+      "id": "pane-spectrogram",
+      "contentComponent": "spectrogram",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Spectrogram",
+        "icon": "spectrogram",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Spectrogram"
+    }
+  },
+  "activeGroup": "7"
+}

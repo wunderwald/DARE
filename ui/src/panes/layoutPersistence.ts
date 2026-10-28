@@ -32,8 +32,25 @@ export function saveLayout(layout: unknown): void {
   }
 }
 
-export async function fetchDefaultLayout(): Promise<unknown> {
-  const response = await fetch(DEFAULT_LAYOUT_URL)
+export async function fetchLayoutFromUrl(url: string): Promise<unknown> {
+  const response = await fetch(url)
   if (!response.ok) throw new Error(response.statusText)
   return response.json()
 }
+
+export function fetchDefaultLayout(): Promise<unknown> {
+  return fetchLayoutFromUrl(DEFAULT_LAYOUT_URL)
+}
+
+export interface LayoutPreset {
+  name: string
+  url: string
+}
+
+/** Named layouts offered in the View menu's Layout section, alongside "Default Layout" —
+ * each a static JSON file under public/layouts/, loaded the same way as the default. */
+export const LAYOUT_PRESETS: LayoutPreset[] = [
+  { name: 'Audio Analysis', url: '/layouts/audio-analysis.json' },
+  { name: 'Validation', url: '/layouts/validation.json' },
+  { name: 'Diff Resolving', url: '/layouts/diff-resolving.json' },
+]

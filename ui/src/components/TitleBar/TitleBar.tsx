@@ -3,7 +3,7 @@ import type { ChangeEvent, DragEvent } from 'react'
 import { paneRegistry, PANE_DRAG_MIME_TYPE } from '../../panes/registry'
 import { paneIcons } from '../icons/PaneIcons'
 import { useLayoutStore } from '../../store/layoutStore'
-import { fetchDefaultLayout } from '../../panes/layoutPersistence'
+import { fetchDefaultLayout, fetchLayoutFromUrl, LAYOUT_PRESETS } from '../../panes/layoutPersistence'
 import './TitleBar.css'
 
 // Every registered pane is listed, including the non-removable Video Player — it's
@@ -93,6 +93,18 @@ export function TitleBar() {
     setMenuOpen(false)
   }
 
+  const handleLoadPreset = async (name: string, url: string) => {
+    if (!api) return
+    try {
+      const layout = await fetchLayoutFromUrl(url)
+      api.fromJSON(layout as Parameters<typeof api.fromJSON>[0])
+    } catch (error) {
+      console.error(`Failed to load the "${name}" layout.`, error)
+      window.alert(`Could not load the "${name}" layout.`)
+    }
+    setMenuOpen(false)
+  }
+
   const handleLoadLayoutFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -150,6 +162,16 @@ export function TitleBar() {
             >
               Default Layout
             </button>
+            {LAYOUT_PRESETS.map((preset) => (
+              <button
+                key={preset.url}
+                type="button"
+                className="title-bar__menu-item title-bar__menu-item--action"
+                onClick={() => handleLoadPreset(preset.name, preset.url)}
+              >
+                {preset.name}
+              </button>
+            ))}
             <button type="button" className="title-bar__menu-item title-bar__menu-item--action" onClick={handlePickLoadLayout}>
               Load Layout…
             </button>
