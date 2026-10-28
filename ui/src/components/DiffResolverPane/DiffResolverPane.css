@@ -169,6 +169,11 @@
   color: #8fd8ae;
 }
 
+.diff-resolver-pane__plain-title {
+  font-size: 12.5px;
+  color: #e4e4e4;
+}
+
 .diff-resolver-pane__field-hint {
   font-size: 11px;
   color: #6a6a6a;

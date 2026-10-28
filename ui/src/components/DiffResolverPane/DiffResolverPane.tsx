@@ -52,11 +52,11 @@ function uniqueSourceOpinions(opinions: DiffOpinion[]): DiffOpinion[] {
   return [...seen.values()]
 }
 
-/** Every unique source's own event title, as a 'name'-reason opinion set — used to show the
- * title histogram even for an event where titles all agree (so `name` never became one of
- * its actual diff reasons, and no 'name' opinions exist in `diffOpinions` at all). */
-function titleOpinionsFrom(opinions: DiffOpinion[]): DiffOpinion[] {
-  return uniqueSourceOpinions(opinions).map((opinion) => ({ ...opinion, reason: 'name', value: opinion.sourceEvent?.key ?? null }))
+/** The base participant's own event title — used to communicate the title even for an
+ * event where it's not a diff reason at all (titles agree, so no 'name' opinions exist in
+ * `diffOpinions`), without implying there's anything to resolve about it. */
+function baseTitleFrom(opinions: DiffOpinion[]): string | null {
+  return uniqueSourceOpinions(opinions).find((opinion) => opinion.role === 'base')?.sourceEvent?.key ?? null
 }
 
 /** Splits a diff event's flat, multi-reason opinions list back out into one group per
@@ -301,10 +301,10 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
   const missingGroup = reasonGroups.find(([reason]) => reason === 'missing')
   const hasDurationReason = reasonGroups.some(([reason]) => reason === 'duration')
   const nameGroup = reasonGroups.find(([reason]) => reason === 'name')
-  // Titles agree (no 'name' reason, no opinions for it) — still worth showing for context
-  // next to the timeline. When titles DO differ, ResolveFieldRow below already renders the
-  // full title histogram + dropdown, so this would just be a duplicate.
-  const titleOpinions = useMemo(() => (nameGroup ? null : titleOpinionsFrom(opinions)), [nameGroup, opinions])
+  // Titles agree (no 'name' reason, no opinions for it) — still worth stating plainly next
+  // to the timeline so it's clear what event is being resolved. When titles DO differ,
+  // ResolveFieldRow below already renders the full title histogram + dropdown instead.
+  const plainTitle = nameGroup ? null : baseTitleFrom(opinions)
 
   const colorByKey = useMemo(() => buildSourceColorMap(opinions), [opinions])
 
@@ -495,10 +495,10 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                   <div className="diff-resolver-pane__section-label">
                     {hasDurationReason ? 'Resolve duration' : 'Resolve duration: nothing to do here'}
                   </div>
-                  {titleOpinions && (
+                  {plainTitle !== null && (
                     <div className="diff-resolver-pane__field">
                       <div className="diff-resolver-pane__field-label">Event title</div>
-                      <OpinionHistograms opinions={titleOpinions} colorByKey={colorByKey} />
+                      <div className="diff-resolver-pane__plain-title">{plainTitle}</div>
                     </div>
                   )}
                   <div className="diff-resolver-pane__field">
