@@ -84,7 +84,7 @@ export interface GenericEvent {
   diffOpinions?: DiffOpinion[]
 }
 
-export type ImportFormatTag = 'csv' | 'loopy' | 'solomon' | 'diff'
+export type ImportFormatTag = 'csv' | 'loopy' | 'solomon' | 'diff' | 'resolve'
 export type ProvenanceTag = 'human-made' | 'ai-generated'
 
 export interface FileTags {

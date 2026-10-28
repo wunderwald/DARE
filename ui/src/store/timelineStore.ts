@@ -23,11 +23,29 @@ export interface DiffInfo {
   toleranceS: number
 }
 
-/** A diff file's own placeholder column mapping — never used to re-parse (diff events don't
- * come from a column mapping at all), kept only so `columnMapping` stays non-null for UI
- * consistency (e.g. IOPane's `columnMapping.tracking !== null` check correctly reads
- * false). */
-function diffColumnMapping(): ColumnMapping {
+/** Present only on a `LoadedFile` created by committing a diff resolution (see
+ * DiffResolverPane) — absent on every other file, diff files included. `sourceDiffFileId`
+ * is the diff file this resolve file was (and keeps being) resolved from — looked up each
+ * commit so every resolution for the same diff file lands in the same resolve file/lane
+ * rather than creating a new one each time. */
+export interface ResolveInfo {
+  sourceDiffFileId: string
+}
+
+/** True for a computed file (a diff result or a resolve result) — never a real import.
+ * The one place "is this read-only, like IOPane/TimelinePane/EventDetailsPane all need to
+ * know" is decided, so a resolve file automatically gets the exact same treatment a diff
+ * file already does, per "the events of the resolve lane are — like diff events —
+ * read-only." */
+export function isComputedFile(file: LoadedFile): boolean {
+  return file.diffInfo !== undefined || file.resolveInfo !== undefined
+}
+
+/** A computed (diff or resolve) file's own placeholder column mapping — never used to
+ * re-parse (neither kind of file comes from a column mapping at all), kept only so
+ * `columnMapping` stays non-null for UI consistency (e.g. IOPane's
+ * `columnMapping.tracking !== null` check correctly reads false). */
+function computedFileColumnMapping(): ColumnMapping {
   return {
     timeColumn: '',
     timeUnit: 'seconds',
@@ -69,6 +87,8 @@ export interface LoadedFile {
   trackingEvents: GenericEvent[] | null
   /** Present only on a file created by "Create Diff Events" — see DiffInfo. */
   diffInfo?: DiffInfo
+  /** Present only on a file created by committing a diff resolution — see ResolveInfo. */
+  resolveInfo?: ResolveInfo
 }
 
 interface TimelineState {
@@ -86,6 +106,20 @@ interface TimelineState {
    * every reason its own base occurrence disagreed on (see buildDiffEvents), rather than
    * being split across one lane per reason. Returns the new file's id. */
   loadDiffResult: (name: string, laneId: string, events: GenericEvent[], diffInfo: DiffInfo) => string
+  /** The one atomic action behind Diff Resolver's "Commit": removes one event from a diff
+   * file's lane, auto-deletes that diff file if it's now empty across every lane, and
+   * finds-or-creates the matching resolve file (one per diff file, reused across commits)
+   * to append the resolved event into. Done as a single set() — not separate calls — so
+   * there's never an intermediate state where the diff event is gone but its resolve event
+   * isn't there yet. */
+  commitDiffResolution: (params: {
+    diffFileId: string
+    diffLane: EventLane
+    diffEventId: string
+    resolveFileName: string
+    resolveLaneId: EventLane
+    resolveEvent: GenericEvent
+  }) => { resolveFileId: string; diffFileDeleted: boolean }
   /** Removes one loaded file — the "bin" button in the I/O pane's Files list, and in the
    * Diff Source pane's Diff Results list. */
   unloadAnnotations: (fileId: string) => void
@@ -168,7 +202,7 @@ export const useTimelineStore = create<TimelineState>((set) => ({
           id,
           csvFileName: name,
           session: null,
-          columnMapping: diffColumnMapping(),
+          columnMapping: computedFileColumnMapping(),
           rawHeaders: [],
           rawRows: [],
           tags: { format: 'diff', provenance: 'ai-generated' },
@@ -180,6 +214,70 @@ export const useTimelineStore = create<TimelineState>((set) => ({
       },
     }))
     return id
+  },
+
+  commitDiffResolution: ({ diffFileId, diffLane, diffEventId, resolveFileName, resolveLaneId, resolveEvent }) => {
+    let resolveFileId = ''
+    let diffFileDeleted = false
+
+    set((state) => {
+      const diffFile = state.filesById[diffFileId]
+      if (!diffFile) return state
+
+      const updatedDiffFile: LoadedFile = {
+        ...diffFile,
+        behaviourLanes: {
+          ...diffFile.behaviourLanes,
+          [diffLane]: (diffFile.behaviourLanes[diffLane] ?? []).filter((event) => event.id !== diffEventId),
+        },
+      }
+      const diffFileNowEmpty = Object.values(updatedDiffFile.behaviourLanes).every((events) => events.length === 0)
+      diffFileDeleted = diffFileNowEmpty
+
+      let fileOrder = state.fileOrder
+      const filesById = { ...state.filesById }
+
+      if (diffFileNowEmpty) {
+        delete filesById[diffFileId]
+        fileOrder = fileOrder.filter((id) => id !== diffFileId)
+      } else {
+        filesById[diffFileId] = updatedDiffFile
+      }
+
+      let resolveFile = fileOrder.map((id) => filesById[id]).find((file) => file.resolveInfo?.sourceDiffFileId === diffFileId)
+      if (!resolveFile) {
+        resolveFile = {
+          id: crypto.randomUUID(),
+          csvFileName: resolveFileName,
+          session: null,
+          columnMapping: computedFileColumnMapping(),
+          rawHeaders: [],
+          rawRows: [],
+          // 'human-made': a resolve file is the adjudicated result of a human stepping
+          // through each disagreement, even though individual opinions behind it may have
+          // come from AI sources.
+          tags: { format: 'resolve', provenance: 'human-made' },
+          frames: [],
+          behaviourLanes: {},
+          trackingEvents: null,
+          resolveInfo: { sourceDiffFileId: diffFileId },
+        }
+        fileOrder = [...fileOrder, resolveFile.id]
+      }
+      resolveFileId = resolveFile.id
+
+      filesById[resolveFile.id] = {
+        ...resolveFile,
+        behaviourLanes: {
+          ...resolveFile.behaviourLanes,
+          [resolveLaneId]: [...(resolveFile.behaviourLanes[resolveLaneId] ?? []), resolveEvent],
+        },
+      }
+
+      return { fileOrder, filesById }
+    })
+
+    return { resolveFileId, diffFileDeleted }
   },
 
   unloadAnnotations: (fileId) =>
