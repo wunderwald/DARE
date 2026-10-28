@@ -61,19 +61,22 @@ export function useDevTestData() {
 
       // Only the "behaviour" lane — same subset a user would check in the real Loopy
       // import dialog, not every category this multi-category fixture happens to contain.
+      // Tagged human-made: these fixtures stand in for a second rater's annotations (the
+      // diff workflow's actual use case) even though they were synthetically generated —
+      // 'ai-generated' would misrepresent them in the diff's AI-vs-human opinion split.
       const loopyText = await fetchText(TEST_LOOPY_CSV_URL).catch(() => null)
       if (loopyText) {
         const fileName = TEST_LOOPY_CSV_URL.split('/').pop()!
-        if (!alreadyLoaded(fileName)) importLoopy(fileName, loopyText, ['behaviour'], { format: 'loopy', provenance: 'ai-generated' })
+        if (!alreadyLoaded(fileName)) importLoopy(fileName, loopyText, ['behaviour'], { format: 'loopy', provenance: 'human-made' })
       }
 
       // Only the "Behavior" column — the single-subject file's lone equivalent of the
-      // Loopy fixture's "behaviour" category above.
+      // Loopy fixture's "behaviour" category above. Also tagged human-made — see above.
       const solomonText = await fetchText(TEST_SOLOMON_CSV_URL).catch(() => null)
       if (solomonText) {
         const fileName = TEST_SOLOMON_CSV_URL.split('/').pop()!
         if (!alreadyLoaded(fileName)) {
-          importSolomon(fileName, solomonText, 0, ['Behavior'], { format: 'solomon', provenance: 'ai-generated' })
+          importSolomon(fileName, solomonText, 0, ['Behavior'], { format: 'solomon', provenance: 'human-made' })
         }
       }
     })()
