@@ -67,13 +67,6 @@ function toOpinion(
   }
 }
 
-function unionSpan(events: RangedEvent[]): RangedEvent {
-  return {
-    start: Math.min(...events.map((event) => event.start)),
-    end: Math.max(...events.map((event) => event.end)),
-  }
-}
-
 function makeDiffEvent(reason: string, span: RangedEvent, opinions: DiffOpinion[]): GenericEvent {
   return {
     id: crypto.randomUUID(),
@@ -117,6 +110,13 @@ interface Participant {
  *   (opinions: the base as "present", each missing reference as `null`).
  * - `name` / `duration` / each selected field: evaluated only among the base + whichever
  *   references DID find a match — a missing reference contributes only to `missing`.
+ *
+ * Every emitted diff event's own span is the base event's own `[start, end]`, not a union
+ * with its matched references — several base events that fragment one longer reference
+ * event (e.g. a brief metadata blip splitting an otherwise-continuous bout) each stay at
+ * their own distinct position instead of collapsing onto one shared, reference-dominated
+ * span. Each opinion still carries its own source's full real event (see DiffOpinion.
+ * sourceEvent), so nothing about the references' own actual spans is lost.
  */
 export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
   const { base, references, selectedFields, toleranceS, filesById } = options
@@ -138,18 +138,23 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
     const participants = [baseParticipant, ...matchedParticipants]
 
     if (missingReferences.length > 0) {
-      const span = unionSpan(participants.map((p) => p.event))
       const opinions: DiffOpinion[] = [
         toOpinion('base', base, 'present', baseEvent, filesById),
         ...missingReferences.map((selection) => toOpinion('reference', selection, null, null, filesById)),
       ]
-      result.push(makeDiffEvent('missing', span, opinions))
+      result.push(makeDiffEvent('missing', baseEvent, opinions))
     }
 
     // Nothing else to compare name/duration/fields against once every reference is missing.
     if (matchedParticipants.length === 0) continue
 
-    const span = unionSpan(participants.map((p) => p.event))
+    // Anchored to the base event's own span, not a union with the matched references —
+    // several base events that each happen to overlap the same (possibly much longer)
+    // reference event stay visually distinct at their own real positions instead of all
+    // collapsing onto one shared, reference-dominated span. Each reference's own actual
+    // span is still fully available via its opinion's sourceEvent (see EventDetailsPane's
+    // Source Events list) for resolving later.
+    const span: RangedEvent = baseEvent
 
     const names = participants.map((p) => p.event.key.trim())
     if (new Set(names).size > 1) {
