@@ -29,45 +29,105 @@
   cursor: default;
 }
 
+/* Layout, top to bottom: marker lines run through the bar (14-74px) -> marker labels
+   (76-88px, every one — see .diff-event-timeline__marker-label) -> grid lines/axis labels
+   (0-108px / ~110px). */
 .diff-event-timeline__track {
   position: relative;
-  height: 70px;
+  height: 132px;
   background: #181818;
   border-radius: 6px;
   cursor: pointer;
   user-select: none;
-  overflow: hidden;
+  /* Not hidden — a marker/grid label right at the track's own edge is centered on it
+     (translateX(-50%)) and so is half off the track by construction; overflow:hidden would
+     silently crop its text instead of just letting it spill into the pane's own padding,
+     same as TimelinePane's ruler ticks, which don't clip either. */
+  overflow: visible;
 }
 
-.diff-event-timeline__tick {
+.diff-event-timeline__grid-line {
   position: absolute;
-  top: 4px;
-  font-size: 10px;
-  color: #6a6a6a;
-  padding: 0 6px;
+  top: 0;
+  bottom: 22px;
+  width: 1px;
+  background: #272727;
   pointer-events: none;
 }
 
-.diff-event-timeline__marker {
+.diff-event-timeline__grid-label {
   position: absolute;
+  bottom: -16px;
+  font-size: 9px;
+  color: #5a5a5a;
+  white-space: nowrap;
+}
+
+/* A label centers on its own x position by default; right at either edge of the track
+   that would run it half off, so it instead grows inward from that edge — see
+   labelAnchorClass in DiffEventTimeline.tsx. */
+.diff-event-timeline__label--anchor-center {
+  left: 0;
+  transform: translateX(-50%);
+}
+
+.diff-event-timeline__label--anchor-left {
+  left: 0;
+  transform: translateX(0);
+}
+
+.diff-event-timeline__label--anchor-right {
+  left: 0;
+  transform: translateX(-100%);
+}
+
+/* The line/label themselves are plain white regardless of source — only the dot (below)
+   carries that source's color, so a marker stays legible no matter how dark or light its
+   source's own hue happens to be. */
+.diff-event-timeline__marker-line {
+  position: absolute;
+  top: 14px;
+  height: 60px;
   width: 0;
-  height: 22px;
-  border-left: 2px solid;
+  border-left: 2px solid rgba(255, 255, 255, 0.55);
   pointer-events: none;
 }
 
-.diff-event-timeline__marker--start {
-  top: 20px;
+.diff-event-timeline__marker-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
 
-.diff-event-timeline__marker--end {
-  top: 20px;
+.diff-event-timeline__marker-dot--start {
+  top: 10px;
+}
+
+.diff-event-timeline__marker-dot--end {
+  top: 70px;
+}
+
+/* Always at the bottom (not split between top-for-start/bottom-for-end) — the glyph in the
+   label text itself (▶/◀) already distinguishes start from end, so a fixed position keeps
+   every label reachable in one consistent place instead of some needing to be read from
+   the top of the track and others from the bottom. */
+.diff-event-timeline__marker-label {
+  position: absolute;
+  top: 76px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #e4e4e4;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .diff-event-timeline__bar {
   position: absolute;
-  top: 44px;
-  height: 18px;
+  top: 36px;
+  height: 20px;
   background: rgba(79, 143, 239, 0.35);
   border: 1px solid #4f8fef;
   border-radius: 3px;
@@ -92,8 +152,18 @@
 .diff-event-timeline__playhead {
   position: absolute;
   top: 0;
-  bottom: 0;
+  bottom: 22px;
   width: 1px;
   background: #ff5c5c;
   pointer-events: none;
+}
+
+.diff-event-timeline__hint {
+  font-size: 11px;
+  color: #8a8a8a;
+  line-height: 1.5;
+}
+
+.diff-event-timeline__hint strong {
+  color: #cfcfcf;
 }

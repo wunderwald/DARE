@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import type { DiffOpinion } from '../../types/annotation'
@@ -12,6 +12,16 @@ interface Marker {
   sourceFileName: string
 }
 
+/** Every marker that lands at the exact same (kind, time) — two sources can genuinely
+ * agree on a boundary down to the second — grouped so their dots render as a row instead
+ * of stacking invisibly on top of one another, while the line/label underneath them is
+ * still drawn once per position rather than once per source. */
+interface MarkerGroup {
+  time: number
+  kind: 'start' | 'end'
+  sources: { color: string; sourceFileName: string }[]
+}
+
 interface DiffEventTimelineProps {
   opinions: DiffOpinion[]
   resolvedStart: number
@@ -21,17 +31,48 @@ interface DiffEventTimelineProps {
 
 // How much local breathing room surrounds the tightest window containing every marker and
 // the resolved span — purely cosmetic, so edge markers/handles aren't flush against the
-// pane's own border.
-const WINDOW_PADDING_FRACTION = 0.08
+// pane's own border. Kept small so the outermost markers stay close to the track's edges.
+const WINDOW_PADDING_FRACTION = 0.025
 // Floor for the local window's span — avoids a degenerate zero-width window (and so
 // division by zero in pixelsPerSecond) for a point event with no other distinguishing
 // candidates.
 const MIN_WINDOW_SPAN_S = 1
+// Evenly-spaced grid divisions across the local window, purely for orientation — not
+// "nice" step rounding like TimelinePane's ruler, since this window is always small and an
+// even split reads fine regardless of its exact span.
+const GRID_DIVISIONS = 5
 
 function formatTick(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   const secs = (seconds % 60).toFixed(2).padStart(5, '0')
   return `${minutes}:${secs}`
+}
+
+// Below this many pixels from either edge, a label stops centering on its own x position
+// (which would run it half off the track) and instead grows inward from that edge —
+// doesn't depend on the track having enough surrounding padding to spill into.
+const LABEL_EDGE_THRESHOLD_PX = 36
+
+function labelAnchorClass(x: number, trackWidth: number): string {
+  if (x <= LABEL_EDGE_THRESHOLD_PX) return 'diff-event-timeline__label--anchor-left'
+  if (x >= trackWidth - LABEL_EDGE_THRESHOLD_PX) return 'diff-event-timeline__label--anchor-right'
+  return 'diff-event-timeline__label--anchor-center'
+}
+
+// Horizontal gap between dots within the same (kind, time) group — small enough that a
+// typical group (a handful of sources) still reads as "one marker, several contributors"
+// rather than spreading across the track.
+const DOT_SPACING_PX = 10
+
+function groupMarkers(markers: Marker[]): MarkerGroup[] {
+  const groups = new Map<string, MarkerGroup>()
+  for (const marker of markers) {
+    const key = `${marker.kind}:${marker.time}`
+    const group = groups.get(key)
+    if (group) group.sources.push({ color: marker.color, sourceFileName: marker.sourceFileName })
+    else groups.set(key, { time: marker.time, kind: marker.kind, sources: [{ color: marker.color, sourceFileName: marker.sourceFileName }] })
+  }
+  return [...groups.values()]
 }
 
 /** Measures the track element's width and keeps it live via ResizeObserver — same pattern
@@ -59,16 +100,18 @@ function useTrackWidth() {
 
 /**
  * A per-event mini-timeline for Diff Resolver: every participant's own start/end markers,
- * colored by source (see resolverColors.ts), plus the event's *resolved* span as a bar
- * whose edges can only be dragged onto a marker of the matching kind — the left edge snaps
- * to a start marker, the right edge to an end marker, each clamped against the other edge
- * so start never crosses end. Not a reuse of TimelinePane (different semantics entirely:
- * one fixed event, snap-only resize, no lanes/zoom/stacking), but its ruler-scrub and
- * edge-drag mechanics (pointer capture, nearest-candidate pick) follow the same shape.
+ * colored by source (see resolverColors.ts) and labeled with their own time, plus the
+ * event's *resolved* span as a bar whose edges can only be dragged onto a marker of the
+ * matching kind — the left edge snaps to a start marker, the right edge to an end marker,
+ * each clamped against the other edge so start never crosses end. Not a reuse of
+ * TimelinePane (different semantics entirely: one fixed event, snap-only resize, no
+ * lanes/zoom/stacking), but its ruler-scrub and edge-drag mechanics (pointer capture,
+ * nearest-candidate pick) follow the same shape.
  */
 export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onResolvedSpanChange }: DiffEventTimelineProps) {
   const [trackRefCallback, trackWidth, trackRef] = useTrackWidth()
   const currentTime = usePlaybackStore((state) => state.currentTime)
+  const isPlaying = usePlaybackStore((state) => state.isPlaying)
   const controller = usePlaybackStore((state) => state.controller)
 
   const colorByKey = useMemo(() => buildSourceColorMap(opinions), [opinions])
@@ -92,6 +135,8 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
     return result
   }, [opinions, colorByKey])
 
+  const markerGroups = useMemo(() => groupMarkers(markers), [markers])
+
   const { windowStart, windowEnd } = useMemo(() => {
     const times = [...markers.map((marker) => marker.time), resolvedStart, resolvedEnd]
     const rawStart = Math.min(...times)
@@ -104,6 +149,12 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
   const windowSpan = windowEnd - windowStart
   const pixelsPerSecond = windowSpan > 0 ? trackWidth / windowSpan : 0
   const xFor = (time: number) => (time - windowStart) * pixelsPerSecond
+
+  const gridTicks = useMemo(() => {
+    const ticks: number[] = []
+    for (let i = 0; i <= GRID_DIVISIONS; i += 1) ticks.push(windowStart + (windowSpan * i) / GRID_DIVISIONS)
+    return ticks
+  }, [windowStart, windowSpan])
 
   const timeFromClientX = useCallback(
     (clientX: number) => {
@@ -178,6 +229,23 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
     if (next !== undefined) controller.seek(next)
   }
 
+  // Pressing play while the playhead is off-screen (scrubbed elsewhere in another pane)
+  // would otherwise start playback somewhere the user can't see on this widget at all —
+  // jump back into view first. Play itself always toggles (so the button still pauses
+  // normally once playing).
+  const handleTogglePlay = () => {
+    if (!controller) return
+    if (!isPlaying && (currentTime < windowStart || currentTime > windowEnd)) controller.seek(windowStart)
+    controller.togglePlay()
+  }
+
+  // Auto-pauses the instant playback reaches the resolved end — previewing a candidate
+  // span this way (play, watch it stop exactly at the chosen end) is a much more direct
+  // check than reading two timestamps off the markers.
+  useEffect(() => {
+    if (isPlaying && currentTime >= resolvedEnd) controller?.pause()
+  }, [isPlaying, currentTime, resolvedEnd, controller])
+
   const playheadVisible = currentTime >= windowStart && currentTime <= windowEnd
   const barLeft = xFor(resolvedStart)
   const barWidth = Math.max(2, xFor(resolvedEnd) - barLeft)
@@ -191,8 +259,8 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
         <button type="button" onClick={() => controller?.stepFrame(-1)} title="Previous frame" disabled={!controller}>
           ◂
         </button>
-        <button type="button" onClick={() => controller?.togglePlay()} title="Play / pause" disabled={!controller}>
-          ▶
+        <button type="button" onClick={handleTogglePlay} title="Play / pause" disabled={!controller}>
+          {isPlaying ? '⏸' : '▶'}
         </button>
         <button type="button" onClick={() => controller?.stepFrame(1)} title="Next frame" disabled={!controller}>
           ▸
@@ -209,21 +277,58 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
         onPointerMove={handleTrackPointerMove}
         onPointerUp={handleTrackPointerUp}
       >
-        <div className="diff-event-timeline__tick diff-event-timeline__tick--start-label" style={{ left: 0 }}>
-          {formatTick(windowStart)}
-        </div>
-        <div className="diff-event-timeline__tick diff-event-timeline__tick--end-label" style={{ right: 0 }}>
-          {formatTick(windowEnd)}
-        </div>
+        {gridTicks.map((time, index) => {
+          const x = xFor(time)
+          return (
+            <div key={index} className="diff-event-timeline__grid-line" style={{ left: x }}>
+              <span className={`diff-event-timeline__grid-label ${labelAnchorClass(x, trackWidth)}`}>{formatTick(time)}</span>
+            </div>
+          )
+        })}
 
-        {markers.map((marker, index) => (
+        {markerGroups.map((group, index) => (
           <div
-            key={index}
-            className={`diff-event-timeline__marker diff-event-timeline__marker--${marker.kind}`}
-            style={{ left: xFor(marker.time), borderColor: marker.color }}
-            title={`${marker.sourceFileName} ${marker.kind}: ${formatTick(marker.time)}`}
+            key={`line-${index}`}
+            className={`diff-event-timeline__marker-line diff-event-timeline__marker-line--${group.kind}`}
+            style={{ left: xFor(group.time) }}
+            title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
           />
         ))}
+        {/* The dot — not the line or label text — is what's colored by source, so a
+            marker's line/label stay legible (plain white) regardless of how dark or light
+            its source's own hue happens to be; the dot sits at the "pointed-to" end of the
+            line (top for a start marker, bottom for an end marker). Several sources sharing
+            the exact same (kind, time) each get their own dot, laid out as a row instead of
+            stacking invisibly on top of one another. */}
+        {markerGroups.flatMap((group, groupIndex) =>
+          group.sources.map((source, sourceIndex) => {
+            const offsetX = (sourceIndex - (group.sources.length - 1) / 2) * DOT_SPACING_PX
+            return (
+              <div
+                key={`dot-${groupIndex}-${sourceIndex}`}
+                className={`diff-event-timeline__marker-dot diff-event-timeline__marker-dot--${group.kind}`}
+                style={{ left: xFor(group.time) + offsetX, background: source.color }}
+                title={`${source.sourceFileName} ${group.kind}: ${formatTick(group.time)}`}
+              />
+            )
+          }),
+        )}
+        {markerGroups.map((group, index) => {
+          const x = xFor(group.time)
+          return (
+            <div
+              key={`label-${index}`}
+              className={`diff-event-timeline__marker-label ${labelAnchorClass(x, trackWidth)}`}
+              style={{ left: x }}
+              title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
+            >
+              {/* A right-pointing glyph for a start marker, left-pointing for an end marker —
+                  both "point into" the span they bound, so the glyph itself hints at which
+                  side of the marker the event lies on. */}
+              {group.kind === 'start' ? '▶' : '◀'} {formatTick(group.time)}
+            </div>
+          )
+        })}
 
         <div className="diff-event-timeline__bar" style={{ left: barLeft, width: barWidth }}>
           <div
@@ -241,6 +346,11 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
         </div>
 
         {playheadVisible && <div className="diff-event-timeline__playhead" style={{ left: xFor(currentTime) }} />}
+      </div>
+
+      <div className="diff-event-timeline__hint">
+        Drag the blue bar's left edge onto a <strong>start</strong> marker and its right edge onto an <strong>end</strong> marker to
+        resolve the duration — each marker is colored and labeled by the source it came from.
       </div>
     </div>
   )

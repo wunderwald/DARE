@@ -17,11 +17,12 @@ import './DiffResolverPane.css'
 // EventDetailsPane's EMPTY_DIFF_EVENTS).
 const EMPTY_OPINIONS: DiffOpinion[] = []
 
-function diffReasonLabel(reason: string): string {
-  if (reason === 'missing') return 'Missing'
-  if (reason === 'name') return 'Name'
-  if (reason === 'duration') return 'Duration'
-  return reason
+/** An imperative "Resolve X" heading for one categorical/name field row — "title" reads
+ * better than the raw "name" reason for a human, every other field keeps its own column
+ * name so it's unambiguous which field is being resolved. */
+function resolveFieldHeading(reason: string): string {
+  if (reason === 'name') return 'Resolve title'
+  return `Resolve ${reason}`
 }
 
 /** Per the spec: strip a leading "diff_" if present, else prepend "resolve_" — never
@@ -54,6 +55,60 @@ function groupOpinionsByReason(opinions: DiffOpinion[]): Array<[string, DiffOpin
   return [...groups.entries()]
 }
 
+/** Buckets opinions by their own value (a `null` value — the `missing` reason's absent
+ * references — gets its own bucket rather than being dropped), in first-seen order. */
+function groupOpinionCounts(opinions: DiffOpinion[]): Array<[string, number]> {
+  const counts = new Map<string, number>()
+  for (const opinion of opinions) {
+    const bucket = opinion.value ?? '— missing —'
+    counts.set(bucket, (counts.get(bucket) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+}
+
+/** One small hand-rolled bar chart — no charting library needed for a handful of bars. */
+function OpinionHistogram({ title, opinions }: { title: string; opinions: DiffOpinion[] }) {
+  const entries = useMemo(() => groupOpinionCounts(opinions), [opinions])
+  const max = Math.max(1, ...entries.map(([, count]) => count))
+  return (
+    <div className="diff-resolver-pane__histogram">
+      <div className="diff-resolver-pane__histogram-title">
+        {title} <span className="diff-resolver-pane__histogram-total">({opinions.length})</span>
+      </div>
+      {entries.length === 0 ? (
+        <div className="diff-resolver-pane__histogram-empty">No data</div>
+      ) : (
+        <div className="diff-resolver-pane__histogram-bars">
+          {entries.map(([value, count]) => (
+            <div key={value} className="diff-resolver-pane__histogram-bar-row">
+              <span className="diff-resolver-pane__histogram-bar-label">{value}</span>
+              <div className="diff-resolver-pane__histogram-bar-track">
+                <div className="diff-resolver-pane__histogram-bar-fill" style={{ width: `${(count / max) * 100}%` }} />
+              </div>
+              <span className="diff-resolver-pane__histogram-bar-count">{count}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Distribution of one reason's own opinions, three ways — the "distribution plots"
+ * originally in Event Details, moved here in full per the spec. Purely informational: the
+ * actual choice happens in the options list below it. */
+function OpinionHistograms({ opinions }: { opinions: DiffOpinion[] }) {
+  const aiOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'ai-generated'), [opinions])
+  const humanOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'human-made'), [opinions])
+  return (
+    <div className="diff-resolver-pane__histograms">
+      <OpinionHistogram title="All sources" opinions={opinions} />
+      <OpinionHistogram title="AI-generated" opinions={aiOpinions} />
+      <OpinionHistogram title="Human-made" opinions={humanOpinions} />
+    </div>
+  )
+}
+
 function ResolveFieldRow({
   reason,
   opinions,
@@ -70,7 +125,9 @@ function ResolveFieldRow({
   const options = useMemo(() => scoreOptions(opinions), [opinions])
   return (
     <div className="diff-resolver-pane__field">
-      <div className="diff-resolver-pane__field-label">{diffReasonLabel(reason)}</div>
+      <div className="diff-resolver-pane__field-label">{resolveFieldHeading(reason)}</div>
+      <OpinionHistograms opinions={opinions} />
+      <div className="diff-resolver-pane__field-hint">Pick the final value. Score = ai_votes + 2*human_votes.</div>
       <div className="diff-resolver-pane__options">
         {options.map((option) => (
           <label
@@ -106,13 +163,45 @@ function ResolveFieldRow({
   )
 }
 
+/** Introduces every source behind the current diff event before the timeline — same color
+ * each source gets on the marker timeline below, so a glance here tells you what each
+ * marker color means before you even look at it. */
+function SourceLegend({ opinions, colorByKey }: { opinions: DiffOpinion[]; colorByKey: Map<string, string> }) {
+  const sources = useMemo(() => uniqueSourceOpinions(opinions), [opinions])
+  return (
+    <div className="diff-resolver-pane__legend">
+      {sources.map((source, index) => (
+        <div key={index} className="diff-resolver-pane__legend-row">
+          <span className="diff-resolver-pane__dot" style={{ background: colorByKey.get(sourceKey(source)) }} />
+          <span className="diff-resolver-pane__legend-name" title={source.sourceFileName}>
+            {source.sourceFileName}
+          </span>
+          <span
+            className={`diff-resolver-pane__legend-badge diff-resolver-pane__legend-badge--${source.role}`}
+          >
+            {source.role === 'base' ? 'Base' : 'Reference'}
+          </span>
+          <span
+            className={`diff-resolver-pane__legend-badge diff-resolver-pane__legend-badge--${
+              source.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
+            }`}
+          >
+            {source.sourceProvenance === 'ai-generated' ? 'AI' : 'Human'}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function MissingReasonNote({ opinions }: { opinions: DiffOpinion[] }) {
   const missingSources = opinions.filter((opinion) => opinion.value === null)
   return (
     <div className="diff-resolver-pane__field">
       <div className="diff-resolver-pane__field-label">Missing</div>
       <div className="diff-resolver-pane__missing-note">
-        Not found in: {missingSources.map((opinion) => opinion.sourceFileName).join(', ')}
+        <span className="diff-resolver-pane__missing-note-badge">No action needed</span> — not found in:{' '}
+        {missingSources.map((opinion) => opinion.sourceFileName).join(', ')}
       </div>
     </div>
   )
@@ -304,7 +393,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                     ‹ Prev
                   </button>
                   <span className="diff-resolver-pane__nav-label">
-                    Diff event {currentIndex + 1} of {laneEvents.length} — {currentEvent.key}
+                    Diff event {currentIndex + 1} of {laneEvents.length}
                   </span>
                   <button type="button" onClick={() => handleNavigate(1)} disabled={currentIndex >= laneEvents.length - 1}>
                     Next ›
@@ -312,7 +401,12 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                 </div>
 
                 <div className="diff-resolver-pane__section">
-                  <div className="diff-resolver-pane__section-label">Timeline</div>
+                  <div className="diff-resolver-pane__section-label">Sources</div>
+                  <SourceLegend opinions={opinions} colorByKey={colorByKey} />
+                </div>
+
+                <div className="diff-resolver-pane__section">
+                  <div className="diff-resolver-pane__section-label">Resolve duration</div>
                   <DiffEventTimeline
                     opinions={opinions}
                     resolvedStart={resolvedStart}
@@ -322,7 +416,11 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                 </div>
 
                 <div className="diff-resolver-pane__section">
-                  <div className="diff-resolver-pane__section-label">Resolve</div>
+                  {resolvableGroups.length === 0 && !missingGroup && (
+                    <div className="diff-resolver-pane__field-hint">
+                      Only the duration differs for this event: nothing else needs resolving.
+                    </div>
+                  )}
                   {resolvableGroups.map(([reason, reasonOpinions]) => (
                     <ResolveFieldRow
                       key={reason}
