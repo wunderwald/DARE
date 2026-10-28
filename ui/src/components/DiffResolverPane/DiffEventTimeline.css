@@ -93,23 +93,6 @@
   pointer-events: none;
 }
 
-.diff-event-timeline__marker-dot {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  transform: translateX(-50%);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
-}
-
-.diff-event-timeline__marker-dot--start {
-  top: 10px;
-}
-
-.diff-event-timeline__marker-dot--end {
-  top: 70px;
-}
-
 /* Always at the bottom (not split between top-for-start/bottom-for-end) — the glyph in the
    label text itself (▶/◀) already distinguishes start from end, so a fixed position keeps
    every label reachable in one consistent place instead of some needing to be read from
@@ -122,6 +105,19 @@
   color: #e4e4e4;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* Directly under the label above it (not split top/bottom by kind either) — x-anchored the
+   same way via dotOffsets(), so the row visually belongs to that one label instead of
+   floating independently. */
+.diff-event-timeline__marker-dot {
+  position: absolute;
+  top: 90px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
 
 .diff-event-timeline__bar {

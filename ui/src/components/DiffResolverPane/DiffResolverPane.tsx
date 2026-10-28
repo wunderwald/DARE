@@ -55,37 +55,67 @@ function groupOpinionsByReason(opinions: DiffOpinion[]): Array<[string, DiffOpin
   return [...groups.entries()]
 }
 
+interface HistogramBucket {
+  value: string
+  count: number
+  /** One color per opinion in this bucket (the same colors buildSourceColorMap assigned
+   * those sources' dots on the timeline above) — a bucket several sources agree on gets
+   * more than one, which the bar renders as stripes instead of picking just one. */
+  colors: string[]
+}
+
 /** Buckets opinions by their own value (a `null` value — the `missing` reason's absent
  * references — gets its own bucket rather than being dropped), in first-seen order. */
-function groupOpinionCounts(opinions: DiffOpinion[]): Array<[string, number]> {
-  const counts = new Map<string, number>()
+function groupOpinionBuckets(opinions: DiffOpinion[], colorByKey: Map<string, string>): HistogramBucket[] {
+  const buckets = new Map<string, HistogramBucket>()
   for (const opinion of opinions) {
-    const bucket = opinion.value ?? '— missing —'
-    counts.set(bucket, (counts.get(bucket) ?? 0) + 1)
+    const value = opinion.value ?? '— missing —'
+    const color = colorByKey.get(sourceKey(opinion)) ?? '#888'
+    const existing = buckets.get(value)
+    if (existing) {
+      existing.count += 1
+      existing.colors.push(color)
+    } else {
+      buckets.set(value, { value, count: 1, colors: [color] })
+    }
   }
-  return [...counts.entries()]
+  return [...buckets.values()]
+}
+
+const STRIPE_WIDTH_PX = 8
+
+/** A bar's fill — a single source's own color when it's the only one behind that bucket,
+ * otherwise a diagonal stripe cycling through every contributing source's color so the bar
+ * itself shows *who* agrees, not just how many. */
+function stripeBackground(colors: string[]): string {
+  if (colors.length === 1) return colors[0]
+  const stops = colors.map((color, index) => `${color} ${index * STRIPE_WIDTH_PX}px ${(index + 1) * STRIPE_WIDTH_PX}px`)
+  return `repeating-linear-gradient(45deg, ${stops.join(', ')})`
 }
 
 /** One small hand-rolled bar chart — no charting library needed for a handful of bars. */
-function OpinionHistogram({ title, opinions }: { title: string; opinions: DiffOpinion[] }) {
-  const entries = useMemo(() => groupOpinionCounts(opinions), [opinions])
-  const max = Math.max(1, ...entries.map(([, count]) => count))
+function OpinionHistogram({ title, opinions, colorByKey }: { title: string; opinions: DiffOpinion[]; colorByKey: Map<string, string> }) {
+  const buckets = useMemo(() => groupOpinionBuckets(opinions, colorByKey), [opinions, colorByKey])
+  const max = Math.max(1, ...buckets.map((bucket) => bucket.count))
   return (
     <div className="diff-resolver-pane__histogram">
       <div className="diff-resolver-pane__histogram-title">
         {title} <span className="diff-resolver-pane__histogram-total">({opinions.length})</span>
       </div>
-      {entries.length === 0 ? (
+      {buckets.length === 0 ? (
         <div className="diff-resolver-pane__histogram-empty">No data</div>
       ) : (
         <div className="diff-resolver-pane__histogram-bars">
-          {entries.map(([value, count]) => (
-            <div key={value} className="diff-resolver-pane__histogram-bar-row">
-              <span className="diff-resolver-pane__histogram-bar-label">{value}</span>
+          {buckets.map((bucket) => (
+            <div key={bucket.value} className="diff-resolver-pane__histogram-bar-row">
+              <span className="diff-resolver-pane__histogram-bar-label">{bucket.value}</span>
               <div className="diff-resolver-pane__histogram-bar-track">
-                <div className="diff-resolver-pane__histogram-bar-fill" style={{ width: `${(count / max) * 100}%` }} />
+                <div
+                  className="diff-resolver-pane__histogram-bar-fill"
+                  style={{ width: `${(bucket.count / max) * 100}%`, background: stripeBackground(bucket.colors) }}
+                />
               </div>
-              <span className="diff-resolver-pane__histogram-bar-count">{count}</span>
+              <span className="diff-resolver-pane__histogram-bar-count">{bucket.count}</span>
             </div>
           ))}
         </div>
@@ -97,14 +127,14 @@ function OpinionHistogram({ title, opinions }: { title: string; opinions: DiffOp
 /** Distribution of one reason's own opinions, three ways — the "distribution plots"
  * originally in Event Details, moved here in full per the spec. Purely informational: the
  * actual choice happens in the options list below it. */
-function OpinionHistograms({ opinions }: { opinions: DiffOpinion[] }) {
+function OpinionHistograms({ opinions, colorByKey }: { opinions: DiffOpinion[]; colorByKey: Map<string, string> }) {
   const aiOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'ai-generated'), [opinions])
   const humanOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'human-made'), [opinions])
   return (
     <div className="diff-resolver-pane__histograms">
-      <OpinionHistogram title="All sources" opinions={opinions} />
-      <OpinionHistogram title="AI-generated" opinions={aiOpinions} />
-      <OpinionHistogram title="Human-made" opinions={humanOpinions} />
+      <OpinionHistogram title="All sources" opinions={opinions} colorByKey={colorByKey} />
+      <OpinionHistogram title="AI-generated" opinions={aiOpinions} colorByKey={colorByKey} />
+      <OpinionHistogram title="Human-made" opinions={humanOpinions} colorByKey={colorByKey} />
     </div>
   )
 }
@@ -126,7 +156,7 @@ function ResolveFieldRow({
   return (
     <div className="diff-resolver-pane__field">
       <div className="diff-resolver-pane__field-label">{resolveFieldHeading(reason)}</div>
-      <OpinionHistograms opinions={opinions} />
+      <OpinionHistograms opinions={opinions} colorByKey={colorByKey} />
       <div className="diff-resolver-pane__field-hint">Pick the final value. Score = ai_votes + 2*human_votes.</div>
       <div className="diff-resolver-pane__options">
         {options.map((option) => (

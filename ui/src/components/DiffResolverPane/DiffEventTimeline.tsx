@@ -48,21 +48,38 @@ function formatTick(seconds: number): string {
   return `${minutes}:${secs}`
 }
 
-// Below this many pixels from either edge, a label stops centering on its own x position
-// (which would run it half off the track) and instead grows inward from that edge —
-// doesn't depend on the track having enough surrounding padding to spill into.
+type LabelAnchor = 'left' | 'center' | 'right'
+
+// Below this many pixels from either edge, a label (or a marker's dot row, anchored the
+// same way so it always lines up with its own label directly above it) stops centering on
+// its own x position — which would run it half off the track — and instead grows inward
+// from that edge, without depending on the track having enough surrounding padding to
+// spill into.
 const LABEL_EDGE_THRESHOLD_PX = 36
 
-function labelAnchorClass(x: number, trackWidth: number): string {
-  if (x <= LABEL_EDGE_THRESHOLD_PX) return 'diff-event-timeline__label--anchor-left'
-  if (x >= trackWidth - LABEL_EDGE_THRESHOLD_PX) return 'diff-event-timeline__label--anchor-right'
-  return 'diff-event-timeline__label--anchor-center'
+function labelAnchorFor(x: number, trackWidth: number): LabelAnchor {
+  if (x <= LABEL_EDGE_THRESHOLD_PX) return 'left'
+  if (x >= trackWidth - LABEL_EDGE_THRESHOLD_PX) return 'right'
+  return 'center'
+}
+
+function labelAnchorClass(anchor: LabelAnchor): string {
+  return `diff-event-timeline__label--anchor-${anchor}`
 }
 
 // Horizontal gap between dots within the same (kind, time) group — small enough that a
 // typical group (a handful of sources) still reads as "one marker, several contributors"
 // rather than spreading across the track.
 const DOT_SPACING_PX = 10
+
+/** Each dot's own x offset from the group's reference position, laid out so the row as a
+ * whole follows the exact same anchoring as the label directly above it: centered on the
+ * reference point, starting at it and growing right, or ending at it and growing left. */
+function dotOffsets(count: number, anchor: LabelAnchor): number[] {
+  if (anchor === 'left') return Array.from({ length: count }, (_, i) => i * DOT_SPACING_PX)
+  if (anchor === 'right') return Array.from({ length: count }, (_, i) => (i - (count - 1)) * DOT_SPACING_PX)
+  return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * DOT_SPACING_PX)
+}
 
 function groupMarkers(markers: Marker[]): MarkerGroup[] {
   const groups = new Map<string, MarkerGroup>()
@@ -281,7 +298,9 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
           const x = xFor(time)
           return (
             <div key={index} className="diff-event-timeline__grid-line" style={{ left: x }}>
-              <span className={`diff-event-timeline__grid-label ${labelAnchorClass(x, trackWidth)}`}>{formatTick(time)}</span>
+              <span className={`diff-event-timeline__grid-label ${labelAnchorClass(labelAnchorFor(x, trackWidth))}`}>
+                {formatTick(time)}
+              </span>
             </div>
           )
         })}
@@ -294,31 +313,12 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
             title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
           />
         ))}
-        {/* The dot — not the line or label text — is what's colored by source, so a
-            marker's line/label stay legible (plain white) regardless of how dark or light
-            its source's own hue happens to be; the dot sits at the "pointed-to" end of the
-            line (top for a start marker, bottom for an end marker). Several sources sharing
-            the exact same (kind, time) each get their own dot, laid out as a row instead of
-            stacking invisibly on top of one another. */}
-        {markerGroups.flatMap((group, groupIndex) =>
-          group.sources.map((source, sourceIndex) => {
-            const offsetX = (sourceIndex - (group.sources.length - 1) / 2) * DOT_SPACING_PX
-            return (
-              <div
-                key={`dot-${groupIndex}-${sourceIndex}`}
-                className={`diff-event-timeline__marker-dot diff-event-timeline__marker-dot--${group.kind}`}
-                style={{ left: xFor(group.time) + offsetX, background: source.color }}
-                title={`${source.sourceFileName} ${group.kind}: ${formatTick(group.time)}`}
-              />
-            )
-          }),
-        )}
         {markerGroups.map((group, index) => {
           const x = xFor(group.time)
           return (
             <div
               key={`label-${index}`}
-              className={`diff-event-timeline__marker-label ${labelAnchorClass(x, trackWidth)}`}
+              className={`diff-event-timeline__marker-label ${labelAnchorClass(labelAnchorFor(x, trackWidth))}`}
               style={{ left: x }}
               title={`${group.sources.map((source) => source.sourceFileName).join(', ')} ${group.kind}: ${formatTick(group.time)}`}
             >
@@ -328,6 +328,26 @@ export function DiffEventTimeline({ opinions, resolvedStart, resolvedEnd, onReso
               {group.kind === 'start' ? '▶' : '◀'} {formatTick(group.time)}
             </div>
           )
+        })}
+        {/* The dot — not the line or label text — is what's colored by source, so the
+            line/label stay legible (plain white) regardless of how dark or light a
+            source's own hue happens to be. Always directly under its own label (never
+            split top/bottom by kind), x-anchored exactly the same way as that label so the
+            row lines up under it instead of drifting independently near the track's edges.
+            Several sources sharing the exact same (kind, time) each get their own dot,
+            laid out as a row instead of stacking invisibly on top of one another. */}
+        {markerGroups.flatMap((group, groupIndex) => {
+          const x = xFor(group.time)
+          const anchor = labelAnchorFor(x, trackWidth)
+          const offsets = dotOffsets(group.sources.length, anchor)
+          return group.sources.map((source, sourceIndex) => (
+            <div
+              key={`dot-${groupIndex}-${sourceIndex}`}
+              className="diff-event-timeline__marker-dot"
+              style={{ left: x + offsets[sourceIndex], background: source.color }}
+              title={`${source.sourceFileName} ${group.kind}: ${formatTick(group.time)}`}
+            />
+          ))
         })}
 
         <div className="diff-event-timeline__bar" style={{ left: barLeft, width: barWidth }}>
