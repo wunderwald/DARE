@@ -7,6 +7,7 @@ import type { LoadedFile } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
+import type { DiffOpinion } from '../../types/annotation'
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
@@ -328,6 +329,150 @@ function LaneDetails({ fileId, file, lane }: { fileId: string; file: LoadedFile;
   )
 }
 
+function diffReasonLabel(reason: string): string {
+  if (reason === 'missing') return 'Missing in a reference'
+  if (reason === 'name') return 'Name'
+  if (reason === 'duration') return 'Duration'
+  return reason
+}
+
+/** Buckets opinions by their own value (a `null` value — the "missing" reason's absent
+ * references — gets its own bucket rather than being dropped), in first-seen order. */
+function groupOpinionCounts(opinions: DiffOpinion[]): Array<[string, number]> {
+  const counts = new Map<string, number>()
+  for (const opinion of opinions) {
+    const bucket = opinion.value ?? '— missing —'
+    counts.set(bucket, (counts.get(bucket) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+}
+
+/** One small hand-rolled bar chart — same reasoning as Sparkline above, no charting library
+ * needed for a handful of bars. */
+function OpinionHistogram({ title, opinions }: { title: string; opinions: DiffOpinion[] }) {
+  const entries = useMemo(() => groupOpinionCounts(opinions), [opinions])
+  const max = Math.max(1, ...entries.map(([, count]) => count))
+  return (
+    <div className="event-details__histogram">
+      <div className="event-details__histogram-title">
+        {title} <span className="event-details__histogram-total">({opinions.length})</span>
+      </div>
+      {entries.length === 0 ? (
+        <div className="event-details__histogram-empty">No data</div>
+      ) : (
+        <div className="event-details__histogram-bars">
+          {entries.map(([value, count]) => (
+            <div key={value} className="event-details__histogram-bar-row">
+              <span className="event-details__histogram-bar-label">{value}</span>
+              <div className="event-details__histogram-bar-track">
+                <div className="event-details__histogram-bar-fill" style={{ width: `${(count / max) * 100}%` }} />
+              </div>
+              <span className="event-details__histogram-bar-count">{count}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Distribution of a diff event's opinions, three ways — matches the three-histogram
+ * layout described for every diff reason except `duration` (see DurationStackChart). */
+function OpinionHistograms({ opinions }: { opinions: DiffOpinion[] }) {
+  const aiOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'ai-generated'), [opinions])
+  const humanOpinions = useMemo(() => opinions.filter((opinion) => opinion.sourceProvenance === 'human-made'), [opinions])
+  return (
+    <div className="event-details__group">
+      <div className="event-details__group-title">Opinions</div>
+      <OpinionHistogram title="All sources" opinions={opinions} />
+      <OpinionHistogram title="AI-generated" opinions={aiOpinions} />
+      <OpinionHistogram title="Human-made" opinions={humanOpinions} />
+    </div>
+  )
+}
+
+/** A `duration`-reason diff event's opinions as one bar per source, length proportional to
+ * that source's own duration value, labeled/colored by AI vs human provenance — "a mini
+ * timeline with stacked durations" per the spec, rows rather than a literal shared time
+ * axis (the sources' durations aren't positioned in real time relative to each other, just
+ * compared by length). */
+function DurationStackChart({ opinions }: { opinions: DiffOpinion[] }) {
+  const rows = useMemo(
+    () =>
+      opinions
+        .filter((opinion): opinion is DiffOpinion & { value: string } => opinion.value !== null)
+        .map((opinion) => ({ ...opinion, durationS: Number(opinion.value) }))
+        .sort((a, b) => b.durationS - a.durationS),
+    [opinions],
+  )
+  const max = Math.max(1e-6, ...rows.map((row) => row.durationS))
+  return (
+    <div className="event-details__group">
+      <div className="event-details__group-title">Durations</div>
+      <div className="event-details__duration-chart">
+        {rows.map((row, index) => (
+          <div key={index} className="event-details__duration-row">
+            <span
+              className={`event-details__duration-label event-details__duration-label--${
+                row.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
+              }`}
+              title={row.sourceFileName}
+            >
+              {row.sourceFileName}
+            </span>
+            <div className="event-details__duration-track">
+              <div
+                className={`event-details__duration-fill event-details__duration-fill--${
+                  row.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
+                }`}
+                style={{ width: `${(row.durationS / max) * 100}%` }}
+              />
+            </div>
+            <span className="event-details__duration-value">{row.durationS.toFixed(2)}s</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** A computed diff event's details — no categorical field list, no numerical sparklines,
+ * no Validation section (there's nothing to annotate on data that's itself derived), just
+ * the diff reason plus its opinions' distribution. A separate component (not a branch
+ * inside LaneDetails) so switching between a diff file and a real file never changes which
+ * hooks run for the same component instance — see where this is chosen in
+ * EventDetailsPane below. */
+function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) {
+  const currentTime = usePlaybackStore((state) => state.currentTime)
+  const events = file.behaviourLanes[lane] ?? []
+  const event = useMemo(() => findActiveEvent(events, currentTime), [events, currentTime])
+
+  if (!event) {
+    return <div className="event-details__placeholder">No {laneDisplayLabel(lane)} event at the current time</div>
+  }
+
+  const opinions = event.diffOpinions ?? []
+
+  return (
+    <div className="event-details__content">
+      <div className="event-details__group">
+        <div className="event-details__group-title">Diff</div>
+        <div className="event-details__row">
+          <span className="event-details__value">Reason: {diffReasonLabel(event.key)}</span>
+        </div>
+        <div className="event-details__field">
+          <span className="event-details__label">Range</span>
+          <span className="event-details__value">
+            {formatTime(event.start)} – {formatTime(event.end)}
+          </span>
+        </div>
+      </div>
+
+      {event.key === 'duration' ? <DurationStackChart opinions={opinions} /> : <OpinionHistograms opinions={opinions} />}
+    </div>
+  )
+}
+
 function fileHasLane(file: LoadedFile, lane: EventLane): boolean {
   return lane === 'tracking' ? file.trackingEvents !== null : lane in file.behaviourLanes
 }
@@ -388,7 +533,11 @@ export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
         ))}
       </div>
 
-      <LaneDetails fileId={selectedFileId} file={selectedFile} lane={selectedLane} />
+      {selectedFile.diffInfo !== undefined ? (
+        <DiffLaneDetails file={selectedFile} lane={selectedLane} />
+      ) : (
+        <LaneDetails fileId={selectedFileId} file={selectedFile} lane={selectedLane} />
+      )}
     </div>
   )
 }
