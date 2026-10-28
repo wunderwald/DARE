@@ -1,0 +1,18 @@
+.diff-resolver-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #1e1e1e;
+  color: #d8d8d8;
+}
+
+.diff-resolver-pane__placeholder {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6a6a6a;
+  font-size: 13px;
+  text-align: center;
+  padding: 12px;
+}

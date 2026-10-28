@@ -9,6 +9,8 @@ import { TextPane } from '../components/TextPane/TextPane'
 import { EventDetailsPane } from '../components/EventDetailsPane/EventDetailsPane'
 import { DataSheetPane } from '../components/DataSheetPane/DataSheetPane'
 import { IOPane } from '../components/IOPane/IOPane'
+import { DiffSourcePane } from '../components/DiffSourcePane/DiffSourcePane'
+import { DiffResolverPane } from '../components/DiffResolverPane/DiffResolverPane'
 
 /** MIME type used to identify an "add pane" drag started from the View menu. */
 export const PANE_DRAG_MIME_TYPE = 'application/x-dare-pane'
@@ -83,6 +85,26 @@ export const paneRegistry: PaneDefinition[] = [
     singleton: false,
     readOnly: false,
     render: EventDetailsPane,
+  },
+  {
+    component: 'diffSource',
+    paneId: 'pane-diff-source',
+    title: 'Diff Source',
+    icon: 'diffSource',
+    removable: true,
+    singleton: false,
+    readOnly: false,
+    render: DiffSourcePane,
+  },
+  {
+    component: 'diffResolver',
+    paneId: 'pane-diff-resolver',
+    title: 'Diff Resolver',
+    icon: 'diffResolver',
+    removable: true,
+    singleton: false,
+    readOnly: false,
+    render: DiffResolverPane,
   },
   {
     component: 'spectrogram',

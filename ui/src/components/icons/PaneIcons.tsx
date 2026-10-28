@@ -10,6 +10,8 @@ export type PaneIconKind =
   | 'spectrogram'
   | 'oscillogram'
   | 'io'
+  | 'diffSource'
+  | 'diffResolver'
 
 type IconProps = SVGProps<SVGSVGElement>
 
@@ -112,6 +114,26 @@ function IOIcon(props: IconProps) {
   )
 }
 
+// Two overlapping sources — what Diff Source picks between (two files, one category).
+function DiffSourceIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="3" y="4" width="10" height="12" rx="1" />
+      <rect x="7" y="2" width="10" height="12" rx="1" />
+    </svg>
+  )
+}
+
+// Two diverging paths converging back to a single resolved checkmark.
+function DiffResolverIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 4l6 6M16 4l-6 6" />
+      <path d="M7.5 13.5 9.5 15.5 14 10.5" />
+    </svg>
+  )
+}
+
 export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Element> = {
   grid: GridIcon,
   notes: NotesIcon,
@@ -122,4 +144,6 @@ export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Ele
   spectrogram: SpectrogramIcon,
   oscillogram: OscillogramIcon,
   io: IOIcon,
+  diffSource: DiffSourceIcon,
+  diffResolver: DiffResolverIcon,
 }
