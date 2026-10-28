@@ -330,6 +330,19 @@ button.timeline-pane__filter-button {
   cursor: ew-resize;
 }
 
+/* Computed, not annotated — a dashed outline instead of the solid hover outline above
+   signals it can't be split/resized, and it always keeps a plain pointer cursor even under
+   the scissors/slide-edge tools (see TimelinePane.tsx's read-only gating). */
+.timeline-pane__bar--diff {
+  outline: 1px dashed rgba(255, 255, 255, 0.5);
+  outline-offset: -1px;
+}
+
+.timeline-pane__tracks--scissors .timeline-pane__bar--diff,
+.timeline-pane__tracks--slide-edge .timeline-pane__bar--diff {
+  cursor: pointer;
+}
+
 .timeline-pane__playhead {
   position: absolute;
   top: 0;

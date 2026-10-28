@@ -52,13 +52,16 @@ function eventTooltip(event: GenericEvent): string {
   return `${event.key}  ${range}${metadata ? `  (${metadata})` : ''}`
 }
 
-function eventBarClassName(event: { edited: boolean; valid: boolean | null }): string {
+function eventBarClassName(event: { edited: boolean; valid: boolean | null }, isDiff: boolean): string {
   const classes = ['timeline-pane__bar']
   // A reviewer's own verdict, not the AI pipeline's own flags — those are now ordinary
   // dynamic categorical metadata with no special meaning to this generic renderer.
   if (event.valid === false) classes.push('timeline-pane__bar--flagged')
   if (event.edited) classes.push('timeline-pane__bar--edited')
   if (event.valid !== null) classes.push(event.valid ? 'timeline-pane__bar--valid' : 'timeline-pane__bar--invalid')
+  // Computed, not annotated — can't be split/resized here, so it gets its own visual cue
+  // rather than looking identical to an editable bar.
+  if (isDiff) classes.push('timeline-pane__bar--diff')
   return classes.join(' ')
 }
 
@@ -376,9 +379,12 @@ export function TimelinePane() {
 
   // A bar's click behaves differently per tool: pointer jumps/focuses (above),
   // scissors cuts it at the clicked position, slide-edge does nothing here
-  // (it acts on pointer down/move/up instead, to support dragging).
+  // (it acts on pointer down/move/up instead, to support dragging). A diff event is
+  // computed, not annotated — it always behaves like the pointer tool regardless of which
+  // tool is active, since there's nothing sensible to split/resize.
   const handleBarClick = (fileId: string, lane: EventLane, eventId: string, start: number, clientX: number) => {
-    if (tool === 'pointer') {
+    const isDiffFile = filesById[fileId]?.diffInfo !== undefined
+    if (tool === 'pointer' || isDiffFile) {
       handleEventClick(fileId, lane, start)
     } else if (tool === 'scissors') {
       splitEvent(fileId, lane, eventId, timeFromClientX(clientX))
@@ -396,6 +402,7 @@ export function TimelinePane() {
     pointerEvent: ReactPointerEvent<HTMLDivElement>,
   ) => {
     if (tool !== 'slide-edge') return
+    if (filesById[fileId]?.diffInfo !== undefined) return
     pointerEvent.stopPropagation()
 
     const rect = pointerEvent.currentTarget.getBoundingClientRect()
@@ -573,6 +580,7 @@ export function TimelinePane() {
                       const stackRows = stackRowsByLaneKey.get(key) ?? {}
                       const events = lane === 'tracking' ? file.trackingEvents ?? [] : file.behaviourLanes[lane] ?? []
                       const colors = colorsByLaneKey.get(key) ?? new Map<string, string>()
+                      const isDiffFile = file.diffInfo !== undefined
                       return (
                         <div
                           key={lane}
@@ -582,7 +590,7 @@ export function TimelinePane() {
                           {events.map((event) => (
                             <div
                               key={event.id}
-                              className={eventBarClassName(event)}
+                              className={eventBarClassName(event, isDiffFile)}
                               title={eventTooltip(event)}
                               onClick={(e) => handleBarClick(fileId, lane, event.id, event.start, e.clientX)}
                               onPointerDown={(e) => handleEdgeDragStart(fileId, lane, event.id, e)}
