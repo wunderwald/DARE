@@ -3,7 +3,7 @@ import type { SVGProps } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useTimelineStore } from '../../store/timelineStore'
-import type { LoadedFile } from '../../store/timelineStore'
+import type { GenericEvent, LoadedFile } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf, frameWindow } from '../../store/timelineSelectors'
 import { useEventDetailsStore } from '../../store/eventDetailsStore'
 import type { EventLane } from '../../store/eventDetailsStore'
@@ -329,6 +329,11 @@ function LaneDetails({ fileId, file, lane }: { fileId: string; file: LoadedFile;
   )
 }
 
+// A stable empty-array fallback — never inline `?? []`, which would create a fresh array
+// reference every render and defeat the useMemo below it feeds (same pitfall as
+// BoundingBoxOverlay's EMPTY_EVENTS/EMPTY_FRAMES constants).
+const EMPTY_DIFF_EVENTS: GenericEvent[] = []
+
 function diffReasonLabel(reason: string): string {
   if (reason === 'missing') return 'Missing in a reference'
   if (reason === 'name') return 'Name'
@@ -444,7 +449,7 @@ function DurationStackChart({ opinions }: { opinions: DiffOpinion[] }) {
  * EventDetailsPane below. */
 function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) {
   const currentTime = usePlaybackStore((state) => state.currentTime)
-  const events = file.behaviourLanes[lane] ?? []
+  const events = file.behaviourLanes[lane] ?? EMPTY_DIFF_EVENTS
   const event = useMemo(() => findActiveEvent(events, currentTime), [events, currentTime])
 
   if (!event) {
