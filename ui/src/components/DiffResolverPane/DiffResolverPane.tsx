@@ -1,11 +1,346 @@
+import { useMemo, useState } from 'react'
+import type { IDockviewPanelProps } from 'dockview-react'
+import { usePlaybackStore } from '../../store/playbackStore'
+import { useTimelineStore } from '../../store/timelineStore'
+import type { GenericEvent } from '../../store/timelineStore'
+import { useDiffResolverStore } from '../../store/diffResolverStore'
+import type { DiffOpinion } from '../../types/annotation'
+import { laneDisplayLabel } from '../TimelinePane/laneLabels'
+import type { PaneParams } from '../PaneTab/PaneTab'
+import { scoreOptions } from './resolveScoring'
+import { buildSourceColorMap, sourceKey } from './resolverColors'
+import { DiffEventTimeline } from './DiffEventTimeline'
 import './DiffResolverPane.css'
 
-/** Where the actual per-event differences get resolved, once Diff Source has picked what to
- * compare — empty placeholder for now, the second step of the diff workflow. */
-export function DiffResolverPane() {
+function diffReasonLabel(reason: string): string {
+  if (reason === 'missing') return 'Missing'
+  if (reason === 'name') return 'Name'
+  if (reason === 'duration') return 'Duration'
+  return reason
+}
+
+/** Per the spec: strip a leading "diff_" if present, else prepend "resolve_" — never
+ * blindly concatenate, since the diff file's own name is freely user-edited in Diff Source
+ * and isn't guaranteed to start with "diff_" at all. */
+function deriveResolveFileName(diffFileName: string): string {
+  return diffFileName.startsWith('diff_') ? `resolve_${diffFileName.slice('diff_'.length)}` : `resolve_${diffFileName}`
+}
+
+/** One opinion per unique source (role + file) — a source's own underlying event is the
+ * same no matter which reason(s) flagged it. */
+function uniqueSourceOpinions(opinions: DiffOpinion[]): DiffOpinion[] {
+  const seen = new Map<string, DiffOpinion>()
+  for (const opinion of opinions) {
+    const key = sourceKey(opinion)
+    if (!seen.has(key)) seen.set(key, opinion)
+  }
+  return [...seen.values()]
+}
+
+/** Splits a diff event's flat, multi-reason opinions list back out into one group per
+ * reason (first-seen order). */
+function groupOpinionsByReason(opinions: DiffOpinion[]): Array<[string, DiffOpinion[]]> {
+  const groups = new Map<string, DiffOpinion[]>()
+  for (const opinion of opinions) {
+    const group = groups.get(opinion.reason)
+    if (group) group.push(opinion)
+    else groups.set(opinion.reason, [opinion])
+  }
+  return [...groups.entries()]
+}
+
+function ResolveFieldRow({
+  reason,
+  opinions,
+  colorByKey,
+  selectedValue,
+  onSelect,
+}: {
+  reason: string
+  opinions: DiffOpinion[]
+  colorByKey: Map<string, string>
+  selectedValue: string
+  onSelect: (value: string) => void
+}) {
+  const options = useMemo(() => scoreOptions(opinions), [opinions])
+  return (
+    <div className="diff-resolver-pane__field">
+      <div className="diff-resolver-pane__field-label">{diffReasonLabel(reason)}</div>
+      <div className="diff-resolver-pane__options">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className={
+              option.value === selectedValue
+                ? 'diff-resolver-pane__option diff-resolver-pane__option--selected'
+                : 'diff-resolver-pane__option'
+            }
+          >
+            <input
+              type="radio"
+              name={`diff-resolver-field-${reason}`}
+              checked={option.value === selectedValue}
+              onChange={() => onSelect(option.value)}
+            />
+            <span className="diff-resolver-pane__option-value">{option.value}</span>
+            <span className="diff-resolver-pane__option-dots">
+              {option.voters.map((voter, index) => (
+                <span
+                  key={index}
+                  className="diff-resolver-pane__dot"
+                  style={{ background: colorByKey.get(sourceKey(voter)) }}
+                  title={voter.sourceFileName}
+                />
+              ))}
+            </span>
+            <span className="diff-resolver-pane__option-score">{option.score} pts</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function MissingReasonNote({ opinions }: { opinions: DiffOpinion[] }) {
+  const missingSources = opinions.filter((opinion) => opinion.value === null)
+  return (
+    <div className="diff-resolver-pane__field">
+      <div className="diff-resolver-pane__field-label">Missing</div>
+      <div className="diff-resolver-pane__missing-note">
+        Not found in: {missingSources.map((opinion) => opinion.sourceFileName).join(', ')}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Steps through one diff lane's events, lets the user pick a final value for each
+ * disagreement (the timeline for start/end, a scored options list for name/each field),
+ * and commits the result into a parallel read-only "resolve" file/lane — see
+ * timelineStore.ts's commitDiffResolution.
+ */
+export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
+  const fileOrder = useTimelineStore((state) => state.fileOrder)
+  const filesById = useTimelineStore((state) => state.filesById)
+  const commitDiffResolution = useTimelineStore((state) => state.commitDiffResolution)
+  const selection = useDiffResolverStore((state) => state.selectionByPaneId[api.id])
+  const setSelection = useDiffResolverStore((state) => state.setSelection)
+  const controller = usePlaybackStore((state) => state.controller)
+
+  const diffFileIds = fileOrder.filter((id) => filesById[id].diffInfo !== undefined)
+
+  // Falls back to the first loaded diff file/lane whenever the pane's remembered selection
+  // points at one that's since been resolved away or unloaded — same pattern as
+  // EventDetailsPane's own selection fallback.
+  const selectedDiffFileId =
+    selection && filesById[selection.diffFileId]?.diffInfo !== undefined ? selection.diffFileId : (diffFileIds[0] ?? null)
+  const selectedDiffFile = selectedDiffFileId ? filesById[selectedDiffFileId] : null
+  const diffLanes = selectedDiffFile ? Object.keys(selectedDiffFile.behaviourLanes) : []
+  const selectedLane =
+    selection && selection.diffFileId === selectedDiffFileId && diffLanes.includes(selection.lane) ? selection.lane : (diffLanes[0] ?? null)
+
+  const laneEvents =
+    selectedDiffFile && selectedLane ? [...(selectedDiffFile.behaviourLanes[selectedLane] ?? [])].sort((a, b) => a.start - b.start) : []
+
+  const currentEventId =
+    selection &&
+    selection.diffFileId === selectedDiffFileId &&
+    selection.lane === selectedLane &&
+    laneEvents.some((event) => event.id === selection.currentEventId)
+      ? selection.currentEventId
+      : (laneEvents[0]?.id ?? null)
+
+  const currentIndex = laneEvents.findIndex((event) => event.id === currentEventId)
+  const currentEvent = currentIndex >= 0 ? laneEvents[currentIndex] : null
+  const opinions = currentEvent?.diffOpinions ?? []
+  const reasonGroups = groupOpinionsByReason(opinions)
+  // `duration` is resolved through the timeline widget, `missing` is informational only —
+  // neither gets a dropdown.
+  const resolvableGroups = reasonGroups.filter(([reason]) => reason !== 'duration' && reason !== 'missing')
+  const missingGroup = reasonGroups.find(([reason]) => reason === 'missing')
+
+  const colorByKey = useMemo(() => buildSourceColorMap(opinions), [opinions])
+
+  // Resolved state for the current event — reset (render-time, same pattern as
+  // EventDetailsPane's editingForEventId) whenever the current event changes, defaulting
+  // every field to its top-scored option and the span to the base event's own original
+  // start/end, all fully overridable afterward.
+  const [resolvedForEventId, setResolvedForEventId] = useState<string | null>(null)
+  const [resolvedFieldValues, setResolvedFieldValues] = useState<Record<string, string>>({})
+  const [resolvedStart, setResolvedStart] = useState(0)
+  const [resolvedEnd, setResolvedEnd] = useState(0)
+
+  if (resolvedForEventId !== (currentEvent?.id ?? null)) {
+    setResolvedForEventId(currentEvent?.id ?? null)
+    if (currentEvent) {
+      const defaults: Record<string, string> = {}
+      for (const [reason, reasonOpinions] of resolvableGroups) {
+        const top = scoreOptions(reasonOpinions)[0]
+        if (top) defaults[reason] = top.value
+      }
+      setResolvedFieldValues(defaults)
+      setResolvedStart(currentEvent.start)
+      setResolvedEnd(currentEvent.end)
+    } else {
+      setResolvedFieldValues({})
+      setResolvedStart(0)
+      setResolvedEnd(0)
+    }
+  }
+
+  const handleSelectDiffFile = (fileId: string) => {
+    const file = filesById[fileId]
+    const lane = Object.keys(file.behaviourLanes)[0] ?? ''
+    setSelection(api.id, { diffFileId: fileId, lane, currentEventId: null })
+  }
+
+  const handleSelectLane = (lane: string) => {
+    if (!selectedDiffFileId) return
+    setSelection(api.id, { diffFileId: selectedDiffFileId, lane, currentEventId: null })
+  }
+
+  const handleNavigate = (direction: -1 | 1) => {
+    if (!selectedDiffFileId || !selectedLane) return
+    const nextEvent = laneEvents[currentIndex + direction]
+    if (!nextEvent) return
+    setSelection(api.id, { diffFileId: selectedDiffFileId, lane: selectedLane, currentEventId: nextEvent.id })
+    controller?.seek(nextEvent.start)
+  }
+
+  const handleFieldSelect = (reason: string, value: string) => setResolvedFieldValues((current) => ({ ...current, [reason]: value }))
+
+  const handleSpanChange = (start: number, end: number) => {
+    setResolvedStart(start)
+    setResolvedEnd(end)
+  }
+
+  const canCommit = currentEvent !== null && resolvedStart < resolvedEnd
+
+  const handleCommit = () => {
+    if (!currentEvent || !selectedDiffFileId || !selectedLane || !selectedDiffFile || !canCommit) return
+
+    const baseOpinion = uniqueSourceOpinions(opinions).find((opinion) => opinion.role === 'base')
+    if (!baseOpinion?.sourceEvent) return
+
+    const resolvedCategorical = { ...baseOpinion.sourceEvent.categorical }
+    for (const [reason, value] of Object.entries(resolvedFieldValues)) {
+      if (reason !== 'name') resolvedCategorical[reason] = value
+    }
+
+    const resolveEvent: GenericEvent = {
+      id: crypto.randomUUID(),
+      start: resolvedStart,
+      end: resolvedEnd,
+      // Unused — a resolve file has no `frames` to index into, same as a diff file.
+      frameStart: 0,
+      frameEnd: 0,
+      key: resolvedFieldValues.name ?? baseOpinion.sourceEvent.key,
+      categorical: resolvedCategorical,
+      edited: false,
+      valid: null,
+      validationNote: '',
+    }
+
+    commitDiffResolution({
+      diffFileId: selectedDiffFileId,
+      diffLane: selectedLane,
+      diffEventId: currentEvent.id,
+      resolveFileName: deriveResolveFileName(selectedDiffFile.csvFileName),
+      resolveLaneId: selectedLane,
+      resolveEvent,
+    })
+
+    // Advance to whichever event now sits at the same index in the pre-commit order, or
+    // the previous one if that was the last — falls back to null (nothing left to
+    // resolve) once the lane is fully empty.
+    const nextEvent = laneEvents[currentIndex + 1] ?? laneEvents[currentIndex - 1] ?? null
+    setSelection(api.id, { diffFileId: selectedDiffFileId, lane: selectedLane, currentEventId: nextEvent?.id ?? null })
+  }
+
   return (
     <div className="diff-resolver-pane">
-      <div className="diff-resolver-pane__placeholder">Diff Resolver — coming soon</div>
+      <div className="diff-resolver-pane__content">
+        {diffFileIds.length === 0 ? (
+          <div className="diff-resolver-pane__placeholder">No diffs to resolve — create one in Diff Source first.</div>
+        ) : (
+          <>
+            <div className="diff-resolver-pane__section">
+              <div className="diff-resolver-pane__section-label">Source</div>
+              <div className="diff-resolver-pane__io-row">
+                <select value={selectedDiffFileId ?? ''} onChange={(event) => handleSelectDiffFile(event.target.value)}>
+                  {diffFileIds.map((id) => (
+                    <option key={id} value={id}>
+                      {filesById[id].csvFileName}
+                    </option>
+                  ))}
+                </select>
+                <select value={selectedLane ?? ''} onChange={(event) => handleSelectLane(event.target.value)} disabled={!selectedDiffFile}>
+                  {diffLanes.map((lane) => (
+                    <option key={lane} value={lane}>
+                      {laneDisplayLabel(lane)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedDiffFile && selectedLane && (
+                <div className="diff-resolver-pane__resolve-target">
+                  → resolving into <strong>{deriveResolveFileName(selectedDiffFile.csvFileName)}</strong> /{' '}
+                  {laneDisplayLabel(selectedLane)}
+                </div>
+              )}
+            </div>
+
+            {!currentEvent ? (
+              <div className="diff-resolver-pane__placeholder">All diffs in this lane have been resolved.</div>
+            ) : (
+              <>
+                <div className="diff-resolver-pane__section diff-resolver-pane__nav">
+                  <button type="button" onClick={() => handleNavigate(-1)} disabled={currentIndex <= 0}>
+                    ‹ Prev
+                  </button>
+                  <span className="diff-resolver-pane__nav-label">
+                    Diff event {currentIndex + 1} of {laneEvents.length} — {currentEvent.key}
+                  </span>
+                  <button type="button" onClick={() => handleNavigate(1)} disabled={currentIndex >= laneEvents.length - 1}>
+                    Next ›
+                  </button>
+                </div>
+
+                <div className="diff-resolver-pane__section">
+                  <div className="diff-resolver-pane__section-label">Timeline</div>
+                  <DiffEventTimeline
+                    opinions={opinions}
+                    resolvedStart={resolvedStart}
+                    resolvedEnd={resolvedEnd}
+                    onResolvedSpanChange={handleSpanChange}
+                  />
+                </div>
+
+                <div className="diff-resolver-pane__section">
+                  <div className="diff-resolver-pane__section-label">Resolve</div>
+                  {resolvableGroups.map(([reason, reasonOpinions]) => (
+                    <ResolveFieldRow
+                      key={reason}
+                      reason={reason}
+                      opinions={reasonOpinions}
+                      colorByKey={colorByKey}
+                      selectedValue={resolvedFieldValues[reason] ?? ''}
+                      onSelect={(value) => handleFieldSelect(reason, value)}
+                    />
+                  ))}
+                  {missingGroup && <MissingReasonNote opinions={missingGroup[1]} />}
+                </div>
+
+                <div className="diff-resolver-pane__section">
+                  <button type="button" className="diff-resolver-pane__commit-btn" disabled={!canCommit} onClick={handleCommit}>
+                    Commit
+                  </button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }

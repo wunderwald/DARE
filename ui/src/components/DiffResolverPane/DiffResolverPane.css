@@ -1,9 +1,21 @@
 .diff-resolver-pane {
-  display: flex;
-  flex-direction: column;
   height: 100%;
   background: #1e1e1e;
   color: #d8d8d8;
+  overflow-y: auto;
+}
+
+/* The padding lives on this inner wrapper, not on .diff-resolver-pane itself — a scroll
+   container's own bottom padding isn't reliably included in its scrollable area (Chromium
+   clips it once content actually overflows). An ordinary child element's padding doesn't
+   have that problem — see IOPane.css/DiffSourcePane.css for the same fix. */
+.diff-resolver-pane__content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  height: 100%;
+  box-sizing: border-box;
 }
 
 .diff-resolver-pane__placeholder {
@@ -15,4 +27,180 @@
   font-size: 13px;
   text-align: center;
   padding: 12px;
+}
+
+.diff-resolver-pane__section-label {
+  padding-bottom: 6px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7a7a7a;
+  border-bottom: 1px solid #141414;
+  margin-bottom: 8px;
+}
+
+.diff-resolver-pane__io-row {
+  display: flex;
+  gap: 8px;
+}
+
+.diff-resolver-pane__io-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: #2a2a2a;
+  border: none;
+  border-radius: 4px;
+  color: #d8d8d8;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.diff-resolver-pane__io-row select:disabled {
+  opacity: 0.4;
+}
+
+.diff-resolver-pane__resolve-target {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: #9a9a9a;
+}
+
+.diff-resolver-pane__resolve-target strong {
+  color: #d8d8d8;
+}
+
+.diff-resolver-pane__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.diff-resolver-pane__nav button {
+  flex: 0 0 auto;
+  background: #2a2a2a;
+  border: none;
+  border-radius: 4px;
+  color: #d8d8d8;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.diff-resolver-pane__nav button:hover:not(:disabled) {
+  background: #383838;
+}
+
+.diff-resolver-pane__nav button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.diff-resolver-pane__nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: #d8d8d8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-resolver-pane__field {
+  margin-bottom: 14px;
+}
+
+.diff-resolver-pane__field:last-child {
+  margin-bottom: 0;
+}
+
+.diff-resolver-pane__field-label {
+  font-size: 11px;
+  color: #aaa;
+  margin-bottom: 6px;
+}
+
+.diff-resolver-pane__options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diff-resolver-pane__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #242424;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.diff-resolver-pane__option:hover {
+  background: #2a2a2a;
+}
+
+.diff-resolver-pane__option--selected {
+  background: rgba(79, 143, 239, 0.18);
+  outline: 1px solid #4f8fef;
+}
+
+.diff-resolver-pane__option-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #e4e4e4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-resolver-pane__option-dots {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 3px;
+}
+
+.diff-resolver-pane__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.diff-resolver-pane__option-score {
+  flex: 0 0 auto;
+  width: 44px;
+  text-align: right;
+  color: #8a8a8a;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-resolver-pane__missing-note {
+  font-size: 11.5px;
+  color: #9a9a9a;
+  font-style: italic;
+}
+
+button.diff-resolver-pane__commit-btn {
+  width: 100%;
+  background: #3a63c4;
+  border: none;
+  border-radius: 4px;
+  color: #fff;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.diff-resolver-pane__commit-btn:hover:not(:disabled) {
+  background: #4873d6;
+}
+
+button.diff-resolver-pane__commit-btn:disabled {
+  background: #2a2a2a;
+  color: #7a7a7a;
+  cursor: default;
 }
