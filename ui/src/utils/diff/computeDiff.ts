@@ -53,6 +53,7 @@ function toOpinion(
   role: DiffOpinion['role'],
   selection: DiffSourceSelection,
   value: string | null,
+  event: GenericEvent | null,
   filesById: Record<string, LoadedFile>,
 ): DiffOpinion {
   const file = filesById[selection.fileId]
@@ -62,6 +63,7 @@ function toOpinion(
     sourceFileName: file.csvFileName,
     sourceProvenance: file.tags.provenance,
     role,
+    sourceEvent: event ? { key: event.key, start: event.start, end: event.end, categorical: event.categorical } : null,
   }
 }
 
@@ -138,8 +140,8 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
     if (missingReferences.length > 0) {
       const span = unionSpan(participants.map((p) => p.event))
       const opinions: DiffOpinion[] = [
-        toOpinion('base', base, 'present', filesById),
-        ...missingReferences.map((selection) => toOpinion('reference', selection, null, filesById)),
+        toOpinion('base', base, 'present', baseEvent, filesById),
+        ...missingReferences.map((selection) => toOpinion('reference', selection, null, null, filesById)),
       ]
       result.push(makeDiffEvent('missing', span, opinions))
     }
@@ -151,7 +153,7 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
 
     const names = participants.map((p) => p.event.key.trim())
     if (new Set(names).size > 1) {
-      result.push(makeDiffEvent('name', span, participants.map((p) => toOpinion(p.role, p.selection, p.event.key, filesById))))
+      result.push(makeDiffEvent('name', span, participants.map((p) => toOpinion(p.role, p.selection, p.event.key, p.event, filesById))))
     }
 
     const durations = participants.map((p) => p.event.end - p.event.start)
@@ -160,7 +162,7 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
         makeDiffEvent(
           'duration',
           span,
-          participants.map((p) => toOpinion(p.role, p.selection, String(p.event.end - p.event.start), filesById)),
+          participants.map((p) => toOpinion(p.role, p.selection, String(p.event.end - p.event.start), p.event, filesById)),
         ),
       )
     }
@@ -172,7 +174,7 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
           makeDiffEvent(
             field,
             span,
-            participants.map((p) => toOpinion(p.role, p.selection, p.event.categorical[field] ?? '', filesById)),
+            participants.map((p) => toOpinion(p.role, p.selection, p.event.categorical[field] ?? '', p.event, filesById)),
           ),
         )
       }

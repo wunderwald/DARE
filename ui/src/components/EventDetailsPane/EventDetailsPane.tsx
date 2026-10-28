@@ -441,6 +441,65 @@ function DurationStackChart({ opinions }: { opinions: DiffOpinion[] }) {
   )
 }
 
+/** Every participant's own underlying event — not just the single field being diffed — so
+ * it's clear exactly what each source actually annotated (e.g. why several diff events can
+ * share almost the same displayed range: distinct base events that each happened to match
+ * the same long reference event). */
+function SourceEventsList({ opinions }: { opinions: DiffOpinion[] }) {
+  return (
+    <div className="event-details__group">
+      <div className="event-details__group-title">Source Events</div>
+      <div className="event-details__source-events">
+        {opinions.map((opinion, index) => (
+          <div key={index} className="event-details__source-event">
+            <div className="event-details__source-event-header">
+              <span
+                className={`event-details__source-event-role event-details__source-event-role--${opinion.role}`}
+              >
+                {opinion.role === 'base' ? 'Base' : 'Reference'}
+              </span>
+              <span className="event-details__source-event-file" title={opinion.sourceFileName}>
+                {opinion.sourceFileName}
+              </span>
+              <span
+                className={`event-details__source-event-provenance event-details__source-event-provenance--${
+                  opinion.sourceProvenance === 'ai-generated' ? 'ai' : 'human'
+                }`}
+              >
+                {opinion.sourceProvenance === 'ai-generated' ? 'AI' : 'Human'}
+              </span>
+            </div>
+            {opinion.sourceEvent ? (
+              <>
+                <div className="event-details__field">
+                  <span className="event-details__label">Name</span>
+                  <span className="event-details__value">{opinion.sourceEvent.key}</span>
+                </div>
+                <div className="event-details__field">
+                  <span className="event-details__label">Range</span>
+                  <span className="event-details__value">
+                    {formatTime(opinion.sourceEvent.start)} – {formatTime(opinion.sourceEvent.end)}
+                  </span>
+                </div>
+                {Object.entries(opinion.sourceEvent.categorical)
+                  .filter(([, value]) => value !== '')
+                  .map(([column, value]) => (
+                    <div className="event-details__field" key={column}>
+                      <span className="event-details__label">{column}</span>
+                      <span className="event-details__value">{value}</span>
+                    </div>
+                  ))}
+              </>
+            ) : (
+              <div className="event-details__source-event-missing">No corresponding event found</div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** A computed diff event's details — no categorical field list, no numerical sparklines,
  * no Validation section (there's nothing to annotate on data that's itself derived), just
  * the diff reason plus its opinions' distribution. A separate component (not a branch
@@ -474,6 +533,8 @@ function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) 
       </div>
 
       {event.key === 'duration' ? <DurationStackChart opinions={opinions} /> : <OpinionHistograms opinions={opinions} />}
+
+      <SourceEventsList opinions={opinions} />
     </div>
   )
 }
