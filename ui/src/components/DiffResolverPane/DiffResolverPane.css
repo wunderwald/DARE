@@ -39,6 +39,20 @@
   margin-bottom: 8px;
 }
 
+/* A visibly separate card for the "load diff events" step — distinct from the resolve
+   workflow below it (nav/sources/timeline/fields/commit), which is just a sequence of
+   plain sections with no card of its own. */
+.diff-resolver-pane__source-container {
+  background: #242424;
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.diff-resolver-pane__source-container .diff-resolver-pane__section-label {
+  border-bottom-color: #1a1a1a;
+}
+
 .diff-resolver-pane__io-row {
   display: flex;
   gap: 8px;

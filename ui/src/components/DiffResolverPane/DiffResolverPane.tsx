@@ -52,6 +52,26 @@ function baseTitleFrom(opinions: DiffOpinion[]): string | null {
   return uniqueSourceOpinions(opinions).find((opinion) => opinion.role === 'base')?.sourceEvent?.key ?? null
 }
 
+/** The user's own in-progress edits for whichever diff event they last touched — only ever
+ * consulted when `eventId` matches the CURRENTLY selected event (see DiffResolverPane's own
+ * resolvedFieldValues/resolvedStart/resolvedEnd derivation). Deliberately not reset via a
+ * separate "event changed, clear the old state" step: that used to be a plain setState call
+ * during render (mirroring currentEvent.start/end into their own state, reset whenever
+ * currentEvent.id changed), which turned out not to reliably land before the very next
+ * paint — for one render, a just-navigated-to event's own `opinions`/markers could show
+ * while the override from the previous event was still in effect, producing a resolved bar
+ * drawn in totally the wrong place (or off the visible window) and a Commit button whose
+ * enabled state didn't match what was on screen. Deriving resolvedStart/End/fieldValues
+ * fresh from `currentEvent` every render, with the override only ever applying when its own
+ * `eventId` still matches, makes that whole class of bug structurally impossible — there's
+ * no reset step to race, since "doesn't match anymore" IS the reset. */
+interface ResolvedOverride {
+  eventId: string
+  fieldValues: Record<string, string>
+  start: number
+  end: number
+}
+
 /** Splits a diff event's flat, multi-reason opinions list back out into one group per
  * reason (first-seen order). */
 function groupOpinionsByReason(opinions: DiffOpinion[]): Array<[string, DiffOpinion[]]> {
@@ -308,32 +328,23 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
 
   const colorByKey = useMemo(() => buildSourceColorMap(opinions), [opinions])
 
-  // Resolved state for the current event — reset (render-time, same pattern as
-  // EventDetailsPane's editingForEventId) whenever the current event changes, defaulting
-  // every field to its top-scored option and the span to the base event's own original
-  // start/end, all fully overridable afterward.
-  const [resolvedForEventId, setResolvedForEventId] = useState<string | null>(null)
-  const [resolvedFieldValues, setResolvedFieldValues] = useState<Record<string, string>>({})
-  const [resolvedStart, setResolvedStart] = useState(0)
-  const [resolvedEnd, setResolvedEnd] = useState(0)
-
-  if (resolvedForEventId !== (currentEvent?.id ?? null)) {
-    setResolvedForEventId(currentEvent?.id ?? null)
-    if (currentEvent) {
-      const defaults: Record<string, string> = {}
-      for (const [reason, reasonOpinions] of resolvableGroups) {
-        const top = scoreOptions(reasonOpinions)[0]
-        if (top) defaults[reason] = top.value
-      }
-      setResolvedFieldValues(defaults)
-      setResolvedStart(currentEvent.start)
-      setResolvedEnd(currentEvent.end)
-    } else {
-      setResolvedFieldValues({})
-      setResolvedStart(0)
-      setResolvedEnd(0)
+  // Every field's top-scored option — the default once there's no override in effect yet
+  // for the current event (see ResolvedOverride above).
+  const defaultFieldValues = useMemo(() => {
+    const defaults: Record<string, string> = {}
+    for (const [reason, reasonOpinions] of resolvableGroups) {
+      const top = scoreOptions(reasonOpinions)[0]
+      if (top) defaults[reason] = top.value
     }
-  }
+    return defaults
+  }, [resolvableGroups])
+
+  const [override, setOverride] = useState<ResolvedOverride | null>(null)
+  const overrideForCurrentEvent = currentEvent && override?.eventId === currentEvent.id ? override : null
+
+  const resolvedFieldValues = overrideForCurrentEvent?.fieldValues ?? defaultFieldValues
+  const resolvedStart = overrideForCurrentEvent?.start ?? currentEvent?.start ?? 0
+  const resolvedEnd = overrideForCurrentEvent?.end ?? currentEvent?.end ?? 0
 
   const handleSelectDiffFile = (fileId: string) => {
     const file = filesById[fileId]
@@ -366,11 +377,14 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
     seekToTimelineSegmentStart(nextEvent)
   }
 
-  const handleFieldSelect = (reason: string, value: string) => setResolvedFieldValues((current) => ({ ...current, [reason]: value }))
+  const handleFieldSelect = (reason: string, value: string) => {
+    if (!currentEvent) return
+    setOverride({ eventId: currentEvent.id, fieldValues: { ...resolvedFieldValues, [reason]: value }, start: resolvedStart, end: resolvedEnd })
+  }
 
   const handleSpanChange = (start: number, end: number) => {
-    setResolvedStart(start)
-    setResolvedEnd(end)
+    if (!currentEvent) return
+    setOverride({ eventId: currentEvent.id, fieldValues: resolvedFieldValues, start, end })
   }
 
   const canCommit = currentEvent !== null && resolvedStart < resolvedEnd
@@ -437,8 +451,8 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
           <div className="diff-resolver-pane__placeholder">No diffs to resolve. Create one in Diff Source first.</div>
         ) : (
           <>
-            <div className="diff-resolver-pane__section">
-              <div className="diff-resolver-pane__section-label">Source</div>
+            <div className="diff-resolver-pane__source-container">
+              <div className="diff-resolver-pane__section-label">Load diff events</div>
               <div className="diff-resolver-pane__io-row">
                 <select value={selectedDiffFileId ?? ''} onChange={(event) => handleSelectDiffFile(event.target.value)}>
                   {diffFileIds.map((id) => (
@@ -486,7 +500,7 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                 </div>
 
                 <div className="diff-resolver-pane__section">
-                  <div className="diff-resolver-pane__section-label">Sources</div>
+                  <div className="diff-resolver-pane__section-label">Diff Sources</div>
                   <SourceLegend opinions={opinions} colorByKey={colorByKey} />
                 </div>
 
@@ -494,7 +508,12 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                   <div className="diff-resolver-pane__section-label">
                     Resolve timing
                   </div>
-                  {plainTitle !== null && (
+                  {/* Only shown here, above the timeline, when there's at least one
+                      categorical diff histogram below to balance it — otherwise (duration/
+                      missing-only events) it moves below the timeline's own help text
+                      instead, so this section doesn't open with an orphaned title line and
+                      nothing else around it. */}
+                  {plainTitle !== null && resolvableGroups.length > 0 && (
                     <div className="diff-resolver-pane__field">
                       <div className="diff-resolver-pane__field-label">Event title</div>
                       <div className="diff-resolver-pane__plain-title">{plainTitle}</div>
@@ -508,6 +527,12 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
                       onResolvedSpanChange={handleSpanChange}
                     />
                   </div>
+                  {plainTitle !== null && resolvableGroups.length === 0 && (
+                    <div className="diff-resolver-pane__field">
+                      <div className="diff-resolver-pane__field-label">Event title</div>
+                      <div className="diff-resolver-pane__plain-title">{plainTitle}</div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="diff-resolver-pane__section">
