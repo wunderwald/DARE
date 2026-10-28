@@ -18,7 +18,7 @@
                     "activeView": "pane-video",
                     "id": "1"
                   },
-                  "size": 845
+                  "size": 756
                 },
                 {
                   "type": "leaf",
@@ -27,13 +27,13 @@
                       "pane-io",
                       "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48"
                     ],
-                    "activeView": "pane-io",
+                    "activeView": "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48",
                     "id": "5"
                   },
-                  "size": 667
+                  "size": 756
                 }
               ],
-              "size": 500
+              "size": 441
             },
             {
               "type": "branch",
@@ -47,7 +47,18 @@
                     "activeView": "pane-timeline",
                     "id": "2"
                   },
-                  "size": 845
+                  "size": 504
+                },
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-event-details-5e514bfc-d200-41bf-87e5-79a825ab58d0"
+                    ],
+                    "activeView": "pane-event-details-5e514bfc-d200-41bf-87e5-79a825ab58d0",
+                    "id": "3"
+                  },
+                  "size": 504
                 },
                 {
                   "type": "leaf",
@@ -56,12 +67,12 @@
                       "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84"
                     ],
                     "activeView": "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84",
-                    "id": "3"
+                    "id": "4"
                   },
-                  "size": 667
+                  "size": 504
                 }
               ],
-              "size": 329
+              "size": 388
             }
           ],
           "size": 1512
@@ -133,6 +144,18 @@
         "readOnly": false
       },
       "title": "Diff Resolver"
+    },
+    "pane-event-details-5e514bfc-d200-41bf-87e5-79a825ab58d0": {
+      "id": "pane-event-details-5e514bfc-d200-41bf-87e5-79a825ab58d0",
+      "contentComponent": "eventDetails",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Event Details",
+        "icon": "chart",
+        "removable": true,
+        "readOnly": false
+      },
+      "title": "Event Details"
     }
   },
   "activeGroup": "5"
