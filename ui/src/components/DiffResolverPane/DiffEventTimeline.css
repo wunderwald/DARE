@@ -1,0 +1,99 @@
+.diff-event-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.diff-event-timeline__transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diff-event-timeline__transport button {
+  background: #2a2a2a;
+  border: none;
+  border-radius: 4px;
+  color: #d8d8d8;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.diff-event-timeline__transport button:hover:not(:disabled) {
+  background: #383838;
+}
+
+.diff-event-timeline__transport button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.diff-event-timeline__track {
+  position: relative;
+  height: 70px;
+  background: #181818;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+}
+
+.diff-event-timeline__tick {
+  position: absolute;
+  top: 4px;
+  font-size: 10px;
+  color: #6a6a6a;
+  padding: 0 6px;
+  pointer-events: none;
+}
+
+.diff-event-timeline__marker {
+  position: absolute;
+  width: 0;
+  height: 22px;
+  border-left: 2px solid;
+  pointer-events: none;
+}
+
+.diff-event-timeline__marker--start {
+  top: 20px;
+}
+
+.diff-event-timeline__marker--end {
+  top: 20px;
+}
+
+.diff-event-timeline__bar {
+  position: absolute;
+  top: 44px;
+  height: 18px;
+  background: rgba(79, 143, 239, 0.35);
+  border: 1px solid #4f8fef;
+  border-radius: 3px;
+}
+
+.diff-event-timeline__handle {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 100%;
+  cursor: ew-resize;
+}
+
+.diff-event-timeline__handle--start {
+  left: -5px;
+}
+
+.diff-event-timeline__handle--end {
+  right: -5px;
+}
+
+.diff-event-timeline__playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ff5c5c;
+  pointer-events: none;
+}
