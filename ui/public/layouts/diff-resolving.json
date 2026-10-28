@@ -37,7 +37,8 @@
             "views": [
               "pane-io",
               "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48",
-              "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84"
+              "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84",
+              "pane-diff-merge-5f35239a-f3f1-491c-a547-a8aeb91c81fd"
             ],
             "activeView": "pane-io",
             "id": "3"
@@ -111,6 +112,18 @@
         "readOnly": false
       },
       "title": "Diff Resolver"
+    },
+    "pane-diff-merge-5f35239a-f3f1-491c-a547-a8aeb91c81fd": {
+      "id": "pane-diff-merge-5f35239a-f3f1-491c-a547-a8aeb91c81fd",
+      "contentComponent": "diffMerge",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Diff Merge",
+        "icon": "diffMerge",
+        "removable": true,
+        "readOnly": false
+      },
+      "title": "Diff Merge"
     }
   },
   "activeGroup": "3"
