@@ -67,6 +67,7 @@
 .title-bar__menu-item {
   display: flex;
   align-items: center;
+  gap: 8px;
   width: 100%;
   padding: 6px 8px;
   border: none;
@@ -98,7 +99,7 @@
   pointer-events: none;
 }
 
-.title-bar__pane-chip-icon {
+.title-bar__menu-item-icon {
   width: 13px;
   height: 13px;
   flex: 0 0 auto;

@@ -1,10 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, DragEvent } from 'react'
+import type { ChangeEvent, ComponentType, DragEvent, SVGProps } from 'react'
 import { paneRegistry, PANE_DRAG_MIME_TYPE } from '../../panes/registry'
 import { paneIcons } from '../icons/PaneIcons'
+import {
+  LayoutPresetIcon,
+  LayoutAudioIcon,
+  LayoutValidationIcon,
+  LayoutDiffIcon,
+  LayoutImportIcon,
+  LayoutExportIcon,
+} from '../icons/LayoutMenuIcons'
 import { useLayoutStore } from '../../store/layoutStore'
 import { fetchDefaultLayout, fetchLayoutFromUrl, LAYOUT_PRESETS } from '../../panes/layoutPersistence'
 import './TitleBar.css'
+
+// Named presets get a glyph that hints at what they're for; anything not
+// listed here (a future preset) just falls back to the plain layout icon.
+const presetIcons: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
+  'Audio Analysis': LayoutAudioIcon,
+  Validation: LayoutValidationIcon,
+  'Diff Resolving': LayoutDiffIcon,
+}
 
 // Every registered pane is listed, including the non-removable Video Player — it's
 // always docked (singleton, never closed), so the same singleton+docked check below that
@@ -12,22 +28,28 @@ import './TitleBar.css'
 // rather than hiding it from the menu entirely.
 const addablePanes = paneRegistry
 
+type OpenMenu = 'panes' | 'layouts' | null
+
 export function TitleBar() {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const [openMenu, setOpenMenu] = useState<OpenMenu>(null)
+  const panesMenuRef = useRef<HTMLDivElement>(null)
+  const layoutsMenuRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const api = useLayoutStore((state) => state.api)
   const dockedCounts = useLayoutStore((state) => state.dockedCounts)
 
+  // Only one of the two menus is ever open at once, so a single outside-click/Escape
+  // handler — scoped to whichever one is currently open — covers both.
   useEffect(() => {
-    if (!menuOpen) return
+    if (!openMenu) return
+    const activeMenuRef = openMenu === 'panes' ? panesMenuRef : layoutsMenuRef
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false)
+      if (activeMenuRef.current && !activeMenuRef.current.contains(event.target as Node)) setOpenMenu(null)
     }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape') setOpenMenu(null)
     }
 
     window.addEventListener('pointerdown', handlePointerDown)
@@ -36,7 +58,7 @@ export function TitleBar() {
       window.removeEventListener('pointerdown', handlePointerDown)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [menuOpen])
+  }, [openMenu])
 
   const handlePaneDragStart = (event: DragEvent<HTMLDivElement>, component: string) => {
     event.dataTransfer.effectAllowed = 'copy'
@@ -61,7 +83,7 @@ export function TitleBar() {
   }
 
   const handlePaneDragEnd = () => {
-    setMenuOpen(false)
+    setOpenMenu(null)
   }
 
   const handleExportLayout = () => {
@@ -74,7 +96,7 @@ export function TitleBar() {
     anchor.download = 'dare-layout.json'
     anchor.click()
     URL.revokeObjectURL(url)
-    setMenuOpen(false)
+    setOpenMenu(null)
   }
 
   const handlePickLoadLayout = () => {
@@ -90,7 +112,7 @@ export function TitleBar() {
       console.error('Failed to load the default layout.', error)
       window.alert('Could not load the default layout.')
     }
-    setMenuOpen(false)
+    setOpenMenu(null)
   }
 
   const handleLoadPreset = async (name: string, url: string) => {
@@ -102,13 +124,13 @@ export function TitleBar() {
       console.error(`Failed to load the "${name}" layout.`, error)
       window.alert(`Could not load the "${name}" layout.`)
     }
-    setMenuOpen(false)
+    setOpenMenu(null)
   }
 
   const handleLoadLayoutFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
-    setMenuOpen(false)
+    setOpenMenu(null)
     if (!file || !api) return
 
     const text = await file.text()
@@ -119,19 +141,18 @@ export function TitleBar() {
     <div className="title-bar">
       <span className="title-bar__title">DARE Coder</span>
 
-      <div className="title-bar__menu" ref={menuRef}>
+      <div className="title-bar__menu" ref={panesMenuRef}>
         <button
           type="button"
           className="title-bar__menu-button"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
+          aria-expanded={openMenu === 'panes'}
+          onClick={() => setOpenMenu((current) => (current === 'panes' ? null : 'panes'))}
         >
-          View
+          Panes
         </button>
 
-        {menuOpen && (
+        {openMenu === 'panes' && (
           <div className="title-bar__dropdown">
-            <div className="title-bar__section-label">Add Panes</div>
             {addablePanes.map((definition) => {
               const Icon = paneIcons[definition.icon]
               const disabled = definition.singleton && (dockedCounts[definition.component] ?? 0) > 0
@@ -145,38 +166,60 @@ export function TitleBar() {
                   onDragEnd={handlePaneDragEnd}
                 >
                   <span className="title-bar__pane-chip">
-                    <Icon className="title-bar__pane-chip-icon" />
+                    <Icon className="title-bar__menu-item-icon" />
                     <span>{definition.title}</span>
                   </span>
                 </div>
               )
             })}
+          </div>
+        )}
+      </div>
 
-            <div className="title-bar__separator" />
+      <div className="title-bar__menu" ref={layoutsMenuRef}>
+        <button
+          type="button"
+          className="title-bar__menu-button"
+          aria-expanded={openMenu === 'layouts'}
+          onClick={() => setOpenMenu((current) => (current === 'layouts' ? null : 'layouts'))}
+        >
+          Layouts
+        </button>
 
-            <div className="title-bar__section-label">Layout</div>
+        {openMenu === 'layouts' && (
+          <div className="title-bar__dropdown">
             <button
               type="button"
               className="title-bar__menu-item title-bar__menu-item--action"
               onClick={handleResetToDefaultLayout}
             >
+              <LayoutPresetIcon className="title-bar__menu-item-icon" />
               Default Layout
             </button>
-            {LAYOUT_PRESETS.map((preset) => (
-              <button
-                key={preset.url}
-                type="button"
-                className="title-bar__menu-item title-bar__menu-item--action"
-                onClick={() => handleLoadPreset(preset.name, preset.url)}
-              >
-                {preset.name}
-              </button>
-            ))}
+            {LAYOUT_PRESETS.map((preset) => {
+              const Icon = presetIcons[preset.name] ?? LayoutPresetIcon
+              return (
+                <button
+                  key={preset.url}
+                  type="button"
+                  className="title-bar__menu-item title-bar__menu-item--action"
+                  onClick={() => handleLoadPreset(preset.name, preset.url)}
+                >
+                  <Icon className="title-bar__menu-item-icon" />
+                  {preset.name}
+                </button>
+              )
+            })}
+
+            <div className="title-bar__separator" />
+
             <button type="button" className="title-bar__menu-item title-bar__menu-item--action" onClick={handlePickLoadLayout}>
-              Load Layout…
+              <LayoutImportIcon className="title-bar__menu-item-icon" />
+              Load Layout from JSON…
             </button>
             <button type="button" className="title-bar__menu-item title-bar__menu-item--action" onClick={handleExportLayout}>
-              Export Layout…
+              <LayoutExportIcon className="title-bar__menu-item-icon" />
+              Export Layout to JSON…
             </button>
           </div>
         )}
