@@ -30,6 +30,11 @@ function alreadyLoaded(fileName: string): boolean {
   return fileOrder.some((id) => filesById[id].csvFileName === fileName)
 }
 
+async function fetchText(url: string): Promise<string | null> {
+  const response = await fetch(url)
+  return response.ok ? response.text() : null
+}
+
 export function useDevTestData() {
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -43,38 +48,34 @@ export function useDevTestData() {
       })
       .catch(() => {})
 
-    fetch(TEST_CSV_URL)
-      .then((response) => (response.ok ? response.text() : null))
-      .then((text) => {
-        if (!text) return
+    // Loaded sequentially (not fired off in parallel) so insertion order — and so the
+    // Files list / Timeline group order, which follows it — is deterministic: the legacy
+    // CSV always lands first, then the two Loopy/Solomon diff fixtures after it, rather
+    // than whichever fetch happens to resolve first.
+    ;(async () => {
+      const csvText = await fetchText(TEST_CSV_URL).catch(() => null)
+      if (csvText) {
         const fileName = TEST_CSV_URL.split('/').pop()!
-        if (alreadyLoaded(fileName)) return
-        importCsvWithLegacyStandardMapping(fileName, text)
-      })
-      .catch(() => {})
+        if (!alreadyLoaded(fileName)) importCsvWithLegacyStandardMapping(fileName, csvText)
+      }
 
-    // Only the "behaviour" lane — same subset a user would check in the real Loopy import
-    // dialog, not every category this multi-category fixture happens to contain.
-    fetch(TEST_LOOPY_CSV_URL)
-      .then((response) => (response.ok ? response.text() : null))
-      .then((text) => {
-        if (!text) return
+      // Only the "behaviour" lane — same subset a user would check in the real Loopy
+      // import dialog, not every category this multi-category fixture happens to contain.
+      const loopyText = await fetchText(TEST_LOOPY_CSV_URL).catch(() => null)
+      if (loopyText) {
         const fileName = TEST_LOOPY_CSV_URL.split('/').pop()!
-        if (alreadyLoaded(fileName)) return
-        importLoopy(fileName, text, ['behaviour'], { format: 'loopy', provenance: 'ai-generated' })
-      })
-      .catch(() => {})
+        if (!alreadyLoaded(fileName)) importLoopy(fileName, loopyText, ['behaviour'], { format: 'loopy', provenance: 'ai-generated' })
+      }
 
-    // Only the "Behavior" column — the single-subject file's lone equivalent of the
-    // Loopy fixture's "behaviour" category above.
-    fetch(TEST_SOLOMON_CSV_URL)
-      .then((response) => (response.ok ? response.text() : null))
-      .then((text) => {
-        if (!text) return
+      // Only the "Behavior" column — the single-subject file's lone equivalent of the
+      // Loopy fixture's "behaviour" category above.
+      const solomonText = await fetchText(TEST_SOLOMON_CSV_URL).catch(() => null)
+      if (solomonText) {
         const fileName = TEST_SOLOMON_CSV_URL.split('/').pop()!
-        if (alreadyLoaded(fileName)) return
-        importSolomon(fileName, text, 0, ['Behavior'], { format: 'solomon', provenance: 'ai-generated' })
-      })
-      .catch(() => {})
+        if (!alreadyLoaded(fileName)) {
+          importSolomon(fileName, solomonText, 0, ['Behavior'], { format: 'solomon', provenance: 'ai-generated' })
+        }
+      }
+    })()
   }, [])
 }
