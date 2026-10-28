@@ -15,7 +15,7 @@
                 "activeView": "pane-video",
                 "id": "1"
               },
-              "size": 549
+              "size": 534
             },
             {
               "type": "leaf",
@@ -26,7 +26,7 @@
                 "activeView": "pane-timeline",
                 "id": "2"
               },
-              "size": 280
+              "size": 382
             }
           ],
           "size": 792
@@ -46,10 +46,10 @@
           "size": 720
         }
       ],
-      "size": 829
+      "size": 916
     },
     "width": 1512,
-    "height": 829,
+    "height": 916,
     "orientation": "HORIZONTAL"
   },
   "panels": {
