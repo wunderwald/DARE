@@ -7,75 +7,42 @@
           "type": "branch",
           "data": [
             {
-              "type": "branch",
-              "data": [
-                {
-                  "type": "leaf",
-                  "data": {
-                    "views": [
-                      "pane-video"
-                    ],
-                    "activeView": "pane-video",
-                    "id": "1"
-                  },
-                  "size": 756
-                },
-                {
-                  "type": "leaf",
-                  "data": {
-                    "views": [
-                      "pane-io",
-                      "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48"
-                    ],
-                    "activeView": "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48",
-                    "id": "5"
-                  },
-                  "size": 756
-                }
-              ],
-              "size": 441
+              "type": "leaf",
+              "data": {
+                "views": [
+                  "pane-video"
+                ],
+                "activeView": "pane-video",
+                "id": "1"
+              },
+              "size": 549
             },
             {
-              "type": "branch",
-              "data": [
-                {
-                  "type": "leaf",
-                  "data": {
-                    "views": [
-                      "pane-timeline"
-                    ],
-                    "activeView": "pane-timeline",
-                    "id": "2"
-                  },
-                  "size": 504
-                },
-                {
-                  "type": "leaf",
-                  "data": {
-                    "views": [
-                      "pane-event-details-5e514bfc-d200-41bf-87e5-79a825ab58d0"
-                    ],
-                    "activeView": "pane-event-details-5e514bfc-d200-41bf-87e5-79a825ab58d0",
-                    "id": "3"
-                  },
-                  "size": 504
-                },
-                {
-                  "type": "leaf",
-                  "data": {
-                    "views": [
-                      "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84"
-                    ],
-                    "activeView": "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84",
-                    "id": "4"
-                  },
-                  "size": 504
-                }
-              ],
-              "size": 388
+              "type": "leaf",
+              "data": {
+                "views": [
+                  "pane-timeline"
+                ],
+                "activeView": "pane-timeline",
+                "id": "2"
+              },
+              "size": 280
             }
           ],
-          "size": 1512
+          "size": 792
+        },
+        {
+          "type": "leaf",
+          "data": {
+            "views": [
+              "pane-io",
+              "pane-diff-source-37b8f44d-a4d1-4b47-a5eb-903caae51c48",
+              "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84"
+            ],
+            "activeView": "pane-io",
+            "id": "3"
+          },
+          "size": 720
         }
       ],
       "size": 829
@@ -96,6 +63,18 @@
         "readOnly": true
       },
       "title": "Video Player"
+    },
+    "pane-timeline": {
+      "id": "pane-timeline",
+      "contentComponent": "timeline",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Timeline",
+        "icon": "timeline",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Timeline"
     },
     "pane-io": {
       "id": "pane-io",
@@ -121,18 +100,6 @@
       },
       "title": "Diff Source"
     },
-    "pane-timeline": {
-      "id": "pane-timeline",
-      "contentComponent": "timeline",
-      "tabComponent": "props.defaultTabComponent",
-      "params": {
-        "title": "Timeline",
-        "icon": "timeline",
-        "removable": true,
-        "readOnly": true
-      },
-      "title": "Timeline"
-    },
     "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84": {
       "id": "pane-diff-resolver-3d52737f-658d-4b07-a4b3-23d032f7dc84",
       "contentComponent": "diffResolver",
@@ -144,19 +111,7 @@
         "readOnly": false
       },
       "title": "Diff Resolver"
-    },
-    "pane-event-details-5e514bfc-d200-41bf-87e5-79a825ab58d0": {
-      "id": "pane-event-details-5e514bfc-d200-41bf-87e5-79a825ab58d0",
-      "contentComponent": "eventDetails",
-      "tabComponent": "props.defaultTabComponent",
-      "params": {
-        "title": "Event Details",
-        "icon": "chart",
-        "removable": true,
-        "readOnly": false
-      },
-      "title": "Event Details"
     }
   },
-  "activeGroup": "5"
+  "activeGroup": "3"
 }
