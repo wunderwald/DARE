@@ -12,6 +12,7 @@ export type PaneIconKind =
   | 'io'
   | 'diffSource'
   | 'diffResolver'
+  | 'diffMerge'
 
 type IconProps = SVGProps<SVGSVGElement>
 
