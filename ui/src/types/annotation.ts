@@ -100,4 +100,8 @@ export interface DiffOpinion {
   sourceFileName: string
   sourceProvenance: ProvenanceTag
   role: 'base' | 'reference'
+  /** The full underlying source event this opinion came from — lets Event Details show
+   * what each source actually annotated, not just the one field being diffed. Null only
+   * for a `missing` reason's absent-reference entries, where there's no event to show. */
+  sourceEvent: { key: string; start: number; end: number; categorical: Record<string, string> } | null
 }
