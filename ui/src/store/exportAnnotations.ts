@@ -1,158 +1,148 @@
-import type { GenericEvent, GenericFrame } from './timelineStore'
-import { findActiveEvent } from './timelineSelectors'
+import type { GenericEvent, LoadedFile } from './timelineStore'
+import { buildMasterFrames, findRowRangeForEvent } from './timelineSelectors'
+import type { MasterFrame } from './timelineSelectors'
 
-/** The id shared by the video/CSV file names (e.g. "1I7A2261"), used as the base for both
- * export file names. Falls back to the loaded CSV's own file name (minus extension), then
- * to a generic name, for the (unexpected) case a CSV loaded without a `session` value. */
+/** The id shared by the video/CSV file names (e.g. "1I7A2261"), used as the base for an
+ * exported file's own name (and, for a combined multi-file export, as the key identifying
+ * it within that combined JSON). Falls back to the loaded CSV's own file name (minus
+ * extension), then to a generic name, for the (unexpected) case a file loaded without a
+ * `session` value. */
 export function exportIdFor(session: string | null, csvFileName: string | null): string {
   if (session) return session
   if (csvFileName) return csvFileName.replace(/\.[^./]+$/, '')
   return 'export'
 }
 
-function csvField(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
-}
+export type ExportTimeFormat = 'ms' | 'frames' | 'both'
 
-function formatVerdict(valid: boolean | null): string {
-  return valid === null ? '' : valid ? 'valid' : 'invalid'
-}
+/** One event, converted to the export JSON shape: identity + whichever time fields the
+ * chosen format calls for, then every categorical column spread directly at the top level
+ * (matching the target file shape — these are NOT nested under a "metadata" key), then the
+ * review flags. Frame numbers are recomputed fresh via findRowRangeForEvent against the
+ * video's own master frame axis, never trusted from the event's own (possibly stale)
+ * frameStart/frameEnd — falling back to those stale values only if the event's span doesn't
+ * land on the master axis at all (e.g. no video loaded, so there's no axis to begin with). */
+function eventToJson(event: GenericEvent, masterFrames: MasterFrame[], timeFormat: ExportTimeFormat): Record<string, unknown> {
+  const timeFields: Record<string, unknown> = {}
+  if (timeFormat === 'ms' || timeFormat === 'both') {
+    timeFields.start_ms = Math.round(event.start * 1000)
+    timeFields.end_ms = Math.round(event.end * 1000)
+  }
+  if (timeFormat === 'frames' || timeFormat === 'both') {
+    const range = findRowRangeForEvent(masterFrames, event)
+    timeFields.frame_start = range?.startIndex ?? event.frameStart
+    timeFields.frame_end = range?.endIndex ?? event.frameEnd
+  }
 
-/** Where a frame sits within its lane's event, found by comparing against the neighboring
- * frames' active events rather than the event's own (possibly stale, post-edit) frameStart/
- * frameEnd — "start_end" for a one-frame event, blank for a frame outside any event. */
-function eventBoundsLabel(eventsPerFrame: Array<{ id: string } | null>, index: number): string {
-  const current = eventsPerFrame[index]
-  if (!current) return ''
-
-  const isStart = index === 0 || eventsPerFrame[index - 1]?.id !== current.id
-  const isEnd = index === eventsPerFrame.length - 1 || eventsPerFrame[index + 1]?.id !== current.id
-
-  if (isStart && isEnd) return 'start_end'
-  if (isStart) return 'start'
-  if (isEnd) return 'end'
-  return ''
-}
-
-/** Per-lane derived columns (edited/valid/note/event_bounds) for every frame, computed once
- * so eventBoundsLabel can look at neighbors without re-running findActiveEvent for them. The
- * note is emitted only on the event's first frame, to avoid repeating the same text on every
- * one of an event's frames. */
-function buildLaneColumns(frames: GenericFrame[], events: GenericEvent[]): string[][] {
-  const eventPerFrame = frames.map((frame) => findActiveEvent(events, frame.timeS))
-  const notedEventIds = new Set<string>()
-
-  return frames.map((_, index) => {
-    const event = eventPerFrame[index]
-    let note = ''
-    if (event && !notedEventIds.has(event.id)) {
-      notedEventIds.add(event.id)
-      note = event.validationNote
-    }
-    return [
-      event ? (event.edited ? '1' : '0') : '',
-      event ? formatVerdict(event.valid) : '',
-      note,
-      eventBoundsLabel(eventPerFrame, index),
-    ]
-  })
-}
-
-/** Re-emits the input CSV's exact rows unmodified, with derived columns appended per lane
- * recording whatever our own edits say about the event that frame currently falls under —
- * a frame's original columns are never rewritten, even if an edited event's boundary now
- * extends over a frame whose own data says otherwise (that mismatch *is* the correction,
- * and is exactly what the added columns are for). Relies on the frames[i] <-> rawRows[i]
- * alignment the parser guarantees (see genericAnnotationParser.ts). */
-export function buildExtendedCsv(
-  rawHeaders: string[],
-  rawRows: string[][],
-  frames: GenericFrame[],
-  behaviourEvents: GenericEvent[],
-  trackingEvents: GenericEvent[] | null,
-): string {
-  const behaviourColumns = buildLaneColumns(frames, behaviourEvents)
-  const trackingColumns = trackingEvents ? buildLaneColumns(frames, trackingEvents) : null
-
-  const header = [
-    ...rawHeaders,
-    'behaviour_edited',
-    'behaviour_valid',
-    'behaviour_note',
-    'behaviour_event_bounds',
-    ...(trackingColumns ? ['tracking_edited', 'tracking_valid', 'tracking_note', 'tracking_event_bounds'] : []),
-  ]
-
-  const rows = rawRows.map((rawRow, index) =>
-    [...rawRow, ...behaviourColumns[index], ...(trackingColumns ? trackingColumns[index] : [])].map(csvField).join(','),
-  )
-
-  return [header.map(csvField).join(','), ...rows].join('\r\n')
-}
-
-function eventToJson(event: GenericEvent) {
   return {
     id: event.id,
-    start: event.start,
-    end: event.end,
-    frame_start: event.frameStart,
-    frame_end: event.frameEnd,
     key: event.key,
-    metadata: event.categorical,
+    ...timeFields,
+    ...event.categorical,
     edited: event.edited,
     valid: event.valid,
     validation_note: event.validationNote,
   }
 }
 
-interface ExportMeta {
-  session: string | null
+interface ExportPlaybackInfo {
   videoFileName: string | null
-  csvFileName: string | null
   fps: number
+  duration: number
 }
 
-/** subject_0 is a placeholder: the format already anticipates multiple tracked
- * subjects per session, but this pipeline only ever produces one for now. One JSON key
- * per behaviour lane — 'behaviour' for the single-lane formats (byte-identical to the
- * previous fixed shape), one key per category for a multi-lane Loopy import. */
-export function buildEventsJson(
-  behaviourLanes: Record<string, GenericEvent[]>,
-  trackingEvents: GenericEvent[] | null,
-  meta: ExportMeta,
-): string {
-  const data = {
-    meta: {
-      exported_at: new Date().toISOString(),
-      session: meta.session,
-      video_file_name: meta.videoFileName,
-      csv_file_name: meta.csvFileName,
-      fps: meta.fps > 0 ? meta.fps : null,
-      subjects: ['subject_0'],
-      categories: [...Object.keys(behaviourLanes), ...(trackingEvents ? ['tracking'] : [])],
-    },
-    subject_0: {
-      events: {
-        ...Object.fromEntries(Object.entries(behaviourLanes).map(([laneId, events]) => [laneId, events.map(eventToJson)])),
-        ...(trackingEvents ? { tracking: trackingEvents.map(eventToJson) } : {}),
-      },
-    },
+/** One file's own export payload — `meta` + `subject_0`, matching the legacy per-file
+ * export shape. `subject_0` is a placeholder: the format already anticipates multiple
+ * tracked subjects per session, but this app only ever produces one for now. `laneIds`
+ * is whichever of the file's own lanes (behaviour category ids, plus 'tracking') the
+ * export dialog's checklist left checked — becomes both `meta.categories` and the set of
+ * keys under `subject_0.events`. */
+function buildFileExportData(file: LoadedFile, laneIds: string[], timeFormat: ExportTimeFormat, playback: ExportPlaybackInfo) {
+  const masterFrames = buildMasterFrames(playback.duration, playback.fps)
+  const events: Record<string, unknown[]> = {}
+  for (const laneId of laneIds) {
+    const laneEvents = laneId === 'tracking' ? (file.trackingEvents ?? []) : (file.behaviourLanes[laneId] ?? [])
+    events[laneId] = laneEvents.map((event) => eventToJson(event, masterFrames, timeFormat))
   }
 
-  return JSON.stringify(data, null, 2)
+  return {
+    meta: {
+      exported_at: new Date().toISOString(),
+      session: file.session,
+      video_file_name: playback.videoFileName,
+      csv_file_name: file.csvFileName,
+      fps: playback.fps > 0 ? playback.fps : null,
+      time_format: timeFormat,
+      subjects: ['subject_0'],
+      categories: laneIds,
+    },
+    subject_0: { events },
+  }
 }
 
-// TODO(multi-file export): both of these used to read the store's one singleton file;
-// now that it holds a collection (`fileOrder`/`filesById`), export needs a real UI of its
-// own — pick which file(s), which categories, and which format — rather than always acting
-// on "the" file. Disabled for now (the two IOPane buttons that called these are disabled
-// too) rather than guessing at multi-file semantics; `buildExtendedCsv`/`buildEventsJson`
-// above are still valid, store-independent building blocks for whatever that dialog ends
-// up calling them with.
-export function exportExtendedCsv(): void {
-  console.warn('Extended CSV export is temporarily disabled pending a multi-file export dialog.')
+function downloadJson(filename: string, json: string): void {
+  const blob = new Blob([json], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
 }
 
-export function exportEventsJson(): void {
-  console.warn('JSON Events export is temporarily disabled pending a multi-file export dialog.')
+/** Disambiguates two files that would otherwise share the same exportIdFor result (e.g. two
+ * raters' copies of the same session) by appending a short id suffix to every one after the
+ * first — same approach IOPane's own Files list uses for duplicate display names. */
+function uniqueExportIds(files: LoadedFile[]): string[] {
+  const counts = new Map<string, number>()
+  for (const file of files) {
+    const base = exportIdFor(file.session, file.csvFileName)
+    counts.set(base, (counts.get(base) ?? 0) + 1)
+  }
+  const seen = new Map<string, number>()
+  return files.map((file) => {
+    const base = exportIdFor(file.session, file.csvFileName)
+    if ((counts.get(base) ?? 0) <= 1) return base
+    const index = seen.get(base) ?? 0
+    seen.set(base, index + 1)
+    return index === 0 ? base : `${base}_${file.id.slice(0, 6)}`
+  })
+}
+
+export interface ExportFileSelection {
+  file: LoadedFile
+  laneIds: string[]
+}
+
+export interface ExportRequest {
+  files: ExportFileSelection[]
+  timeFormat: ExportTimeFormat
+  structure: 'combined' | 'perFile'
+  videoFileName: string | null
+  fps: number
+  duration: number
+}
+
+/** The Export JSON dialog's own "Export" action: one browser download per file for
+ * `structure: 'perFile'`, or a single combined download (one top-level key per file, named
+ * via exportIdFor) for `structure: 'combined'`. */
+export function runJsonExport(request: ExportRequest): void {
+  const { files, timeFormat, structure } = request
+  const playback: ExportPlaybackInfo = { videoFileName: request.videoFileName, fps: request.fps, duration: request.duration }
+  const ids = uniqueExportIds(files.map((selection) => selection.file))
+
+  if (structure === 'perFile') {
+    files.forEach((selection, index) => {
+      const data = buildFileExportData(selection.file, selection.laneIds, timeFormat, playback)
+      downloadJson(`${ids[index]}.json`, JSON.stringify(data, null, 2))
+    })
+    return
+  }
+
+  const combined = Object.fromEntries(
+    files.map((selection, index) => [ids[index], buildFileExportData(selection.file, selection.laneIds, timeFormat, playback)]),
+  )
+  downloadJson(`${files.length === 1 ? ids[0] : 'export'}.json`, JSON.stringify(combined, null, 2))
 }
