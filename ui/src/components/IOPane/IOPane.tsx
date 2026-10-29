@@ -4,10 +4,10 @@ import { useTimelineStore } from '../../store/timelineStore'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useBoundingBoxStore } from '../../store/boundingBoxStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
+import { useExportDialogStore } from '../../store/exportDialogStore'
 import type { EventLane } from '../../store/eventDetailsStore'
 import type { FileTags } from '../../types/annotation'
 import { peekCsvHeaders } from '../../utils/csvImport/csvTable'
-import { exportEventsJson, exportExtendedCsv } from '../../store/exportAnnotations'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import './IOPane.css'
 
@@ -72,6 +72,7 @@ export function IOPane() {
   const setBboxSource = useBoundingBoxStore((state) => state.setSource)
   const setBboxLane = useBoundingBoxStore((state) => state.setLane)
   const openImportDialog = useImportDialogStore((state) => state.open)
+  const openExportDialog = useExportDialogStore((state) => state.open)
 
   // One row per currently loaded file — categories mirrors the column/lane set
   // DataSheetPane and TimelinePane group under that same file (see ColumnGroup/LaneGroup
@@ -289,24 +290,10 @@ export function IOPane() {
         <div className="io-pane__section">
           <div className="io-pane__section-label">Export</div>
           <div className="io-pane__row">
-            {/* TODO(multi-file export): temporarily disabled — exporting now needs its own
-                dialog to pick which file(s), which categories, and which format, rather than
-                always acting on "the" file the way these did when only one could be loaded. */}
-            <button
-              type="button"
-              disabled
-              title="Export is temporarily disabled while multi-file support is being built — a dialog to choose files, categories, and format is planned."
-              onClick={exportExtendedCsv}
-            >
-              Extended CSV
-            </button>
-            <button
-              type="button"
-              disabled
-              title="Export is temporarily disabled while multi-file support is being built — a dialog to choose files, categories, and format is planned."
-              onClick={exportEventsJson}
-            >
-              JSON Events
+            {/* fileOrder.length, not files.length — the export dialog offers every loaded
+                file (diff/resolve ones included), not just IOPane's own "real files" list. */}
+            <button type="button" disabled={fileOrder.length === 0} onClick={openExportDialog}>
+              Export JSON…
             </button>
           </div>
         </div>
