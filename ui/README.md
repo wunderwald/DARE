@@ -1,32 +1,179 @@
-# React + TypeScript + Vite
+# DARE Coder
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+DARE Coder is a browser-based video annotation toolkit for coding animal behaviour
+footage. It plays back a video alongside its annotation data in a freely arranged,
+dockable pane layout, supports several annotation data formats (a generalised CSV
+format, Solomon Coder, Loopy), and provides a guided workflow for diffing and merging
+annotations produced by different coders or tools.
 
-Currently, two official plugins are available:
+Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
+[zustand](https://zustand-demo.pmnd.rs/).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+### Pane system
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Panes are resizable, (un-)dockable components linked through shared data stores.
+- Users can freely arrange panes into UI layouts that match their workflow —
+  drag-and-drop reorganisation, tabbed views, and view splitting are all supported.
+- Each pane type can be singleton (at most one per layout) or non-singleton (any
+  number of instances), and read-only or read-write.
 
-## Expanding the Oxlint configuration
+### Pane types
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+- **Video Player** (singleton, read-only)
+  - Playback through the HTML `<video>` element.
+  - Buttons and keyboard shortcuts for play/pause (`Space`), ±1 frame (`←`/`→`), and
+    ±10s (`Shift`+`←`/`→`).
+  - Bounding box overlay showing object-tracking boxes and metadata on hover/click,
+    with a dropdown to pick which data category (e.g. tracking or behaviour) feeds
+    the overlay.
+- **Timeline** and **Data Sheet** (non-singleton, read-write / read-only)
+  - File picker to load event data from CSV.
+  - Events visualised in lanes (Timeline) or columns (Data Sheet).
+  - Playhead (Timeline) and scroll position (Data Sheet) linked to video playback.
+  - Clicking an event links it to any open Event Details view.
+  - Timeline interactions: zoom (two-finger), split and resize via the toolbar.
+  - Display filter to show/hide individual files and lanes, with collapsible
+    per-file groups.
+- **Event Details** (non-singleton, read-write)
+  - Shows the details of the currently selected event in a chosen category/lane.
+  - Multiple Event Details views can be open at once, each bound to a different
+    category.
+  - Event modification and validation: validate an event (reflected visually in the
+    Timeline), retime an event (modified events are marked in the Timeline), and a
+    free-form notes field.
+- **Spectrogram** and **Oscillogram** (non-singleton, read-only)
+  - Visualise the loaded video's audio as a spectrum or an amplitude envelope.
+  - The spectrogram's FFT work runs in a web worker to keep the UI responsive.
+- **Notes** (non-singleton)
+  - Free-text notes stored per layout, included in layout JSON import/export and
+    `localStorage` persistence. Never affects exported annotation data.
+- **I/O** (singleton)
+  - Centralised file management: load/unload annotation files, manage tracking data
+    and bounding-box visibility, and trigger export.
+- **Diff Source**, **Diff Resolver**, **Diff Merge** (non-singleton, read-write) —
+  see [Diff workflow](#diff-workflow) below.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+### UI management
+
+- An "Add Pane" menu lists every available pane type; new panes are added via
+  drag-and-drop.
+- Layouts can be exported to and imported from JSON.
+- The current layout persists in `localStorage` across reloads.
+- A set of task-specific layout presets can be loaded from the View menu: Default,
+  Validation, Diff Resolving, and Audio Analysis.
+
+### Annotation data
+
+- A generalised data model supports annotation data loaded from the AI-generated CSV
+  format, Solomon Coder, and Loopy.
+- A generic CSV importer uses a preset system — the current AI-CSV layout is one
+  preset, and the importer can be adapted to future formats by adding presets.
+- Solomon Coder and Loopy each have their own importer with a dedicated import
+  configuration dialogue.
+- Events fall into categories (e.g. Behaviour, Tracking), extensible to more; tracking
+  events are grouped by confidence (and flags like `is_test`/`unusable`), behaviour
+  events are coloured by analysis class.
+- Bounding boxes are shown as a toggleable overlay on the video, coloured by
+  confidence, with event data on hover/click.
+
+### Event editing and validation
+
+- Event Details lets you inspect and edit an event's data, metadata, and any
+  associated plots.
+- Cut, resize, and merge tools in the Timeline retime events; edited events are
+  marked as manually edited.
+- A validation section (accept/reject buttons plus free-form notes) marks events as
+  validated for both behaviour and tracking categories.
+
+### Export
+
+- A single JSON exporter replaced the earlier fixed-format CSV/JSON exporters.
+- The export dialog lets you filter which files and lanes to include (mirroring the
+  Timeline/Data Sheet display filter), choose a time format (milliseconds, frames, or
+  both), and choose whether to write one combined JSON file or one file per selected
+  source file.
+- Each exported file carries a `meta` block (export date, fps, time format, and a
+  `subjects` list — currently always `["subject_0"]`, with the format left open for
+  future multi-subject support) followed by per-subject event data, structured as
+  arrays per lane/category.
+
+### Diff workflow
+
+A guided workflow for reconciling annotations of the same footage produced by
+different coders or tools (e.g. a human rater's Solomon/Loopy file vs. an AI-generated
+CSV).
+
+- **Diff test data generator** (`../generated_data/generate_behaviour_annotations.js`,
+  one directory up from this project) creates Solomon/Loopy CSV files with
+  deliberately modified behaviour events, derived from an AI-CSV file's behaviour
+  events and one or more reference Solomon/Loopy files, with a configurable
+  percentage of duration or name conflicts — useful for exercising the diff workflow
+  without needing real multi-coder data.
+- **Diff Source** pane creates events in a new diff lane wherever selected fields
+  disagree between a base source and one or more reference sources — comparing event
+  names, durations (within a user-defined tolerance), and any categorical event data
+  common to all sources.
+- **Diff Resolver** pane steps through the diff events in a chosen diff lane one at a
+  time:
+  - Plays back the video segment in which each diff occurs.
+  - Resolves timing conflicts with an interactive mini-timeline widget.
+  - Resolves categorical conflicts via guided selection: each candidate value is
+    scored (`num_ai_votes + 2 * num_human_votes`) and the highest-scoring choice is
+    pre-selected, with the user free to accept or override it.
+  - Committing a resolved event writes it into a new resolve lane, one resolve event
+    per diff event that has been checked.
+- **Diff Merge** pane merges resolve events back into the diff flow's base source,
+  overwriting the events a diff was resolved for, and writes the consolidated result
+  into a merge lane within the same diff flow's group.
+- Across Timeline, Data Sheet, and Event Details, diff/resolve/merge events are
+  visualised as read-only events in grouped lanes — one group per diff flow — with
+  Event Details summarising either the conflicting sources (for a diff event) or the
+  resolved/merged event data.
+
+## Folder structure
+
+```
+DARE/
+├── generated_data/           # Diff test data generator (Solomon/Loopy CSV with injected conflicts)
+└── ui/                       # This app
+    ├── public/
+    │   ├── default-layout.json   # Layout restored by "Default Layout"
+    │   └── layouts/              # Named layout presets offered in the View menu
+    ├── test-data/                 # Sample video/CSV files and generator output for local testing
+    └── src/
+        ├── components/        # One folder per pane type, dialog, and shared UI widget
+        ├── panes/              # Pane registry + layout persistence (single source of truth for pane types)
+        ├── store/              # Zustand stores: timeline data, playback, diff/resolver/export state
+        ├── utils/
+        │   ├── csvImport/      # Generic + Solomon/Loopy importers, column mapping, time conversion
+        │   └── diff/           # Diff computation and resolve-merge logic
+        ├── types/              # Shared TypeScript types (annotation data model)
+        ├── hooks/              # Cross-cutting hooks (transport shortcuts, audio decoding, dev test data)
+        └── App.tsx             # Top-level app shell: title bar, dockview layout, dialogs
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Adding a new pane type only requires registering it in `src/panes/registry.ts` —
+dockview's component map and the "Add Pane" menu both derive from that registry
+automatically.
+
+## Running the app
+
+From the `ui/` directory:
+
+```bash
+npm install
+npm run dev       # start the Vite dev server with HMR
+npm run build     # type-check (tsc -b) and build for production
+npm run preview   # preview a production build locally
+npm run lint       # run Oxlint
+```
+
+Open the dev server URL, then use the I/O pane (or the Default Layout / layout
+presets in the View menu) to load a video and annotation files — sample files are
+available under `test-data/`.
+
+## Author
+
+Moritz Wunderwald, 2026 — code@moritzwunderwald.de
