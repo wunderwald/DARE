@@ -1,0 +1,26 @@
+.export-dialog__file-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.export-dialog__file-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.export-dialog__lane-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 22px;
+}
+
+.export-dialog__radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
