@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { SVGProps } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
+import type { VideoController } from '../../store/playbackStore'
 import { isDiffLaneId, useTimelineStore } from '../../store/timelineStore'
 import type { GenericEvent, LoadedFile } from '../../store/timelineStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf, frameWindow } from '../../store/timelineSelectors'
@@ -39,6 +40,54 @@ function parseTime(raw: string): number | null {
 
 function Badge({ label, tone = 'default' }: { label: string; tone?: 'default' | 'warning' }) {
   return <span className={`event-details__badge event-details__badge--${tone}`}>{label}</span>
+}
+
+/** The event right before/after `referenceTime` by start time — `referenceTime` is the
+ * active event's own start (not raw `currentTime`) whenever one is active, so Next/Previous
+ * step to the adjacent event rather than back to the start of the one already showing. */
+function findAdjacentEvent(events: GenericEvent[], referenceTime: number, direction: 1 | -1): GenericEvent | null {
+  let best: GenericEvent | null = null
+  for (const candidate of events) {
+    const isPast = direction === 1 ? candidate.start > referenceTime : candidate.start < referenceTime
+    if (!isPast) continue
+    if (best === null || (direction === 1 ? candidate.start < best.start : candidate.start > best.start)) best = candidate
+  }
+  return best
+}
+
+/** Skip-to-previous/next-event controls for the lane currently shown — seeks the shared
+ * playhead to the adjacent event's start, same "jump the whole app to this time" pattern
+ * Diff Resolver's own Prev/Next already uses. Rendered regardless of whether an event is
+ * active right now (not just when one is), so a gap between events is still navigable. */
+function EventNavButtons({
+  events,
+  currentTime,
+  activeEvent,
+  controller,
+}: {
+  events: GenericEvent[]
+  currentTime: number
+  activeEvent: GenericEvent | null
+  controller: VideoController | null
+}) {
+  const referenceTime = activeEvent?.start ?? currentTime
+  const previous = findAdjacentEvent(events, referenceTime, -1)
+  const next = findAdjacentEvent(events, referenceTime, 1)
+  const activeIndex = activeEvent ? events.findIndex((e) => e.id === activeEvent.id) : -1
+
+  return (
+    <div className="event-details__nav">
+      <button type="button" onClick={() => previous && controller?.seek(previous.start)} disabled={!previous} title="Previous event">
+        ‹ Prev
+      </button>
+      <span className="event-details__nav-label">
+        {activeIndex >= 0 ? `Event ${activeIndex + 1} of ${events.length}` : `${events.length} event${events.length === 1 ? '' : 's'}`}
+      </span>
+      <button type="button" onClick={() => next && controller?.seek(next.start)} disabled={!next} title="Next event">
+        Next ›
+      </button>
+    </div>
+  )
 }
 
 function PenIcon(props: SVGProps<SVGSVGElement>) {
@@ -180,6 +229,7 @@ function LaneDetails({
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const videoDuration = usePlaybackStore((state) => state.duration)
   const fps = usePlaybackStore((state) => state.fps)
+  const controller = usePlaybackStore((state) => state.controller)
 
   const events = lane === 'tracking' ? file.trackingEvents : (file.behaviourLanes[lane] ?? null)
   const frames = file.frames
@@ -226,8 +276,16 @@ function LaneDetails({
       </div>
     )
   }
+
+  const navButtons = <EventNavButtons events={events} currentTime={currentTime} activeEvent={event} controller={controller} />
+
   if (!event) {
-    return <div className="event-details__placeholder">No {laneDisplayLabel(lane)} event at the current time</div>
+    return (
+      <div className="event-details__content">
+        {navButtons}
+        <div className="event-details__placeholder">No {laneDisplayLabel(lane)} event at the current time</div>
+      </div>
+    )
   }
 
   const csvExtent = frames.length > 0 ? frames[frames.length - 1].timeS : 0
@@ -255,6 +313,7 @@ function LaneDetails({
 
   return (
     <div className="event-details__content">
+      {navButtons}
       <div className="event-details__group">
         <div className="event-details__group-title">Event</div>
         <div className="event-details__row">
@@ -365,17 +424,26 @@ function diffReasonLabel(reason: string): string {
  * this is chosen in EventDetailsPane below. */
 function DiffLaneDetails({ file, lane }: { file: LoadedFile; lane: EventLane }) {
   const currentTime = usePlaybackStore((state) => state.currentTime)
+  const controller = usePlaybackStore((state) => state.controller)
   const events = file.behaviourLanes[lane] ?? EMPTY_DIFF_EVENTS
   const event = useMemo(() => findActiveEvent(events, currentTime), [events, currentTime])
 
+  const navButtons = <EventNavButtons events={events} currentTime={currentTime} activeEvent={event} controller={controller} />
+
   if (!event) {
-    return <div className="event-details__placeholder">No {laneDisplayLabel(lane)} event at the current time</div>
+    return (
+      <div className="event-details__content">
+        {navButtons}
+        <div className="event-details__placeholder">No {laneDisplayLabel(lane)} event at the current time</div>
+      </div>
+    )
   }
 
   const reasons = [...new Set((event.diffOpinions ?? []).map((opinion) => opinion.reason))]
 
   return (
     <div className="event-details__content">
+      {navButtons}
       <div className="event-details__group">
         <div className="event-details__group-title">Diff</div>
         <div className="event-details__row">
