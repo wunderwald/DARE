@@ -22,11 +22,28 @@ export interface TrackingColumnMapping extends LaneColumnMapping {
  * to convert to seconds — see parseTimeValue in utils/csvImport/timeConversion.ts. */
 export type TimeUnit = 'seconds' | 'milliseconds' | 'timecode' | 'frames'
 
+/** 'frames': one row per video frame/timestamp, contiguous same-key rows grouped into
+ * events (the original importer). 'events': one row per event already — start/end (or
+ * start/duration) read directly off that row, no grouping involved. Never carries tracking
+ * data, since there's no per-frame row to hang a bounding box off of. */
+export type ImportFormat = 'frames' | 'events'
+
+export interface EventsColumnMapping {
+  startColumn: string
+  /** At least one of endColumn/durationColumn must be set; endColumn wins if both are. */
+  endColumn: string
+  durationColumn: string
+}
+
 export interface ColumnMapping {
+  format: ImportFormat
+  /** 'frames' format only. */
   timeColumn: string
   timeUnit: TimeUnit
+  /** 'events' format only. */
+  events: EventsColumnMapping
   behaviour: LaneColumnMapping
-  /** null means the file declared it has no tracking data. */
+  /** null means the file declared it has no tracking data — always null for 'events'. */
   tracking: TrackingColumnMapping | null
 }
 

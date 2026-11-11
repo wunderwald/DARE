@@ -1,8 +1,12 @@
-import type { ColumnMapping } from '../../types/annotation'
+import type { ColumnMapping, EventsColumnMapping, ImportFormat } from '../../types/annotation'
+
+export function emptyEventsColumnMapping(): EventsColumnMapping {
+  return { startColumn: '', endColumn: '', durationColumn: '' }
+}
 
 /**
  * The column mapping matching the legacy standard schema — exposed to the import dialog as
- * the "DARE AI Annotations" factory preset (see importPresets.ts, whose
+ * the "DARE AI Frames" factory preset (see importPresets.ts, whose
  * `presetMatchesHeaders` is what decides whether to auto-apply it for a given file), and
  * used directly (bypassing the dialog) by useDevTestData.
  *
@@ -19,8 +23,10 @@ import type { ColumnMapping } from '../../types/annotation'
  */
 export function legacyStandardColumnMapping(): ColumnMapping {
   return {
+    format: 'frames',
     timeColumn: 'time_s',
     timeUnit: 'seconds',
+    events: emptyEventsColumnMapping(),
     behaviour: {
       keyColumn: 'behaviour',
       categoricalColumns: ['analysis_class', 'unusable', 'unclear', 'is_test', 'test_id', 'test_stratum'],
@@ -36,12 +42,34 @@ export function legacyStandardColumnMapping(): ColumnMapping {
   }
 }
 
-/** Starting point for a file that doesn't match the known standard schema — forces an
- * explicit choice for every role rather than silently guessing at one. */
-export function emptyColumnMapping(): ColumnMapping {
+/** The column mapping matching the event-segments schema used by `ce_*_segments_*.csv`
+ * sample files — exposed to the import dialog as the "DARE AI Events" factory preset.
+ * `video_id`/`start_utc` are left untagged (an identifier and a redundant wall-clock
+ * timestamp, not per-event metadata worth surfacing), `end_s` is preferred over
+ * `duration_s` for the end time since it needs no addition to use. */
+export function eventsStandardColumnMapping(): ColumnMapping {
   return {
+    format: 'events',
     timeColumn: '',
     timeUnit: 'seconds',
+    events: { startColumn: 'start_s', endColumn: 'end_s', durationColumn: '' },
+    behaviour: {
+      keyColumn: 'label',
+      categoricalColumns: ['video_agrees', 'tag_agrees', 'bird_in_frame'],
+      numericalColumns: [],
+    },
+    tracking: null,
+  }
+}
+
+/** Starting point for a file that doesn't match the known standard schema — forces an
+ * explicit choice for every role rather than silently guessing at one. */
+export function emptyColumnMapping(format: ImportFormat = 'frames'): ColumnMapping {
+  return {
+    format,
+    timeColumn: '',
+    timeUnit: 'seconds',
+    events: emptyEventsColumnMapping(),
     behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
     tracking: null,
   }
@@ -50,6 +78,16 @@ export function emptyColumnMapping(): ColumnMapping {
 /** Every column name a mapping references by role, blank ones dropped — the set that has
  * to actually exist in a file's header row for the mapping to parse it at all. */
 export function mappingColumns(mapping: ColumnMapping): string[] {
+  if (mapping.format === 'events') {
+    return [
+      mapping.events.startColumn,
+      mapping.events.endColumn,
+      mapping.events.durationColumn,
+      mapping.behaviour.keyColumn,
+      ...mapping.behaviour.categoricalColumns,
+    ].filter((column) => column !== '')
+  }
+
   const columns = [
     mapping.timeColumn,
     mapping.behaviour.keyColumn,

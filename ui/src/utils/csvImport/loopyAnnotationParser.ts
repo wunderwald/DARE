@@ -2,6 +2,7 @@ import type { ColumnMapping, GenericEvent, GenericFrame } from '../../types/anno
 import type { ParsedGenericAnnotations } from './genericAnnotationParser'
 import { buildColumnIndex, requireColumnIndex } from './genericAnnotationParser'
 import { parseCsvTable } from './csvTable'
+import { emptyEventsColumnMapping } from './columnMapping'
 
 const LOOPY_CATEGORICAL_FIELDS = ['Behaviour', 'Subject', 'Partner', 'Initiation', 'Termination', 'Modifiers'] as const
 
@@ -22,8 +23,10 @@ export interface LoopyLaneSummary {
  * never used to re-parse. */
 function loopyColumnMapping(): ColumnMapping {
   return {
+    format: 'frames',
     timeColumn: 'Start',
     timeUnit: 'seconds',
+    events: emptyEventsColumnMapping(),
     behaviour: { keyColumn: 'Value', categoricalColumns: [...LOOPY_CATEGORICAL_FIELDS], numericalColumns: [] },
     tracking: null,
   }

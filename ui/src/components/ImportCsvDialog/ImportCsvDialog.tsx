@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import type { PendingImportFile } from '../../store/importDialogStore'
-import type { ColumnMapping, ProvenanceTag, TimeUnit, TrackingColumnMapping } from '../../types/annotation'
+import type { ColumnMapping, ImportFormat, ProvenanceTag, TimeUnit, TrackingColumnMapping } from '../../types/annotation'
 import { emptyColumnMapping, missingMappingColumns } from '../../utils/csvImport/columnMapping'
 import { importCsv } from '../../utils/csvImport/loadCsv'
-import { parseGenericAnnotationCsv } from '../../utils/csvImport/genericAnnotationParser'
-import { FACTORY_PRESETS, presetMatchesHeaders } from '../../utils/csvImport/importPresets'
+import { DEFAULT_BEHAVIOUR_LANE_ID, parseGenericAnnotationCsv } from '../../utils/csvImport/genericAnnotationParser'
+import { FACTORY_PRESETS, findMatchingPreset } from '../../utils/csvImport/importPresets'
 import { ColumnSelect } from './ColumnSelect'
 import { TagList } from './TagList'
 import './ImportCsvDialog.css'
@@ -42,15 +42,15 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
   const videoFps = usePlaybackStore((state) => state.fps)
   const { headers, text } = pendingFile
 
-  const defaultPreset = FACTORY_PRESETS[0]
-  const [mapping, setMapping] = useState<ColumnMapping>(() =>
-    presetMatchesHeaders(defaultPreset, headers) ? defaultPreset.mapping : emptyColumnMapping(),
-  )
+  // With more than one factory preset, "the" default is whichever one actually matches this
+  // file's headers (if any) — falling back to an empty 'frames' mapping, same as before.
+  const matchedPreset = useMemo(() => findMatchingPreset(headers), [headers])
+  const [mapping, setMapping] = useState<ColumnMapping>(() => matchedPreset?.mapping ?? emptyColumnMapping())
   const [provenance, setProvenance] = useState<ProvenanceTag>('ai-generated')
 
   // The preset dropdown's own selection — independent of whether `mapping` still actually
   // matches that preset, since the user is free to tweak individual columns afterward.
-  const [selectedPresetName, setSelectedPresetName] = useState(defaultPreset.name)
+  const [selectedPresetName, setSelectedPresetName] = useState(matchedPreset?.name ?? FACTORY_PRESETS[0].name)
 
   const applyPreset = (name: string) => {
     const preset = FACTORY_PRESETS.find((p) => p.name === name)
@@ -59,10 +59,18 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
     setMapping(preset.mapping)
   }
 
+  // Switching format resets the mapping to a blank one for that format — frames- and
+  // events-only fields (time column vs. start/end/duration, tracking) don't carry over
+  // meaningfully across the switch, so starting clean avoids stale half-applied state.
+  const setFormat = (format: ImportFormat) => setMapping(emptyColumnMapping(format))
+
   const tracking = mapping.tracking
 
   const setTimeColumn = (value: string) => setMapping((m) => ({ ...m, timeColumn: value }))
   const setTimeUnit = (value: TimeUnit) => setMapping((m) => ({ ...m, timeUnit: value }))
+  const setEventsStart = (value: string) => setMapping((m) => ({ ...m, events: { ...m.events, startColumn: value } }))
+  const setEventsEnd = (value: string) => setMapping((m) => ({ ...m, events: { ...m.events, endColumn: value } }))
+  const setEventsDuration = (value: string) => setMapping((m) => ({ ...m, events: { ...m.events, durationColumn: value } }))
   const setBehaviourKey = (value: string) => setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, keyColumn: value } }))
   const addBehaviourCategorical = (c: string) =>
     setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, categoricalColumns: [...m.behaviour.categoricalColumns, c] } }))
@@ -106,7 +114,14 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
   // coordinates) or already tagged on the OTHER list for the SAME lane — a column can't be
   // both categorical and numerical for one lane, but the same header can still be metadata
   // for both lanes at once (e.g. the legacy schema's unusable/unclear/is_test columns).
-  const behaviourCategoricalOptions = headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.numericalColumns.includes(h))
+  // 'events' format has no numerical metadata (see the Behaviour section below) and no time
+  // column of its own — start/end/duration take that structural role instead.
+  const behaviourCategoricalOptions =
+    mapping.format === 'events'
+      ? headers.filter(
+          (h) => h !== mapping.events.startColumn && h !== mapping.events.endColumn && h !== mapping.events.durationColumn && h !== mapping.behaviour.keyColumn,
+        )
+      : headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.numericalColumns.includes(h))
   const behaviourNumericalOptions = headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.categoricalColumns.includes(h))
   const trackingCategoricalOptions = tracking
     ? headers.filter((h) => h !== mapping.timeColumn && h !== tracking.keyColumn && !tracking.bboxColumns.includes(h) && !tracking.numericalColumns.includes(h))
@@ -144,7 +159,11 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
       : null
 
   const fieldsComplete =
-    mapping.timeColumn !== '' && mapping.behaviour.keyColumn !== '' && (!tracking || (tracking.keyColumn !== '' && tracking.bboxColumns.every((c) => c !== '')))
+    mapping.format === 'events'
+      ? mapping.events.startColumn !== '' &&
+        (mapping.events.endColumn !== '' || mapping.events.durationColumn !== '') &&
+        mapping.behaviour.keyColumn !== ''
+      : mapping.timeColumn !== '' && mapping.behaviour.keyColumn !== '' && (!tracking || (tracking.keyColumn !== '' && tracking.bboxColumns.every((c) => c !== '')))
   const canImport = fieldsComplete && missingColumns.length === 0 && parsed !== null
 
   const handleConfirm = () => {
@@ -177,23 +196,83 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
 
           <section className="import-dialog__section">
             <h3 className="import-dialog__section-title">Time</h3>
-            <div className="import-dialog__field-row-pair">
-              <div className="import-dialog__field-row">
-                <label>Time column</label>
-                <ColumnSelect headers={headers} value={mapping.timeColumn} onChange={setTimeColumn} isMissing={isMissing} />
+            {mapping.format === 'events' ? (
+              <>
+                <div className="import-dialog__field-row-pair">
+                  <div className="import-dialog__field-row">
+                    <label>Start column</label>
+                    <ColumnSelect headers={headers} value={mapping.events.startColumn} onChange={setEventsStart} isMissing={isMissing} />
+                  </div>
+                  <div className="import-dialog__field-row">
+                    <label>Unit</label>
+                    <select value={mapping.timeUnit} onChange={(e) => setTimeUnit(e.target.value as TimeUnit)}>
+                      {TIME_UNIT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value} disabled={option.value === 'frames' && videoFps <= 0}>
+                          {option.label}
+                          {option.value === 'frames' && videoFps <= 0 ? ' — video frame rate unknown' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="import-dialog__field-row-pair">
+                  <div className="import-dialog__field-row">
+                    <label>End column</label>
+                    <ColumnSelect headers={headers} value={mapping.events.endColumn} onChange={setEventsEnd} isMissing={isMissing} placeholder="None" />
+                  </div>
+                  <div className="import-dialog__field-row">
+                    <label>Duration column</label>
+                    <ColumnSelect headers={headers} value={mapping.events.durationColumn} onChange={setEventsDuration} isMissing={isMissing} placeholder="None" />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="import-dialog__field-row-pair">
+                <div className="import-dialog__field-row">
+                  <label>Time column</label>
+                  <ColumnSelect headers={headers} value={mapping.timeColumn} onChange={setTimeColumn} isMissing={isMissing} />
+                </div>
+                <div className="import-dialog__field-row">
+                  <label>Unit</label>
+                  <select value={mapping.timeUnit} onChange={(e) => setTimeUnit(e.target.value as TimeUnit)}>
+                    {TIME_UNIT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value} disabled={option.value === 'frames' && videoFps <= 0}>
+                        {option.label}
+                        {option.value === 'frames' && videoFps <= 0 ? ' — video frame rate unknown' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div className="import-dialog__field-row">
-                <label>Unit</label>
-                <select value={mapping.timeUnit} onChange={(e) => setTimeUnit(e.target.value as TimeUnit)}>
-                  {TIME_UNIT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value} disabled={option.value === 'frames' && videoFps <= 0}>
-                      {option.label}
-                      {option.value === 'frames' && videoFps <= 0 ? ' — video frame rate unknown' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            )}
+            {mapping.format === 'events' && mapping.events.endColumn === '' && mapping.events.durationColumn === '' && (
+              <p className="import-dialog__hint">Pick an end column, a duration column, or both (end wins if both are set).</p>
+            )}
+          </section>
+
+          <section className="import-dialog__section">
+            <h3 className="import-dialog__section-title">Format</h3>
+            <div className="import-dialog__segmented">
+              <button
+                type="button"
+                className={mapping.format === 'frames' ? 'import-dialog__segmented-btn import-dialog__segmented-btn--active' : 'import-dialog__segmented-btn'}
+                onClick={() => setFormat('frames')}
+              >
+                Frames
+              </button>
+              <button
+                type="button"
+                className={mapping.format === 'events' ? 'import-dialog__segmented-btn import-dialog__segmented-btn--active' : 'import-dialog__segmented-btn'}
+                onClick={() => setFormat('events')}
+              >
+                Events
+              </button>
             </div>
+            <p className="import-dialog__hint">
+              {mapping.format === 'events'
+                ? 'One row per event — start/end (or start/duration) are read directly off each row.'
+                : 'One row per video frame/timestamp — contiguous rows sharing the same key become one event.'}
+            </p>
           </section>
 
           <section className="import-dialog__section">
@@ -211,73 +290,77 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
               onAdd={addBehaviourCategorical}
               onRemove={removeBehaviourCategorical}
             />
-            <TagList
-              label="Numerical metadata"
-              help={NUMERICAL_HELP}
-              tags={mapping.behaviour.numericalColumns}
-              options={behaviourNumericalOptions}
-              isMissing={isMissing}
-              onAdd={addBehaviourNumerical}
-              onRemove={removeBehaviourNumerical}
-            />
-          </section>
-
-          <section className="import-dialog__section">
-            <h3 className="import-dialog__section-title">Tracking</h3>
-            <label className="import-dialog__checkbox-row">
-              <input type="checkbox" checked={tracking !== null} onChange={(e) => setTrackingEnabled(e.target.checked)} />
-              This file has tracking data
-            </label>
-
-            {tracking && (
-              <>
-                <div className="import-dialog__field-row">
-                  <label>Key column</label>
-                  <ColumnSelect headers={headers} value={tracking.keyColumn} onChange={setTrackingKey} isMissing={isMissing} />
-                </div>
-
-                <div className="import-dialog__field-row">
-                  <label>Coordinates (x0, y0, x1, y1)</label>
-                  <div className="import-dialog__coords">
-                    {([0, 1, 2, 3] as const).map((index) => (
-                      <ColumnSelect
-                        key={index}
-                        headers={headers}
-                        value={tracking.bboxColumns[index]}
-                        onChange={(value) => setTrackingCoord(index, value)}
-                        isMissing={isMissing}
-                        placeholder="…"
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <TagList
-                  label="Categorical metadata"
-                  help={CATEGORICAL_HELP}
-                  tags={tracking.categoricalColumns}
-                  options={trackingCategoricalOptions}
-                  isMissing={isMissing}
-                  onAdd={addTrackingCategorical}
-                  onRemove={removeTrackingCategorical}
-                />
-                <TagList
-                  label="Numerical metadata"
-                  help={NUMERICAL_HELP}
-                  tags={tracking.numericalColumns}
-                  options={trackingNumericalOptions}
-                  isMissing={isMissing}
-                  onAdd={addTrackingNumerical}
-                  onRemove={removeTrackingNumerical}
-                />
-              </>
+            {mapping.format !== 'events' && (
+              <TagList
+                label="Numerical metadata"
+                help={NUMERICAL_HELP}
+                tags={mapping.behaviour.numericalColumns}
+                options={behaviourNumericalOptions}
+                isMissing={isMissing}
+                onAdd={addBehaviourNumerical}
+                onRemove={removeBehaviourNumerical}
+              />
             )}
           </section>
 
+          {mapping.format !== 'events' && (
+            <section className="import-dialog__section">
+              <h3 className="import-dialog__section-title">Tracking</h3>
+              <label className="import-dialog__checkbox-row">
+                <input type="checkbox" checked={tracking !== null} onChange={(e) => setTrackingEnabled(e.target.checked)} />
+                This file has tracking data
+              </label>
+
+              {tracking && (
+                <>
+                  <div className="import-dialog__field-row">
+                    <label>Key column</label>
+                    <ColumnSelect headers={headers} value={tracking.keyColumn} onChange={setTrackingKey} isMissing={isMissing} />
+                  </div>
+
+                  <div className="import-dialog__field-row">
+                    <label>Coordinates (x0, y0, x1, y1)</label>
+                    <div className="import-dialog__coords">
+                      {([0, 1, 2, 3] as const).map((index) => (
+                        <ColumnSelect
+                          key={index}
+                          headers={headers}
+                          value={tracking.bboxColumns[index]}
+                          onChange={(value) => setTrackingCoord(index, value)}
+                          isMissing={isMissing}
+                          placeholder="…"
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <TagList
+                    label="Categorical metadata"
+                    help={CATEGORICAL_HELP}
+                    tags={tracking.categoricalColumns}
+                    options={trackingCategoricalOptions}
+                    isMissing={isMissing}
+                    onAdd={addTrackingCategorical}
+                    onRemove={removeTrackingCategorical}
+                  />
+                  <TagList
+                    label="Numerical metadata"
+                    help={NUMERICAL_HELP}
+                    tags={tracking.numericalColumns}
+                    options={trackingNumericalOptions}
+                    isMissing={isMissing}
+                    onAdd={addTrackingNumerical}
+                    onRemove={removeTrackingNumerical}
+                  />
+                </>
+              )}
+            </section>
+          )}
+
           <div className="import-dialog__summary">
             <div className="import-dialog__summary-row">
-              <span>Rows</span>
-              <span>{parsed ? parsed.frames.length : '—'}</span>
+              <span>{mapping.format === 'events' ? 'Events' : 'Rows'}</span>
+              <span>{parsed ? (mapping.format === 'events' ? (parsed.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID]?.length ?? 0) : parsed.frames.length) : '—'}</span>
             </div>
           </div>
 

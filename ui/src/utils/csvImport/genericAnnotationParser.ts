@@ -268,9 +268,95 @@ export function buildGenericAnnotationsFromTable(
   }
 }
 
+/** Builds one event straight from a single row — the 'events' format's whole job, as
+ * opposed to 'frames' grouping many rows into one event. Rows with a blank key are
+ * skipped, same as a blank behaviour cell in the 'frames' format never starting a group. */
+function buildEventsFromTable(headers: string[], rows: string[][], mapping: ColumnMapping, frameRate: number): GenericEvent[] {
+  const index = buildColumnIndex(headers)
+  const startIdx = requireColumnIndex(index, mapping.events.startColumn)
+  const endIdx = mapping.events.endColumn !== '' ? requireColumnIndex(index, mapping.events.endColumn) : null
+  const durationIdx = mapping.events.durationColumn !== '' ? requireColumnIndex(index, mapping.events.durationColumn) : null
+  const keyIdx = requireColumnIndex(index, mapping.behaviour.keyColumn)
+  const catIdx = mapping.behaviour.categoricalColumns.map((c) => requireColumnIndex(index, c))
+
+  const events: GenericEvent[] = []
+  for (const cells of rows) {
+    const cell = (idx: number) => cells[idx] ?? ''
+    const key = cell(keyIdx).trim()
+    if (key === '') continue
+
+    const start = parseTimeValue(cell(startIdx), mapping.timeUnit, frameRate)
+    const endRaw = endIdx !== null ? cell(endIdx).trim() : ''
+    const durationRaw = durationIdx !== null ? cell(durationIdx).trim() : ''
+    const end =
+      endRaw !== ''
+        ? parseTimeValue(endRaw, mapping.timeUnit, frameRate)
+        : durationRaw !== ''
+          ? start + parseTimeValue(durationRaw, mapping.timeUnit, frameRate)
+          : start
+
+    const categorical: Record<string, string> = {}
+    mapping.behaviour.categoricalColumns.forEach((name, j) => {
+      categorical[name] = cell(catIdx[j]).trim()
+    })
+
+    events.push({
+      id: crypto.randomUUID(),
+      start,
+      end,
+      frameStart: 0,
+      frameEnd: 0,
+      key,
+      categorical,
+      edited: false,
+      valid: null,
+      validationNote: '',
+    })
+  }
+  events.sort((a, b) => a.start - b.start || a.end - b.end)
+  return events
+}
+
+/** Parses an 'events'-format table: one event per row, no frame-level grouping. `frames`
+ * is still populated — same sparse, boundary-timestamps-only convention
+ * loopyAnnotationParser.ts uses — so every selector/pane built against `file.frames`
+ * (extent, frameDurationOf's edit-snap granularity, etc.) keeps working unmodified. */
+function buildEventsAnnotationsFromTable(
+  headers: string[],
+  rows: string[][],
+  mapping: ColumnMapping,
+  frameRate: number,
+): ParsedGenericAnnotations {
+  const events = rows.length > 0 ? buildEventsFromTable(headers, rows, mapping, frameRate) : []
+
+  const boundaryTimes = Array.from(new Set(events.flatMap((event) => [event.start, event.end]))).sort((a, b) => a - b)
+  const frames: GenericFrame[] = boundaryTimes.map((timeS, frameIdx) => ({
+    frameIdx,
+    timeS,
+    behaviour: { key: null, categorical: {}, numerical: {} },
+    tracking: null,
+  }))
+
+  const sessionIdx = buildColumnIndex(headers).get('session')
+  const session = rows.length > 0 && sessionIdx !== undefined ? rows[0][sessionIdx]?.trim() || null : null
+
+  return {
+    session,
+    frames,
+    behaviourLanes: { [DEFAULT_BEHAVIOUR_LANE_ID]: events },
+    trackingEvents: null,
+    rawHeaders: headers,
+    rawRows: rows,
+    mapping,
+  }
+}
+
 /** Parses a CSV's full text against a user- (or auto-) chosen column mapping — the plain
- * CSV import entry point. */
+ * CSV import entry point. Dispatches on `mapping.format`: 'frames' groups contiguous rows
+ * into events (the original behaviour), 'events' reads one event straight off each row. */
 export function parseGenericAnnotationCsv(text: string, mapping: ColumnMapping, frameRate = 0): ParsedGenericAnnotations {
   const { headers, rows } = parseCsvTable(text)
-  return buildGenericAnnotationsFromTable(headers, rows, mapping, frameRate)
+  return mapping.format === 'events'
+    ? buildEventsAnnotationsFromTable(headers, rows, mapping, frameRate)
+    : buildGenericAnnotationsFromTable(headers, rows, mapping, frameRate)
 }

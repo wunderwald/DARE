@@ -79,8 +79,10 @@ export function deriveMergedLaneId(resolveLaneId: string): string {
  * `columnMapping.tracking !== null` check correctly reads false). */
 function computedFileColumnMapping(): ColumnMapping {
   return {
+    format: 'frames',
     timeColumn: '',
     timeUnit: 'seconds',
+    events: { startColumn: '', endColumn: '', durationColumn: '' },
     behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
     tracking: null,
   }

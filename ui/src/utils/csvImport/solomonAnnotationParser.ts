@@ -2,6 +2,7 @@ import type { ColumnMapping, GenericEvent, GenericFrame } from '../../types/anno
 import type { ParsedGenericAnnotations } from './genericAnnotationParser'
 import { DEFAULT_BEHAVIOUR_LANE_ID, buildColumnIndex, buildGenericAnnotationsFromTable, requireColumnIndex } from './genericAnnotationParser'
 import { parseCsvTable } from './csvTable'
+import { emptyEventsColumnMapping } from './columnMapping'
 
 /** True if any row's cell in this column is a semicolon-joined list — Solomon Coder codes
  * multiple subjects at once, and any column that varies per subject stores its values as
@@ -74,8 +75,10 @@ export function solomonCategoryColumns(headers: string[]): string[] {
  * rather than reimplemented. */
 function columnMappingFor(column: string): ColumnMapping {
   return {
+    format: 'frames',
     timeColumn: 'Time',
     timeUnit: 'seconds',
+    events: emptyEventsColumnMapping(),
     behaviour: { keyColumn: column, categoricalColumns: [], numericalColumns: [] },
     tracking: null,
   }
@@ -88,8 +91,10 @@ function columnMappingFor(column: string): ColumnMapping {
  * check) — never used to re-parse. */
 export function solomonColumnMapping(): ColumnMapping {
   return {
+    format: 'frames',
     timeColumn: 'Time',
     timeUnit: 'seconds',
+    events: emptyEventsColumnMapping(),
     behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
     tracking: null,
   }
