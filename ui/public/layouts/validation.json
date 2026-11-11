@@ -18,38 +18,22 @@
                     "activeView": "pane-video",
                     "id": "1"
                   },
-                  "size": 1034
+                  "size": 1005
                 },
                 {
-                  "type": "branch",
-                  "data": [
-                    {
-                      "type": "leaf",
-                      "data": {
-                        "views": [
-                          "pane-io"
-                        ],
-                        "activeView": "pane-io",
-                        "id": "5"
-                      },
-                      "size": 364
-                    },
-                    {
-                      "type": "leaf",
-                      "data": {
-                        "views": [
-                          "pane-event-details"
-                        ],
-                        "activeView": "pane-event-details",
-                        "id": "3"
-                      },
-                      "size": 313
-                    }
-                  ],
-                  "size": 478
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "pane-io",
+                      "pane-event-details"
+                    ],
+                    "activeView": "pane-io",
+                    "id": "5"
+                  },
+                  "size": 507
                 }
               ],
-              "size": 677
+              "size": 613
             },
             {
               "type": "leaf",
@@ -60,16 +44,16 @@
                 "activeView": "pane-timeline",
                 "id": "2"
               },
-              "size": 239
+              "size": 216
             }
           ],
           "size": 1512
         }
       ],
-      "size": 916
+      "size": 829
     },
     "width": 1512,
-    "height": 916,
+    "height": 829,
     "orientation": "HORIZONTAL"
   },
   "panels": {
@@ -97,18 +81,6 @@
       },
       "title": "I/O"
     },
-    "pane-timeline": {
-      "id": "pane-timeline",
-      "contentComponent": "timeline",
-      "tabComponent": "props.defaultTabComponent",
-      "params": {
-        "title": "Timeline",
-        "icon": "timeline",
-        "removable": true,
-        "readOnly": true
-      },
-      "title": "Timeline"
-    },
     "pane-event-details": {
       "id": "pane-event-details",
       "contentComponent": "eventDetails",
@@ -120,7 +92,19 @@
         "readOnly": false
       },
       "title": "Event Details"
+    },
+    "pane-timeline": {
+      "id": "pane-timeline",
+      "contentComponent": "timeline",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Timeline",
+        "icon": "timeline",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Timeline"
     }
   },
-  "activeGroup": "3"
+  "activeGroup": "5"
 }
