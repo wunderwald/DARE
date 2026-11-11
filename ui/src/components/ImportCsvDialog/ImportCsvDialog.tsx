@@ -195,6 +195,31 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
           </section>
 
           <section className="import-dialog__section">
+            <h3 className="import-dialog__section-title">Format</h3>
+            <div className="import-dialog__segmented">
+              <button
+                type="button"
+                className={mapping.format === 'frames' ? 'import-dialog__segmented-btn import-dialog__segmented-btn--active' : 'import-dialog__segmented-btn'}
+                onClick={() => setFormat('frames')}
+              >
+                Frames
+              </button>
+              <button
+                type="button"
+                className={mapping.format === 'events' ? 'import-dialog__segmented-btn import-dialog__segmented-btn--active' : 'import-dialog__segmented-btn'}
+                onClick={() => setFormat('events')}
+              >
+                Events
+              </button>
+            </div>
+            <p className="import-dialog__hint">
+              {mapping.format === 'events'
+                ? 'One row per event — start/end (or start/duration) are read directly off each row.'
+                : 'One row per video frame/timestamp — contiguous rows sharing the same key become one event.'}
+            </p>
+          </section>
+
+          <section className="import-dialog__section">
             <h3 className="import-dialog__section-title">Time</h3>
             {mapping.format === 'events' ? (
               <>
@@ -248,31 +273,6 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
             {mapping.format === 'events' && mapping.events.endColumn === '' && mapping.events.durationColumn === '' && (
               <p className="import-dialog__hint">Pick an end column, a duration column, or both (end wins if both are set).</p>
             )}
-          </section>
-
-          <section className="import-dialog__section">
-            <h3 className="import-dialog__section-title">Format</h3>
-            <div className="import-dialog__segmented">
-              <button
-                type="button"
-                className={mapping.format === 'frames' ? 'import-dialog__segmented-btn import-dialog__segmented-btn--active' : 'import-dialog__segmented-btn'}
-                onClick={() => setFormat('frames')}
-              >
-                Frames
-              </button>
-              <button
-                type="button"
-                className={mapping.format === 'events' ? 'import-dialog__segmented-btn import-dialog__segmented-btn--active' : 'import-dialog__segmented-btn'}
-                onClick={() => setFormat('events')}
-              >
-                Events
-              </button>
-            </div>
-            <p className="import-dialog__hint">
-              {mapping.format === 'events'
-                ? 'One row per event — start/end (or start/duration) are read directly off each row.'
-                : 'One row per video frame/timestamp — contiguous rows sharing the same key become one event.'}
-            </p>
           </section>
 
           <section className="import-dialog__section">
