@@ -21,9 +21,8 @@
 
 .io-pane__section-label {
   padding-bottom: 6px;
+  font-family: var(--font-serif);
   font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: #7a7a7a;
   border-bottom: 1px solid #141414;
   margin-bottom: 8px;
@@ -133,8 +132,6 @@
   background: #3a3a3a;
   border-radius: 3px;
   font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: #b8b8b8;
 }
 

@@ -29,9 +29,8 @@
 
 .diff-merge-pane__section-label {
   padding-bottom: 6px;
+  font-family: var(--font-serif);
   font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: #aaa;
   border-bottom: 1px solid #141414;
   margin-bottom: 8px;

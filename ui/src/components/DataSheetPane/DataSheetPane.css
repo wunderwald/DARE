@@ -145,8 +145,6 @@ button.data-sheet-pane__filter-button[aria-expanded='true'] {
   flex: 0 0 auto;
   border-bottom: 1px solid #141414;
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: #8a8a8a;
 }
 

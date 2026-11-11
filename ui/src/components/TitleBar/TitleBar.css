@@ -13,6 +13,7 @@
 }
 
 .title-bar__title {
+  font-family: var(--font-serif);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: #eaeaea;
@@ -52,9 +53,8 @@
 
 .title-bar__section-label {
   padding: 4px 8px 2px;
+  font-family: var(--font-serif);
   font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: #7a7a7a;
 }
 

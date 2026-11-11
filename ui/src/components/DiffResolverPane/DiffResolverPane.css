@@ -31,9 +31,8 @@
 
 .diff-resolver-pane__section-label {
   padding-bottom: 6px;
+  font-family: var(--font-serif);
   font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: #aaa;
   border-bottom: 1px solid #141414;
   margin-bottom: 8px;
@@ -160,8 +159,6 @@
 .diff-resolver-pane__legend-badge {
   flex: 0 0 auto;
   font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   padding: 2px 6px;
   border-radius: 3px;
   background: #3a3a3a;
@@ -206,8 +203,6 @@
   font-size: 11px;
   color: #aaa;
   margin-bottom: 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .diff-resolver-pane__options {
@@ -278,8 +273,6 @@
   background: rgba(138, 138, 138, 0.2);
   color: #b8b8b8;
   font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
 }
 
 .diff-resolver-pane__histograms {

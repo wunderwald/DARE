@@ -136,9 +136,8 @@
 }
 
 .event-details__group-title {
+  font-family: var(--font-serif);
   font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: #8a8a8a;
   margin-bottom: 8px;
 }

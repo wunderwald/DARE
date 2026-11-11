@@ -15,6 +15,7 @@
 }
 
 .pane-tab__title {
+  font-family: var(--font-serif);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
