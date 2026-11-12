@@ -1,6 +1,9 @@
-# DARE Coder
+# DARE Validator
 
-DARE Coder is a browser-based video annotation toolkit for coding animal behaviour
+Moritz Wunderwald, 2026
+code@moritzwunderwald.de
+
+DARE Validator is a browser-based video annotation toolkit for coding animal behaviour
 footage. It plays back a video alongside its annotation data in a freely arranged,
 dockable pane layout, supports several annotation data formats (a generalised CSV
 format, Solomon Coder, Loopy), and provides a guided workflow for diffing and merging

@@ -4,7 +4,10 @@
  * one of "what we've saved locally".
  */
 
-const LAYOUT_STORAGE_KEY = 'dare-coder:layout'
+const LAYOUT_STORAGE_KEY = 'dare-validator:layout'
+// Key used before the app was renamed from "DARE Coder" — still read as a fallback so an
+// existing saved layout isn't lost; the next save writes it under the new key.
+const LEGACY_LAYOUT_STORAGE_KEY = 'dare-coder:layout'
 
 // Same shape a layout export produces (see TitleBar's Export Layout) — the
 // built-in starting point before any local save exists yet, and what
@@ -14,7 +17,9 @@ export const DEFAULT_LAYOUT_URL = '/default-layout.json'
 /** Null if nothing's saved yet, or if what's there can't even be parsed as JSON. */
 export function loadSavedLayout(): unknown | null {
   try {
-    const raw = window.localStorage.getItem(LAYOUT_STORAGE_KEY)
+    const raw =
+      window.localStorage.getItem(LAYOUT_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_LAYOUT_STORAGE_KEY)
     return raw ? JSON.parse(raw) : null
   } catch (error) {
     console.error('Failed to read the saved layout from local storage.', error)

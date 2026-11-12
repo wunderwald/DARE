@@ -139,7 +139,7 @@ export function TitleBar() {
 
   return (
     <div className="title-bar">
-      <span className="title-bar__title">DARE Coder</span>
+      <span className="title-bar__title">DARE Validator</span>
 
       <div className="title-bar__menu" ref={panesMenuRef}>
         <button
