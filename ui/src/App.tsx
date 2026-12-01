@@ -20,9 +20,6 @@ function App() {
       <div className="app__layout">
         <DockviewLayout />
       </div>
-      {/* The three import dialogs each self-gate on pendingFile?.kind, so at most one of
-          them ever renders — the same single-pending-file guarantee importDialogStore
-          already provides. ExportJsonDialog self-gates on its own store's isOpen instead. */}
       <ImportCsvDialog />
       <ImportSolomonDialog />
       <ImportLoopyDialog />
