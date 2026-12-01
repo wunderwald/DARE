@@ -26,3 +26,7 @@ dist-ssr
 
 *.mov
 *.mp4
+# Local-only project material (kept on disk, not on GitHub)
+/notes/
+/demo_output_files/
+/mask_annotation_files/

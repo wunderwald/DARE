@@ -1,0 +1,46 @@
+# Builds the DARE Validator UI and publishes it as a GitHub release whenever a
+# version tag (v1.0.0, v1.1.0-beta, ...) is pushed. The release gets a zip of the
+# static build (ui/dist) attached; it has to be served over HTTP to run.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Package build
+        run: cd dist && zip -r "../dare-validator-${GITHUB_REF_NAME}.zip" .
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" "dare-validator-${GITHUB_REF_NAME}.zip" \
+            --title "DARE Validator ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            $prerelease
