@@ -12,7 +12,7 @@ human-made video annotations of animal behaviour.
    [Releases](../../releases) page and unzip it.
 2. In the unzipped folder, start a local web server:
    ```bash
-   python3 -m http.server 8080   # requires Python (preinstalled on macOS)
+   python3 -m http.server 8080   # requires Python
    # or
    npx serve .                   # requires Node.js
    ```
