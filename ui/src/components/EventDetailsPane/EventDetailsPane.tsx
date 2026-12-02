@@ -283,6 +283,7 @@ function LaneDetails({
 }) {
   const setEventValidation = useTimelineStore((state) => state.setEventValidation)
   const setEventNote = useTimelineStore((state) => state.setEventNote)
+  const setEventKey = useTimelineStore((state) => state.setEventKey)
   const resizeEventEdge = useTimelineStore((state) => state.resizeEventEdge)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const videoDuration = usePlaybackStore((state) => state.duration)
@@ -293,6 +294,15 @@ function LaneDetails({
   const events = lane === 'tracking' ? file.trackingEvents : (file.behaviourLanes[lane] ?? null)
   const frames = file.frames
   const frameDuration = frameDurationOf(frames, fps)
+
+  // Every label this lane's events use (for a CSV file: every label in the file),
+  // alphabetical — the choices of the label dropdown below. Only behaviour events are
+  // relabelable; tracking labels come from the tracker's own state column.
+  const canRelabel = !readOnly && lane !== 'tracking'
+  const labelOptions = useMemo(
+    () => [...new Set((events ?? []).map((candidate) => candidate.key))].sort((a, b) => a.localeCompare(b)),
+    [events],
+  )
 
   // Uncertain-event review: only for a lane whose file has confidence settings.
   const showsUncertainty = lane !== 'tracking' && Boolean(file.columnMapping.confidence)
@@ -423,7 +433,23 @@ function LaneDetails({
         <div className="event-details__group-title">Event</div>
         <div className="event-details__row">
           <span className="event-details__chip" style={{ background: isUncertain ? UNCERTAIN_EVENT_COLOR : keyColor(colors, event.key) }} />
-          <span className="event-details__value">{event.key}</span>
+          {canRelabel ? (
+            <select
+              className="event-details__label-select"
+              value={event.key}
+              onChange={(e) => setEventKey(fileId, lane, event.id, e.target.value)}
+              title="Change this event's label — marks it as edited"
+              aria-label="Event label"
+            >
+              {labelOptions.map((label) => (
+                <option key={label} value={label}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="event-details__value">{event.key}</span>
+          )}
           {isUncertain && <Badge label="Uncertain" tone="uncertain" />}
           {event.edited && <Badge label="Edited" />}
           {event.valid !== null && <Badge label="Validated" />}

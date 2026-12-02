@@ -107,3 +107,20 @@ interface NotableEvent {
 export function setEventNote<T extends NotableEvent>(events: T[], eventId: string, note: string): T[] {
   return events.map((event) => (event.id === eventId ? { ...event, validationNote: note } : event))
 }
+
+interface RelabelableEvent {
+  id: string
+  key: string
+  edited: boolean
+}
+
+/** Changes an event's label (`key`) and marks it as manually edited — a no-op (same array
+ * back) if the event doesn't exist or already has that label, so re-selecting the current
+ * label doesn't flag an untouched event as edited. */
+export function setEventKey<T extends RelabelableEvent>(events: T[], eventId: string, key: string): T[] {
+  const index = events.findIndex((event) => event.id === eventId)
+  if (index === -1 || events[index].key === key) return events
+  const next = events.slice()
+  next[index] = { ...events[index], key, edited: true }
+  return next
+}

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { resizeEventEdge, setEventNote, setEventValidation, splitEventAt } from './timelineEdits'
+import { resizeEventEdge, setEventKey, setEventNote, setEventValidation, splitEventAt } from './timelineEdits'
 import { frameDurationOf } from './timelineSelectors'
 import { usePlaybackStore } from './playbackStore'
 import type { ColumnMapping, EventLane, FileTags, GenericEvent, GenericFrame, TrackingColumnMapping } from '../types/annotation'
@@ -192,6 +192,9 @@ interface TimelineState {
   /** Sets valid to the given verdict, or back to null (unreviewed) if that same verdict was already selected (toggle off). */
   setEventValidation: (fileId: string, lane: EventLane, eventId: string, valid: boolean) => void
   setEventNote: (fileId: string, lane: EventLane, eventId: string, note: string) => void
+  /** Relabels one behaviour event (Event Details' label dropdown) and marks it edited.
+   * Tracking events keep their labels — those come from the tracker's own state column. */
+  setEventKey: (fileId: string, lane: EventLane, eventId: string, key: string) => void
 }
 
 /** Reads/writes whichever of trackingEvents/behaviourLanes[lane] `lane` names, within one
@@ -377,4 +380,9 @@ export const useTimelineStore = create<TimelineState>((set) => ({
 
   setEventNote: (fileId, lane, eventId, note) =>
     set((state) => updateLaneEvents(state, fileId, lane, (events) => setEventNote(events, eventId, note))),
+
+  setEventKey: (fileId, lane, eventId, key) =>
+    set((state) =>
+      lane === 'tracking' ? {} : updateLaneEvents(state, fileId, lane, (events) => setEventKey(events, eventId, key)),
+    ),
 }))

@@ -98,6 +98,9 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
   marked as manually edited.
 - A validation section (accept/reject buttons plus free-form notes) marks events as
   validated for both behaviour and tracking categories.
+- Event Details shows a behaviour event's label as a dropdown of every label used in its
+  category; picking a different one relabels the event and marks it as edited. Tracking
+  labels are not editable.
 - "Play event" in Event Details plays just the current event and pauses at its end.
 
 ### Uncertain events
