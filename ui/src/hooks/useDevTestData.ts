@@ -8,7 +8,7 @@ import { importTracking } from '../utils/csvImport/loadTracking'
 
 // One session from the AI pipeline: the video, its bounding boxes (tracking file) and its
 // per-step behaviour labels (CSV, "DARE AI Steps" preset).
-const TEST_SESSION = 'ce_20260922_Canon_MVI_0100'
+const TEST_SESSION = 'ce_20260928_Canon_MVI_0189'
 const TEST_VIDEO_URL = `/test-data/${TEST_SESSION}.MP4`
 const TEST_BOXES_URL = `/test-data/${TEST_SESSION}_boxes.csv`
 const TEST_STEPS_URL = `/test-data/${TEST_SESSION}_steps.csv`
@@ -19,7 +19,7 @@ const TEST_STEPS_URL = `/test-data/${TEST_SESSION}_steps.csv`
  * iterating. `test-data/` is only reachable through the Vite dev server, so this is a
  * no-op in a production build. Enable/disable via the `useDevTestData()` call in App.tsx.
  *
- * The video is fetched whole into memory (~1.7 GB for this session), so the first load
+ * The video is fetched whole into memory (~0.8 GB for this session), so the first load
  * takes a moment.
  */
 // loadAnnotations ADDS a file rather than replacing one, so each loader below must guard
