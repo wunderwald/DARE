@@ -9,6 +9,7 @@ import { useFocusEventDetails } from '../../hooks/useFocusEventDetails'
 import { useDismissableMenu } from '../../hooks/useDismissableMenu'
 import { FilterIcon } from '../icons/FilterIcon'
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
+import { UNCERTAIN_EVENT_COLOR, laneUncertainEventIds } from '../../utils/uncertainty'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import { assignEventStackRows, stackDepthOf } from '../../utils/eventStacking'
 import './DataSheetPane.css'
@@ -412,7 +413,7 @@ export function DataSheetPane() {
   // virtualized. One builder for every (file, lane) pair now that an event's label/color
   // both come generically from its `key` rather than named fields.
   const buildLaneBlocks = useCallback(
-    (fileId: string, lane: EventLane, events: GenericEvent[], columnId: string): EventBlock[] => {
+    (fileId: string, lane: EventLane, events: GenericEvent[], columnId: string, uncertainIds: Set<string>): EventBlock[] => {
       const colors = colorsByColumn.get(columnId) ?? new Map<string, string>()
       // Same-category rows in a Loopy file can genuinely overlap in time — give each event
       // a horizontal slot within the column so overlapping blocks render side by side.
@@ -428,12 +429,13 @@ export function DataSheetPane() {
           subColumn: stackRows[event.id] ?? 0,
           subColumnCount,
           label: event.key,
-          color: keyColor(colors, event.key),
+          // Uncertain events (see utils/uncertainty.ts) are red, same as in the Timeline.
+          color: uncertainIds.has(event.id) ? UNCERTAIN_EVENT_COLOR : keyColor(colors, event.key),
           // A reviewer's own verdict, not the AI pipeline's own flags — those are now
           // ordinary dynamic categorical metadata with no special meaning to this generic
           // renderer.
           flagged: event.valid === false,
-          tooltip: `${event.key}  ${formatTime(event.start)}–${formatTime(event.end)}`,
+          tooltip: `${event.key}  ${formatTime(event.start)}–${formatTime(event.end)}${uncertainIds.has(event.id) ? '  · uncertain' : ''}`,
           startIndex: range.startIndex,
           endIndex: range.endIndex,
           onClick: () => {
@@ -452,10 +454,10 @@ export function DataSheetPane() {
     for (const fileId of fileOrder) {
       const file = filesById[fileId]
       for (const [laneId, events] of Object.entries(file.behaviourLanes)) {
-        blocks.push(...buildLaneBlocks(fileId, laneId, events, `${fileId}:${laneId}`))
+        blocks.push(...buildLaneBlocks(fileId, laneId, events, `${fileId}:${laneId}`, laneUncertainEventIds(file, laneId, events)))
       }
       if (file.trackingEvents !== null) {
-        blocks.push(...buildLaneBlocks(fileId, 'tracking', file.trackingEvents, `${fileId}:tracking`))
+        blocks.push(...buildLaneBlocks(fileId, 'tracking', file.trackingEvents, `${fileId}:tracking`, new Set()))
       }
     }
     return blocks

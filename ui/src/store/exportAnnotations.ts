@@ -1,6 +1,7 @@
 import type { GenericEvent, LoadedFile } from './timelineStore'
 import { buildMasterFrames, findRowRangeForEvent } from './timelineSelectors'
 import type { MasterFrame } from './timelineSelectors'
+import { eventMinConfidence, laneUncertainEventIds } from '../utils/uncertainty'
 
 /** The id shared by the video/CSV file names (e.g. "1I7A2261"), used as the base for an
  * exported file's own name (and, for a combined multi-file export, as the key identifying
@@ -22,7 +23,19 @@ export type ExportTimeFormat = 'ms' | 'frames' | 'both'
  * video's own master frame axis, never trusted from the event's own (possibly stale)
  * frameStart/frameEnd — falling back to those stale values only if the event's span doesn't
  * land on the master axis at all (e.g. no video loaded, so there's no axis to begin with). */
-function eventToJson(event: GenericEvent, masterFrames: MasterFrame[], timeFormat: ExportTimeFormat): Record<string, unknown> {
+/** Uncertainty fields for one event — only for a lane with confidence settings (see
+ * utils/uncertainty.ts); null leaves them out of the export entirely. */
+interface ExportUncertainty {
+  uncertain: boolean
+  minConfidence: number | null
+}
+
+function eventToJson(
+  event: GenericEvent,
+  masterFrames: MasterFrame[],
+  timeFormat: ExportTimeFormat,
+  uncertainty: ExportUncertainty | null,
+): Record<string, unknown> {
   const timeFields: Record<string, unknown> = {}
   if (timeFormat === 'ms' || timeFormat === 'both') {
     timeFields.start_ms = Math.round(event.start * 1000)
@@ -39,6 +52,7 @@ function eventToJson(event: GenericEvent, masterFrames: MasterFrame[], timeForma
     key: event.key,
     ...timeFields,
     ...event.categorical,
+    ...(uncertainty ? { min_confidence: uncertainty.minConfidence, uncertain: uncertainty.uncertain } : {}),
     edited: event.edited,
     valid: event.valid,
     validation_note: event.validationNote,
@@ -62,7 +76,18 @@ function buildFileExportData(file: LoadedFile, laneIds: string[], timeFormat: Ex
   const events: Record<string, unknown[]> = {}
   for (const laneId of laneIds) {
     const laneEvents = laneId === 'tracking' ? (file.trackingEvents ?? []) : (file.behaviourLanes[laneId] ?? [])
-    events[laneId] = laneEvents.map((event) => eventToJson(event, masterFrames, timeFormat))
+    const hasConfidence = laneId !== 'tracking' && Boolean(file.columnMapping.confidence)
+    const uncertainIds = laneUncertainEventIds(file, laneId, laneEvents)
+    events[laneId] = laneEvents.map((event) =>
+      eventToJson(
+        event,
+        masterFrames,
+        timeFormat,
+        hasConfidence
+          ? { uncertain: uncertainIds.has(event.id), minConfidence: eventMinConfidence(file.frames, file.columnMapping, event) }
+          : null,
+      ),
+    )
   }
 
   return {

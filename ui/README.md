@@ -98,6 +98,21 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
   marked as manually edited.
 - A validation section (accept/reject buttons plus free-form notes) marks events as
   validated for both behaviour and tracking categories.
+- "Play event" in Event Details plays just the current event and pauses at its end.
+
+### Uncertain events
+
+- When importing a CSV, a confidence column (values 0–1) and a threshold (default 0.5)
+  can be set; a column named `confidence` is picked automatically.
+- An event is uncertain when any confidence value within its span is below the
+  threshold. This is recomputed from the event's current span, so it follows cuts and
+  resizes.
+- Uncertain events are drawn in red in the Timeline, Data Sheet, Event Details and the
+  bounding-box hover card. Red is reserved for this: other event colours never use red
+  hues.
+- Event Details has previous/next-uncertain-event buttons for working through them, and
+  shows each event's lowest confidence. JSON export adds `min_confidence` and
+  `uncertain` to events of files with a confidence column.
 
 ### Export
 

@@ -86,6 +86,14 @@
   font-size: 12px;
 }
 
+.import-dialog__field-row input[type='text']:disabled {
+  opacity: 0.5;
+}
+
+.import-dialog__field-row input.import-dialog__input--invalid {
+  border-color: #e05a5a;
+}
+
 .import-dialog__checkbox-row {
   display: flex;
   align-items: center;

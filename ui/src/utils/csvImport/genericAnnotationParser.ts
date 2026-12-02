@@ -67,6 +67,14 @@ function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping
   const behaviourKeyIdx = requireColumnIndex(index, mapping.behaviour.keyColumn)
   const readCategorical = buildCategoricalReader(index, mapping.behaviour)
   const behaviourNumIdx = mapping.behaviour.numericalColumns.map((c) => requireColumnIndex(index, c))
+  // The confidence column (see ConfidenceSettings) is read into each frame's numerical
+  // values even when it isn't also tagged as numerical metadata — utils/uncertainty.ts
+  // reads it from there.
+  const confidenceColumn = mapping.confidence?.column ?? ''
+  const confidenceIdx =
+    confidenceColumn !== '' && !mapping.behaviour.numericalColumns.includes(confidenceColumn)
+      ? requireColumnIndex(index, confidenceColumn)
+      : null
 
   return rows.map((cells, i) => {
     const cell = (idx: number) => cells[idx] ?? ''
@@ -76,6 +84,7 @@ function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping
     mapping.behaviour.numericalColumns.forEach((name, j) => {
       behaviourNumerical[name] = parseNumber(cell(behaviourNumIdx[j]))
     })
+    if (confidenceIdx !== null) behaviourNumerical[confidenceColumn] = parseNumber(cell(confidenceIdx))
 
     const behaviourKeyRaw = cell(behaviourKeyIdx).trim()
 
@@ -252,6 +261,7 @@ function buildEventsFromTable(headers: string[], rows: string[][], mapping: Colu
   const durationIdx = mapping.events.durationColumn !== '' ? requireColumnIndex(index, mapping.events.durationColumn) : null
   const keyIdx = requireColumnIndex(index, mapping.behaviour.keyColumn)
   const readCategorical = buildCategoricalReader(index, mapping.behaviour)
+  const confidenceIdx = mapping.confidence?.column ? requireColumnIndex(index, mapping.confidence.column) : null
 
   const events: GenericEvent[] = []
   for (const cells of rows) {
@@ -275,6 +285,7 @@ function buildEventsFromTable(headers: string[], rows: string[][], mapping: Colu
       id: crypto.randomUUID(),
       start,
       end,
+      ...(confidenceIdx !== null ? { confidence: parseNumber(cell(confidenceIdx)) } : {}),
       frameStart: 0,
       frameEnd: 0,
       key,

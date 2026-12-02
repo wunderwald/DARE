@@ -49,6 +49,14 @@ export interface EventsColumnMapping {
   durationColumn: string
 }
 
+/** Which column holds per-row confidence values (0–1) and below which value an event counts
+ * as uncertain — see utils/uncertainty.ts. An event is uncertain when ANY confidence value
+ * within its span is below the threshold. */
+export interface ConfidenceSettings {
+  column: string
+  threshold: number
+}
+
 export interface ColumnMapping {
   format: ImportFormat
   /** 'frames' format only. */
@@ -57,6 +65,8 @@ export interface ColumnMapping {
   /** 'events' format only. */
   events: EventsColumnMapping
   behaviour: LaneColumnMapping
+  /** Uncertain-event detection for the behaviour lane — absent/null means off. */
+  confidence?: ConfidenceSettings | null
 }
 
 export interface LaneFrameMetadata {
@@ -106,6 +116,10 @@ export interface GenericEvent {
   edited: boolean
   valid: boolean | null
   validationNote: string
+  /** 'events' format only: the row's own confidence value, when the file's mapping has a
+   * confidence column (see ConfidenceSettings). 'frames' format events read confidence off
+   * their frames instead, so it stays correct after an edit moves their boundaries. */
+  confidence?: number | null
   /** Present only on a diff-lane event (see computeDiff.ts) — absent on every ordinary
    * imported event. `key` is a joined summary of every reason this event was raised for
    * ('name' | 'duration' | a metadata field name | 'missing', e.g. "name + duration");

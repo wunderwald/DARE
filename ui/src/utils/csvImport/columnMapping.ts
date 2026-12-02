@@ -1,4 +1,5 @@
 import type { ColumnMapping, EventsColumnMapping, ImportFormat, TrackingColumnMapping } from '../../types/annotation'
+import { DEFAULT_CONFIDENCE_THRESHOLD } from '../uncertainty'
 
 export function emptyEventsColumnMapping(): EventsColumnMapping {
   return { startColumn: '', endColumn: '', durationColumn: '' }
@@ -69,6 +70,7 @@ export function stepsStandardColumnMapping(): ColumnMapping {
       listColumns: ['sources'],
       numericalColumns: ['confidence'],
     },
+    confidence: { column: 'confidence', threshold: DEFAULT_CONFIDENCE_THRESHOLD },
   }
 }
 
@@ -132,8 +134,10 @@ export function emptyTrackingColumnMapping(): TrackingColumnMapping {
 /** Every column name a mapping references by role, blank ones dropped — the set that has
  * to actually exist in a file's header row for the mapping to parse it at all. */
 export function mappingColumns(mapping: ColumnMapping): string[] {
+  const confidenceColumn = mapping.confidence?.column ?? ''
   if (mapping.format === 'events') {
     return [
+      confidenceColumn,
       mapping.events.startColumn,
       mapping.events.endColumn,
       mapping.events.durationColumn,
@@ -144,6 +148,7 @@ export function mappingColumns(mapping: ColumnMapping): string[] {
   }
 
   return [
+    confidenceColumn,
     mapping.timeColumn,
     mapping.behaviour.keyColumn,
     ...mapping.behaviour.categoricalColumns,

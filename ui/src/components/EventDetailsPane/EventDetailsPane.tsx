@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SVGProps } from 'react'
 import type { IDockviewPanelProps } from 'dockview-react'
 import { usePlaybackStore } from '../../store/playbackStore'
@@ -12,10 +12,12 @@ import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
 import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
+import { UNCERTAIN_EVENT_COLOR, eventMinConfidence, laneUncertainEventIds } from '../../utils/uncertainty'
 import './EventDetailsPane.css'
 
 const GRAPH_WINDOW_SIZE = 1000
-const SPARKLINE_COLORS = ['#4f8fef', '#00b8d9', '#f2c744', '#d93025', '#1aa260']
+// No red series: red is reserved for uncertain events (see utils/uncertainty.ts).
+const SPARKLINE_COLORS = ['#4f8fef', '#00b8d9', '#f2c744', '#a970ff', '#1aa260']
 
 function formatTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
@@ -39,7 +41,7 @@ function parseTime(raw: string): number | null {
   return Number.isFinite(minutes) && Number.isFinite(seconds) ? minutes * 60 + seconds : null
 }
 
-function Badge({ label, tone = 'default' }: { label: string; tone?: 'default' | 'warning' }) {
+function Badge({ label, tone = 'default' }: { label: string; tone?: 'default' | 'warning' | 'uncertain' }) {
   return <span className={`event-details__badge event-details__badge--${tone}`}>{label}</span>
 }
 
@@ -86,6 +88,46 @@ function EventNavButtons({
       </span>
       <button type="button" onClick={() => next && controller?.seek(next.start)} disabled={!next} title="Next event">
         Next ›
+      </button>
+    </div>
+  )
+}
+
+/** Jump-to-previous/next-UNCERTAIN-event controls (confidence below the file's threshold,
+ * see utils/uncertainty.ts) — the review shortcut for working through just the events that
+ * need a human look, same seek-the-playhead pattern as EventNavButtons above. */
+function UncertainNavButtons({
+  uncertainEvents,
+  currentTime,
+  activeEvent,
+  controller,
+}: {
+  uncertainEvents: GenericEvent[]
+  currentTime: number
+  activeEvent: GenericEvent | null
+  controller: VideoController | null
+}) {
+  const referenceTime = activeEvent?.start ?? currentTime
+  const previous = findAdjacentEvent(uncertainEvents, referenceTime, -1)
+  const next = findAdjacentEvent(uncertainEvents, referenceTime, 1)
+  const activeIndex = activeEvent ? uncertainEvents.findIndex((e) => e.id === activeEvent.id) : -1
+  const count = uncertainEvents.length
+
+  return (
+    <div className="event-details__nav event-details__nav--uncertain">
+      <button
+        type="button"
+        onClick={() => previous && controller?.seek(previous.start)}
+        disabled={!previous}
+        title="Previous uncertain event"
+      >
+        ‹ Uncertain
+      </button>
+      <span className="event-details__nav-label">
+        {activeIndex >= 0 ? `Uncertain ${activeIndex + 1} of ${count}` : `${count} uncertain event${count === 1 ? '' : 's'}`}
+      </span>
+      <button type="button" onClick={() => next && controller?.seek(next.start)} disabled={!next} title="Next uncertain event">
+        Uncertain ›
       </button>
     </div>
   )
@@ -231,9 +273,34 @@ function LaneDetails({
   const videoDuration = usePlaybackStore((state) => state.duration)
   const fps = usePlaybackStore((state) => state.fps)
   const controller = usePlaybackStore((state) => state.controller)
+  const isPlaying = usePlaybackStore((state) => state.isPlaying)
 
   const events = lane === 'tracking' ? file.trackingEvents : (file.behaviourLanes[lane] ?? null)
   const frames = file.frames
+  const frameDuration = frameDurationOf(frames, fps)
+
+  // Uncertain-event review: only for a lane whose file has confidence settings.
+  const showsUncertainty = lane !== 'tracking' && Boolean(file.columnMapping.confidence)
+  const uncertainIds = useMemo(() => laneUncertainEventIds(file, lane, events ?? []), [file, lane, events])
+  const uncertainEvents = useMemo(() => (events ?? []).filter((candidate) => uncertainIds.has(candidate.id)), [events, uncertainIds])
+
+  // "Play event": plays from the event's start and pauses at its end, same as the Diff
+  // Resolver's segment playback. The stop point lives in a ref (no re-render needed); it's
+  // dropped once reached, or when the playhead is moved to before the event.
+  const playStopRef = useRef<{ start: number; end: number } | null>(null)
+  useEffect(() => {
+    const stop = playStopRef.current
+    if (!stop || !isPlaying) return
+    if (currentTime < stop.start - frameDuration) {
+      playStopRef.current = null
+    } else if (currentTime >= stop.end) {
+      playStopRef.current = null
+      controller?.pause()
+      // One frame back from the end, so the event just played stays the one shown here
+      // rather than the next event that starts exactly at its end.
+      controller?.seek(Math.max(stop.start, stop.end - frameDuration))
+    }
+  }, [isPlaying, currentTime, controller, frameDuration])
 
   const currentIndex = useMemo(() => findFrameIndexAtTime(frames, currentTime), [frames, currentTime])
   const colors = useMemo(
@@ -244,8 +311,8 @@ function LaneDetails({
   // ever an exact floating-point equality match for currentTime otherwise — which real
   // playback time essentially never is, even right after clicking straight to it.
   const event = useMemo(
-    () => findActiveEvent(events ?? [], currentTime, frameDurationOf(frames, fps)),
-    [events, currentTime, frames, fps],
+    () => findActiveEvent(events ?? [], currentTime, frameDuration),
+    [events, currentTime, frameDuration],
   )
 
   const [editingRange, setEditingRange] = useState(false)
@@ -278,7 +345,14 @@ function LaneDetails({
     )
   }
 
-  const navButtons = <EventNavButtons events={events} currentTime={currentTime} activeEvent={event} controller={controller} />
+  const navButtons = (
+    <>
+      <EventNavButtons events={events} currentTime={currentTime} activeEvent={event} controller={controller} />
+      {showsUncertainty && (
+        <UncertainNavButtons uncertainEvents={uncertainEvents} currentTime={currentTime} activeEvent={event} controller={controller} />
+      )}
+    </>
+  )
 
   if (!event) {
     return (
@@ -309,6 +383,21 @@ function LaneDetails({
     setEditingRange(false)
   }
 
+  const handlePlayEvent = () => {
+    if (!controller) return
+    if (isPlaying) {
+      playStopRef.current = null
+      controller.pause()
+      return
+    }
+    playStopRef.current = { start: event.start, end: event.end }
+    controller.seek(event.start)
+    controller.play()
+  }
+
+  const isUncertain = uncertainIds.has(event.id)
+  const minConfidence = showsUncertainty ? eventMinConfidence(frames, file.columnMapping, event) : null
+
   const currentFrame = currentIndex >= 0 ? frames[currentIndex] : null
   const bbox = lane === 'tracking' ? (currentFrame?.tracking?.bbox ?? null) : null
 
@@ -318,8 +407,9 @@ function LaneDetails({
       <div className="event-details__group">
         <div className="event-details__group-title">Event</div>
         <div className="event-details__row">
-          <span className="event-details__chip" style={{ background: keyColor(colors, event.key) }} />
+          <span className="event-details__chip" style={{ background: isUncertain ? UNCERTAIN_EVENT_COLOR : keyColor(colors, event.key) }} />
           <span className="event-details__value">{event.key}</span>
+          {isUncertain && <Badge label="Uncertain" tone="uncertain" />}
           {event.edited && <Badge label="Edited" />}
           {event.valid !== null && <Badge label="Validated" />}
         </div>
@@ -360,6 +450,20 @@ function LaneDetails({
               )}
             </span>
           )}
+        </div>
+        {showsUncertainty && (
+          <div className="event-details__field">
+            <span className="event-details__label">Lowest confidence</span>
+            <span className={isUncertain ? 'event-details__value event-details__value--uncertain' : 'event-details__value'}>
+              {minConfidence !== null ? minConfidence.toFixed(3) : '—'}
+              {file.columnMapping.confidence && ` (threshold ${file.columnMapping.confidence.threshold})`}
+            </span>
+          </div>
+        )}
+        <div className="event-details__actions">
+          <button type="button" onClick={handlePlayEvent} disabled={!controller} title="Play only this event, then pause at its end">
+            {isPlaying ? '⏸ Pause' : '▶ Play event'}
+          </button>
         </div>
       </div>
 

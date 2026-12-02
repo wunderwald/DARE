@@ -11,6 +11,7 @@ import { buildKeyColorMap, keyColor, laneHue } from './eventColors'
 import { laneDisplayLabel } from './laneLabels'
 import { assignEventStackRows, stackDepthOf } from '../../utils/eventStacking'
 import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
+import { UNCERTAIN_EVENT_COLOR, laneUncertainEventIds } from '../../utils/uncertainty'
 import './TimelinePane.css'
 
 // Must match the CSS's previous fixed .timeline-pane__track/.timeline-pane__lane-label
@@ -44,13 +45,13 @@ function formatTick(seconds: number): string {
 
 /** One tooltip builder for both lanes now that an event's identifying text is its `key`
  * plus whatever categorical metadata it declares, rather than named fields. */
-function eventTooltip(event: GenericEvent): string {
+function eventTooltip(event: GenericEvent, uncertain: boolean): string {
   const range = `${formatTick(event.start)}–${formatTick(event.end)}`
   const metadata = Object.entries(event.categorical)
     .filter(([, value]) => !isEmptyCategoricalValue(value))
     .map(([column, value]) => `${column}: ${formatCategoricalValue(value)}`)
     .join(', ')
-  return `${event.key}  ${range}${metadata ? `  (${metadata})` : ''}`
+  return `${event.key}  ${range}${metadata ? `  (${metadata})` : ''}${uncertain ? '  · uncertain' : ''}`
 }
 
 function eventBarClassName(event: { edited: boolean; valid: boolean | null; diffResolved?: boolean }, isReadOnlyFile: boolean): string {
@@ -263,6 +264,20 @@ export function TimelinePane() {
       }
     }
     return colors
+  }, [fileOrder, filesById])
+
+  // Uncertain events (confidence below the file's threshold, see utils/uncertainty.ts) are
+  // drawn in red instead of their key color — computed per lane from the current event
+  // spans, so it follows cuts and resizes.
+  const uncertainByLaneKey = useMemo(() => {
+    const uncertain = new Map<string, Set<string>>()
+    for (const fileId of fileOrder) {
+      const file = filesById[fileId]
+      for (const [laneId, events] of Object.entries(file.behaviourLanes)) {
+        uncertain.set(laneKey(fileId, laneId), laneUncertainEventIds(file, laneId, events))
+      }
+    }
+    return uncertain
   }, [fileOrder, filesById])
 
   const stackRowsByLaneKey = useMemo(() => {
@@ -587,6 +602,7 @@ export function TimelinePane() {
                       const stackRows = stackRowsByLaneKey.get(key) ?? {}
                       const events = lane === 'tracking' ? file.trackingEvents ?? [] : file.behaviourLanes[lane] ?? []
                       const colors = colorsByLaneKey.get(key) ?? new Map<string, string>()
+                      const uncertainIds = uncertainByLaneKey.get(key)
                       const isReadOnlyFile = isComputedFile(file)
                       return (
                         <div
@@ -598,7 +614,7 @@ export function TimelinePane() {
                             <div
                               key={event.id}
                               className={eventBarClassName(event, isReadOnlyFile)}
-                              title={eventTooltip(event)}
+                              title={eventTooltip(event, uncertainIds?.has(event.id) ?? false)}
                               onClick={(e) => handleBarClick(fileId, lane, event.id, event.start, e.clientX)}
                               onPointerDown={(e) => handleEdgeDragStart(fileId, lane, event.id, e)}
                               onPointerMove={handleEdgeDragMove}
@@ -608,7 +624,7 @@ export function TimelinePane() {
                                 width: `${((event.end - event.start) / duration) * 100}%`,
                                 top: (stackRows[event.id] ?? 0) * BASE_TRACK_HEIGHT + 6,
                                 height: BASE_TRACK_HEIGHT - 12,
-                                background: keyColor(colors, event.key),
+                                background: uncertainIds?.has(event.id) ? UNCERTAIN_EVENT_COLOR : keyColor(colors, event.key),
                               }}
                             />
                           ))}

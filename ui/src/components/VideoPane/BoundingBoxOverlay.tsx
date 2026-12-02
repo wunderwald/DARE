@@ -8,6 +8,7 @@ import { findActiveEvent, findFrameIndexAtTime, frameDurationOf } from '../../st
 import { computeTypicalStep } from '../../utils/csvImport/genericAnnotationParser'
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
 import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
+import { UNCERTAIN_EVENT_COLOR, laneUncertainEventIds } from '../../utils/uncertainty'
 import './BoundingBoxOverlay.css'
 
 interface Rect {
@@ -168,6 +169,10 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
   // telling categories apart there); the box itself is always a fixed green (see the CSS).
   const trackingKeyColor = keyColor(trackingColors, event.key)
   const showCard = isHovering || isPinned
+  const behaviourEventUncertain =
+    behaviourEvent !== null && cardFile !== null && cardSource !== null
+      ? laneUncertainEventIds(cardFile, cardSource.lane, [behaviourEvent]).has(behaviourEvent.id)
+      : false
 
   const boxLeftPx = (boxLeftPct / 100) * rect.width
   const boxTopPx = (boxTopPct / 100) * rect.height
@@ -231,7 +236,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
           ) : behaviourEvent ? (
             <>
               <div className="bbox-overlay__card-row">
-                <span className="bbox-overlay__card-chip" style={{ background: keyColor(behaviourColors, behaviourEvent.key) }} />
+                <span className="bbox-overlay__card-chip" style={{ background: behaviourEventUncertain ? UNCERTAIN_EVENT_COLOR : keyColor(behaviourColors, behaviourEvent.key) }} />
                 <strong>{behaviourEvent.key}</strong>
                 {verdictBadges(behaviourEvent).map((label) => (
                   <span key={label} className="bbox-overlay__card-badge">

@@ -8,6 +8,10 @@ const GOLDEN_RATIO_CONJUGATE = 0.6180339887498949
 const MIN_SATURATION = 50
 const MAX_SATURATION = 100
 const LIGHTNESS = 55
+// Red is reserved for uncertain events (see utils/uncertainty.ts's UNCERTAIN_EVENT_COLOR),
+// so lane hues are drawn from the rest of the wheel only: orange through magenta.
+const MIN_LANE_HUE = 35
+const MAX_LANE_HUE = 325
 
 /**
  * A deterministic, well-distributed hue for a lane id — "random-looking" but stable across
@@ -17,13 +21,14 @@ const LIGHTNESS = 55
  * one of several independent behaviour lanes a single file declares. Spread across the full
  * hue wheel (not one narrow band shared by every lane) specifically so a file with many
  * lanes still reads as visually distinct categories rather than every lane blurring
- * together into the same handful of hues.
+ * together into the same handful of hues. Red hues are left out — reserved for
+ * uncertain events.
  */
 export function laneHue(laneId: string): number {
   let hash = 0
   for (let i = 0; i < laneId.length; i += 1) hash = (hash * 31 + laneId.charCodeAt(i)) >>> 0
   const seed = (hash % 10000) / 10000
-  return ((seed + GOLDEN_RATIO_CONJUGATE) % 1) * 360
+  return MIN_LANE_HUE + ((seed + GOLDEN_RATIO_CONJUGATE) % 1) * (MAX_LANE_HUE - MIN_LANE_HUE)
 }
 
 function colorForSaturation(hue: number, saturation: number): string {
