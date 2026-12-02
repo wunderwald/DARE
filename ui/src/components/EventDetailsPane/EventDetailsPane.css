@@ -199,7 +199,20 @@
 }
 
 .event-details__nav--uncertain {
+  position: relative;
   border-bottom-color: hsla(0, 78%, 52%, 0.35);
+}
+
+/* Review progress: share of uncertain events that already have a verdict. Green, not red —
+   it measures work done, not uncertainty. */
+.event-details__nav-progress {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  background: #2fd480;
+  transition: width 0.2s ease;
+  pointer-events: none;
 }
 
 .event-details__nav--uncertain .event-details__nav-label {

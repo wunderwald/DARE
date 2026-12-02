@@ -93,9 +93,11 @@ function EventNavButtons({
   )
 }
 
-/** Jump-to-previous/next-UNCERTAIN-event controls (confidence below the file's threshold,
- * see utils/uncertainty.ts) — the review shortcut for working through just the events that
- * need a human look, same seek-the-playhead pattern as EventNavButtons above. */
+/** Review controls for UNCERTAIN events (confidence below the file's threshold, see
+ * utils/uncertainty.ts): jump to the previous/next uncertain event that hasn't been reviewed
+ * yet (no accept/reject verdict), with the review progress across all uncertain events as
+ * label and bar. Validating the current event takes it out of the cycle, so "Next" always
+ * leads to remaining work. Same seek-the-playhead pattern as EventNavButtons above. */
 function UncertainNavButtons({
   uncertainEvents,
   currentTime,
@@ -107,11 +109,20 @@ function UncertainNavButtons({
   activeEvent: GenericEvent | null
   controller: VideoController | null
 }) {
+  const unreviewed = uncertainEvents.filter((candidate) => candidate.valid === null)
   const referenceTime = activeEvent?.start ?? currentTime
-  const previous = findAdjacentEvent(uncertainEvents, referenceTime, -1)
-  const next = findAdjacentEvent(uncertainEvents, referenceTime, 1)
-  const activeIndex = activeEvent ? uncertainEvents.findIndex((e) => e.id === activeEvent.id) : -1
-  const count = uncertainEvents.length
+  const previous = findAdjacentEvent(unreviewed, referenceTime, -1)
+  const next = findAdjacentEvent(unreviewed, referenceTime, 1)
+
+  const total = uncertainEvents.length
+  const reviewed = total - unreviewed.length
+  const progress = total > 0 ? (reviewed / total) * 100 : 100
+  const label =
+    total === 0
+      ? 'No uncertain events'
+      : reviewed === total
+        ? `All ${total} uncertain reviewed ✓`
+        : `${reviewed} of ${total} uncertain reviewed`
 
   return (
     <div className="event-details__nav event-details__nav--uncertain">
@@ -119,16 +130,20 @@ function UncertainNavButtons({
         type="button"
         onClick={() => previous && controller?.seek(previous.start)}
         disabled={!previous}
-        title="Previous uncertain event"
+        title="Previous unreviewed uncertain event"
       >
         ‹ Uncertain
       </button>
-      <span className="event-details__nav-label">
-        {activeIndex >= 0 ? `Uncertain ${activeIndex + 1} of ${count}` : `${count} uncertain event${count === 1 ? '' : 's'}`}
-      </span>
-      <button type="button" onClick={() => next && controller?.seek(next.start)} disabled={!next} title="Next uncertain event">
+      <span className="event-details__nav-label">{label}</span>
+      <button
+        type="button"
+        onClick={() => next && controller?.seek(next.start)}
+        disabled={!next}
+        title="Next unreviewed uncertain event"
+      >
         Uncertain ›
       </button>
+      <span className="event-details__nav-progress" style={{ width: `${progress}%` }} aria-hidden />
     </div>
   )
 }

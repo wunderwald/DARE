@@ -110,8 +110,9 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
 - Uncertain events are drawn in red in the Timeline, Data Sheet, Event Details and the
   bounding-box hover card. Red is reserved for this: other event colours never use red
   hues.
-- Event Details has previous/next-uncertain-event buttons for working through them, and
-  shows each event's lowest confidence. JSON export adds `min_confidence` and
+- Event Details has previous/next buttons that cycle through the uncertain events not yet
+  reviewed (no accept/reject verdict), with a progress label and bar ("12 of 284 uncertain
+  reviewed"), and shows each event's lowest confidence. JSON export adds `min_confidence` and
   `uncertain` to events of files with a confidence column.
 
 ### Export
