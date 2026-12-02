@@ -7,12 +7,12 @@ import { ImportTrackingDialog } from './components/ImportCsvDialog/ImportTrackin
 import { ImportLoopyDialog } from './components/ImportLoopyDialog/ImportLoopyDialog'
 import { ExportJsonDialog } from './components/ExportJsonDialog/ExportJsonDialog'
 import { useTransportShortcuts } from './hooks/useTransportShortcuts'
-// import { useDevTestData } from './hooks/useDevTestData'
+import { useDevTestData } from './hooks/useDevTestData'
 import { useAudioDecoder } from './hooks/useAudioDecoder'
 
 function App() {
   useTransportShortcuts()
-  // useDevTestData()
+  useDevTestData()
   useAudioDecoder()
 
   return (
