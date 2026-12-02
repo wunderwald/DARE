@@ -114,8 +114,8 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
   bounding-box hover card. Red is reserved for this: other event colours never use red
   hues.
 - Event Details has previous/next buttons that cycle through the uncertain events not yet
-  reviewed (no accept/reject verdict), with a progress label and bar ("12 of 284 uncertain
-  reviewed"), and shows each event's lowest confidence. JSON export adds `min_confidence` and
+  reviewed (no accept/reject verdict), with a progress label and bar ("Uncertain event 12 of 284", counting reviewed
+  events), and shows each event's lowest confidence. JSON export adds `min_confidence` and
   `uncertain` to events of files with a confidence column.
 
 ### Export

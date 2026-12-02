@@ -120,9 +120,7 @@ function UncertainNavButtons({
   const label =
     total === 0
       ? 'No uncertain events'
-      : reviewed === total
-        ? `All ${total} uncertain reviewed ✓`
-        : `${reviewed} of ${total} uncertain reviewed`
+      : `Uncertain event ${reviewed} of ${total}${reviewed === total ? ' ✓' : ''}`
 
   return (
     <div className="event-details__nav event-details__nav--uncertain">
@@ -132,7 +130,7 @@ function UncertainNavButtons({
         disabled={!previous}
         title="Previous unreviewed uncertain event"
       >
-        ‹ Uncertain
+        ‹ Prev
       </button>
       <span className="event-details__nav-label">{label}</span>
       <button
@@ -141,7 +139,7 @@ function UncertainNavButtons({
         disabled={!next}
         title="Next unreviewed uncertain event"
       >
-        Uncertain ›
+        Next ›
       </button>
       <span className="event-details__nav-progress" style={{ width: `${progress}%` }} aria-hidden />
     </div>
