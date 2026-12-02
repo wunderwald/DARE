@@ -69,6 +69,7 @@ export function VideoPane() {
   const showBoundingBoxes = useBoundingBoxStore((state) => state.sourceFileId !== null)
 
   const videoUrl = usePlaybackStore((state) => state.videoUrl)
+  const videoLoading = usePlaybackStore((state) => state.videoLoading)
   const isPlaying = usePlaybackStore((state) => state.isPlaying)
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const duration = usePlaybackStore((state) => state.duration)
@@ -118,7 +119,7 @@ export function VideoPane() {
     const video = videoRef.current
     if (!video) return
 
-    const { setCurrentTime, setIsPlaying, setDuration } = usePlaybackStore.getState()
+    const { setCurrentTime, setIsPlaying, setDuration, setVideoLoading } = usePlaybackStore.getState()
 
     let rafId: number | null = null
     const sample = () => {
@@ -138,12 +139,16 @@ export function VideoPane() {
     }
     const handleLoadedMetadata = () => setDuration(video.duration)
     const handleSeeked = () => setCurrentTime(video.currentTime)
+    // First frame ready (or the file can't be played at all) — either way, done loading.
+    const handleLoadEnd = () => setVideoLoading(false)
 
     video.addEventListener('play', handlePlay)
     video.addEventListener('pause', handlePause)
     video.addEventListener('ended', handlePause)
     video.addEventListener('loadedmetadata', handleLoadedMetadata)
     video.addEventListener('seeked', handleSeeked)
+    video.addEventListener('loadeddata', handleLoadEnd)
+    video.addEventListener('error', handleLoadEnd)
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId)
@@ -152,6 +157,8 @@ export function VideoPane() {
       video.removeEventListener('ended', handlePause)
       video.removeEventListener('loadedmetadata', handleLoadedMetadata)
       video.removeEventListener('seeked', handleSeeked)
+      video.removeEventListener('loadeddata', handleLoadEnd)
+      video.removeEventListener('error', handleLoadEnd)
     }
   }, [videoUrl])
 
@@ -193,8 +200,9 @@ export function VideoPane() {
         {videoUrl ? (
           <video ref={videoRef} src={videoUrl} className="video-pane__video" playsInline />
         ) : (
-          <div className="video-pane__placeholder">Open a video file to begin</div>
+          !videoLoading && <div className="video-pane__placeholder">Open a video file to begin</div>
         )}
+        {videoLoading && <div className="video-pane__loading">Loading…</div>}
         <BoundingBoxOverlay
           videoRef={videoRef}
           stageRef={stageRef}

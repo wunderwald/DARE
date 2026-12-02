@@ -26,6 +26,18 @@
   font-size: 13px;
 }
 
+/* Over the stage while a video loads — centered on top of the (still blank) <video>. */
+.video-pane__loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8a8a8a;
+  font-size: 13px;
+  pointer-events: none;
+}
+
 .video-pane__scrubber {
   position: relative;
   flex: 0 0 auto;

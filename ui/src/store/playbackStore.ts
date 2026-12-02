@@ -26,8 +26,12 @@ interface PlaybackState {
   /** 0 means "not yet known" — detection hasn't resolved (or failed) for the current video. */
   fps: number
   controller: VideoController | null
+  /** True from the moment a video starts loading (a file picked, or the dev test data being
+   * fetched) until its first frame is ready, or loading failed — VideoPane shows "Loading…". */
+  videoLoading: boolean
 
   setVideoFile: (file: File) => void
+  setVideoLoading: (videoLoading: boolean) => void
   setDuration: (duration: number) => void
   setCurrentTime: (time: number) => void
   setIsPlaying: (isPlaying: boolean) => void
@@ -49,6 +53,7 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   isPlaying: false,
   fps: 0,
   controller: null,
+  videoLoading: false,
 
   setVideoFile: (file) => {
     const previousUrl = get().videoUrl
@@ -67,6 +72,8 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
       // otherwise be shown (and used for frame-stepping) as if it were
       // already confirmed for this new file.
       fps: 0,
+      // Cleared by VideoPane once the <video> element has its first frame (or errors).
+      videoLoading: true,
     })
 
     // The <video> element's own duration/dimensions are available as soon as
@@ -78,6 +85,7 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
     })
   },
 
+  setVideoLoading: (videoLoading) => set({ videoLoading }),
   setDuration: (duration) => set({ duration }),
   setCurrentTime: (currentTime) => set({ currentTime }),
   setIsPlaying: (isPlaying) => set({ isPlaying }),

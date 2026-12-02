@@ -41,13 +41,20 @@ export function useDevTestData() {
   useEffect(() => {
     if (!import.meta.env.DEV) return
 
+    // The fetch itself takes a while for a large video — show "Loading…" from the start, not
+    // just once setVideoFile hands the file to the <video> element.
+    const { setVideoLoading } = usePlaybackStore.getState()
+    setVideoLoading(true)
     fetch(TEST_VIDEO_URL)
       .then((response) => (response.ok ? response.blob() : null))
       .then((blob) => {
-        if (!blob) return
+        if (!blob) {
+          setVideoLoading(false)
+          return
+        }
         usePlaybackStore.getState().setVideoFile(new File([blob], fileNameOf(TEST_VIDEO_URL), { type: blob.type }))
       })
-      .catch(() => {})
+      .catch(() => setVideoLoading(false))
 
     // Loaded sequentially (not fired off in parallel) so insertion order — and so the
     // Files list / Timeline group order, which follows it — is deterministic: behaviour
