@@ -12,6 +12,7 @@ import { IOPane } from '../components/IOPane/IOPane'
 import { DiffSourcePane } from '../components/DiffSourcePane/DiffSourcePane'
 import { DiffResolverPane } from '../components/DiffResolverPane/DiffResolverPane'
 import { DiffMergePane } from '../components/DiffMergePane/DiffMergePane'
+import { MergeEventsPane } from '../components/MergeEventsPane/MergeEventsPane'
 
 /** MIME type used to identify an "add pane" drag started from the View menu. */
 export const PANE_DRAG_MIME_TYPE = 'application/x-dare-pane'
@@ -86,6 +87,18 @@ export const paneRegistry: PaneDefinition[] = [
     singleton: false,
     readOnly: false,
     render: EventDetailsPane,
+  },
+  {
+    component: 'mergeEvents',
+    paneId: 'pane-merge-events',
+    title: 'Merge Events',
+    icon: 'mergeEvents',
+    removable: true,
+    singleton: true,
+    // Only transient UI state (threshold, selection) — the merges themselves live in the
+    // shared store, so closing this pane loses nothing.
+    readOnly: true,
+    render: MergeEventsPane,
   },
   {
     component: 'diffSource',

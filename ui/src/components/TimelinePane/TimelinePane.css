@@ -333,6 +333,21 @@ button.timeline-pane__filter-button {
   color: #ff5c5c;
 }
 
+/* Merged event (Merge Events pane): one bar with a double top edge, and a thin tick wherever
+ * two of its original events meet. */
+.timeline-pane__bar--merged {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.timeline-pane__bar-divider {
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  width: 1px;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
 .timeline-pane__tracks--scissors .timeline-pane__bar {
   cursor: crosshair;
 }

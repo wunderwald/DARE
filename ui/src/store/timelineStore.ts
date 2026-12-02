@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { resizeEventEdge, setEventKey, setEventNote, setEventValidation, splitEventAt } from './timelineEdits'
 import { frameDurationOf } from './timelineSelectors'
 import { usePlaybackStore } from './playbackStore'
+import { normalizeMergedEvent } from '../utils/eventMerge'
 import type { ColumnMapping, EventLane, FileTags, GenericEvent, GenericFrame, TrackingColumnMapping } from '../types/annotation'
 
 /** One (file, category) pair that contributed to a diff result — see computeDiff.ts. */
@@ -178,6 +179,9 @@ interface TimelineState {
   unloadAnnotations: (fileId: string) => void
   /** Splits the event at `atTime` into two, unless that's within one frame of either edge. */
   splitEvent: (fileId: string, lane: EventLane, eventId: string, atTime: number) => void
+  /** Replaces one behaviour lane's events wholesale — the Merge Events pane's Apply/Unmerge.
+   * Tracking lanes are left alone (merging is behaviour-only). */
+  replaceLaneEvents: (fileId: string, lane: EventLane, events: GenericEvent[]) => void
   /** Drags one edge of an event to `time`; `minTime`/`maxTime` bound the very first/last
    * event in the lane, which has no neighbor on that side to clamp against instead. */
   resizeEventEdge: (
@@ -219,6 +223,13 @@ function updateLaneEvents(
   return {
     filesById: { ...state.filesById, [fileId]: { ...file, behaviourLanes: { ...file.behaviourLanes, [lane]: update(laneEvents) } } },
   }
+}
+
+/** After a split or resize, a merged event's members are trimmed to its new span (members
+ * left with no length are discarded) — see normalizeMergedEvent. Also covers a merged
+ * neighbour that a resize pushed. */
+function withNormalizedMergedEvents(events: GenericEvent[]): GenericEvent[] {
+  return events.some((event) => event.members) ? events.map(normalizeMergedEvent) : events
 }
 
 /** The shared removal half of commitDiffResolution/discardDiffEvent: strips one event out
@@ -357,12 +368,15 @@ export const useTimelineStore = create<TimelineState>((set) => ({
       return { fileOrder: state.fileOrder.filter((id) => id !== fileId), filesById: rest }
     }),
 
+  replaceLaneEvents: (fileId, lane, events) =>
+    set((state) => (lane === 'tracking' ? {} : updateLaneEvents(state, fileId, lane, () => events))),
+
   splitEvent: (fileId, lane, eventId, atTime) =>
     set((state) => {
       const file = state.filesById[fileId]
       if (!file) return {}
       return updateLaneEvents(state, fileId, lane, (events) =>
-        splitEventAt(events, eventId, atTime, frameDurationOf(file.frames, usePlaybackStore.getState().fps)),
+        withNormalizedMergedEvents(splitEventAt(events, eventId, atTime, frameDurationOf(file.frames, usePlaybackStore.getState().fps))),
       )
     }),
 
@@ -371,7 +385,9 @@ export const useTimelineStore = create<TimelineState>((set) => ({
       const file = state.filesById[fileId]
       if (!file) return {}
       return updateLaneEvents(state, fileId, lane, (events) =>
-        resizeEventEdge(events, eventId, edge, time, frameDurationOf(file.frames, usePlaybackStore.getState().fps), minTime, maxTime),
+        withNormalizedMergedEvents(
+          resizeEventEdge(events, eventId, edge, time, frameDurationOf(file.frames, usePlaybackStore.getState().fps), minTime, maxTime),
+        ),
       )
     }),
 

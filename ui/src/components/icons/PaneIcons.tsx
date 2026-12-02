@@ -13,6 +13,7 @@ export type PaneIconKind =
   | 'diffSource'
   | 'diffResolver'
   | 'diffMerge'
+  | 'mergeEvents'
 
 type IconProps = SVGProps<SVGSVGElement>
 
@@ -149,6 +150,17 @@ function DiffMergeIcon(props: IconProps) {
   )
 }
 
+// Three short segments joining into one long one — short events merged into a single event.
+function MergeEventsIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M3 6h3M8.5 6h3M14 6h3" />
+      <path d="M10 8.5v3" />
+      <path d="M3 14h14" />
+    </svg>
+  )
+}
+
 export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Element> = {
   grid: GridIcon,
   notes: NotesIcon,
@@ -162,4 +174,5 @@ export const paneIcons: Record<PaneIconKind, (props: IconProps) => React.JSX.Ele
   diffSource: DiffSourceIcon,
   diffResolver: DiffResolverIcon,
   diffMerge: DiffMergeIcon,
+  mergeEvents: MergeEventsIcon,
 }

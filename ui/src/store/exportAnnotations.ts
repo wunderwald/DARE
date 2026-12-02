@@ -56,6 +56,16 @@ function eventToJson(
     edited: event.edited,
     valid: event.valid,
     validation_note: event.validationNote,
+    // A merged event (Merge Events pane) is exported as one event, with the original
+    // events it consists of listed in full — `original_key` marks an absorbed flicker.
+    ...(event.members
+      ? {
+          merged_events: event.members.map((member) => ({
+            ...eventToJson(member, masterFrames, timeFormat, null),
+            ...(member.originalKey !== undefined ? { original_key: member.originalKey } : {}),
+          })),
+        }
+      : {}),
   }
 }
 

@@ -91,11 +91,23 @@ interface ValidatableEvent {
   valid: boolean | null
 }
 
+interface WithMembers {
+  members?: object[]
+}
+
+/** Applies `patch` to an event — and, for a merged event (see utils/eventMerge.ts), to every
+ * one of its members too: a group's validation, note and label belong to all its parts. */
+function patchWithMembers<T extends WithMembers>(event: T, patch: Record<string, unknown>): T {
+  const next = { ...event, ...patch } as T
+  if (event.members) next.members = event.members.map((member) => ({ ...member, ...patch }))
+  return next
+}
+
 /** Sets valid to the given verdict, or back to null (unreviewed) if that same verdict was already selected (toggle off). */
-export function setEventValidation<T extends ValidatableEvent>(events: T[], eventId: string, valid: boolean): T[] {
+export function setEventValidation<T extends ValidatableEvent & WithMembers>(events: T[], eventId: string, valid: boolean): T[] {
   return events.map((event) => {
     if (event.id !== eventId) return event
-    return { ...event, valid: event.valid === valid ? null : valid }
+    return patchWithMembers(event, { valid: event.valid === valid ? null : valid })
   })
 }
 
@@ -104,8 +116,8 @@ interface NotableEvent {
   validationNote: string
 }
 
-export function setEventNote<T extends NotableEvent>(events: T[], eventId: string, note: string): T[] {
-  return events.map((event) => (event.id === eventId ? { ...event, validationNote: note } : event))
+export function setEventNote<T extends NotableEvent & WithMembers>(events: T[], eventId: string, note: string): T[] {
+  return events.map((event) => (event.id === eventId ? patchWithMembers(event, { validationNote: note }) : event))
 }
 
 interface RelabelableEvent {
@@ -117,10 +129,10 @@ interface RelabelableEvent {
 /** Changes an event's label (`key`) and marks it as manually edited — a no-op (same array
  * back) if the event doesn't exist or already has that label, so re-selecting the current
  * label doesn't flag an untouched event as edited. */
-export function setEventKey<T extends RelabelableEvent>(events: T[], eventId: string, key: string): T[] {
+export function setEventKey<T extends RelabelableEvent & WithMembers>(events: T[], eventId: string, key: string): T[] {
   const index = events.findIndex((event) => event.id === eventId)
   if (index === -1 || events[index].key === key) return events
   const next = events.slice()
-  next[index] = { ...events[index], key, edited: true }
+  next[index] = patchWithMembers(events[index], { key, edited: true })
   return next
 }

@@ -51,7 +51,8 @@ function eventTooltip(event: GenericEvent, uncertain: boolean): string {
     .filter(([, value]) => !isEmptyCategoricalValue(value))
     .map(([column, value]) => `${column}: ${formatCategoricalValue(value)}`)
     .join(', ')
-  return `${event.key}  ${range}${metadata ? `  (${metadata})` : ''}${uncertain ? '  · uncertain' : ''}`
+  const merged = event.members ? `  · merged from ${event.members.length} events` : ''
+  return `${event.key}  ${range}${metadata ? `  (${metadata})` : ''}${merged}${uncertain ? '  · uncertain' : ''}`
 }
 
 function eventBarClassName(event: { edited: boolean; valid: boolean | null; diffResolved?: boolean }, isReadOnlyFile: boolean): string {
@@ -613,7 +614,7 @@ export function TimelinePane() {
                           {events.map((event) => (
                             <div
                               key={event.id}
-                              className={eventBarClassName(event, isReadOnlyFile)}
+                              className={`${eventBarClassName(event, isReadOnlyFile)}${event.members ? ' timeline-pane__bar--merged' : ''}`}
                               title={eventTooltip(event, uncertainIds?.has(event.id) ?? false)}
                               onClick={(e) => handleBarClick(fileId, lane, event.id, event.start, e.clientX)}
                               onPointerDown={(e) => handleEdgeDragStart(fileId, lane, event.id, e)}
@@ -626,7 +627,16 @@ export function TimelinePane() {
                                 height: BASE_TRACK_HEIGHT - 12,
                                 background: uncertainIds?.has(event.id) ? UNCERTAIN_EVENT_COLOR : keyColor(colors, event.key),
                               }}
-                            />
+                            >
+                              {/* A merged event is one bar; thin ticks mark where its original events meet. */}
+                              {event.members?.slice(1).map((member) => (
+                                <span
+                                  key={member.id}
+                                  className="timeline-pane__bar-divider"
+                                  style={{ left: `${((member.start - event.start) / (event.end - event.start)) * 100}%` }}
+                                />
+                              ))}
+                            </div>
                           ))}
                         </div>
                       )

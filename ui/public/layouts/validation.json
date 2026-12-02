@@ -25,6 +25,7 @@
                   "data": {
                     "views": [
                       "pane-io",
+                      "pane-merge-events",
                       "pane-event-details"
                     ],
                     "activeView": "pane-io",
@@ -80,6 +81,18 @@
         "readOnly": true
       },
       "title": "I/O"
+    },
+    "pane-merge-events": {
+      "id": "pane-merge-events",
+      "contentComponent": "mergeEvents",
+      "tabComponent": "props.defaultTabComponent",
+      "params": {
+        "title": "Merge Events",
+        "icon": "mergeEvents",
+        "removable": true,
+        "readOnly": true
+      },
+      "title": "Merge Events"
     },
     "pane-event-details": {
       "id": "pane-event-details",

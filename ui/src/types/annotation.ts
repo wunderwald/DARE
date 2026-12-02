@@ -120,6 +120,14 @@ export interface GenericEvent {
    * confidence column (see ConfidenceSettings). 'frames' format events read confidence off
    * their frames instead, so it stays correct after an edit moves their boundaries. */
   confidence?: number | null
+  /** Present only on a merged ("meta") event made by the Merge Events pane (see
+   * utils/eventMerge.ts): the original pre-merge events it consists of, in time order. The
+   * meta event spans them all and is shown and edited as one event; its validation and note
+   * are copied to every member. Members never have members of their own. */
+  members?: GenericEvent[]
+  /** Only on a member of a merged event that was absorbed as a "flicker" (a short event
+   * between two events of another label): its label before the merge relabeled it. */
+  originalKey?: string
   /** Present only on a diff-lane event (see computeDiff.ts) — absent on every ordinary
    * imported event. `key` is a joined summary of every reason this event was raised for
    * ('name' | 'duration' | a metadata field name | 'missing', e.g. "name + duration");

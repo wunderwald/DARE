@@ -13,6 +13,7 @@ import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
 import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
 import { UNCERTAIN_EVENT_COLOR, eventMinConfidence, laneUncertainEventIds } from '../../utils/uncertainty'
+import { memberAtTime } from '../../utils/eventMerge'
 import './EventDetailsPane.css'
 
 const GRAPH_WINDOW_SIZE = 1000
@@ -419,6 +420,10 @@ function LaneDetails({
   }
 
   const isUncertain = uncertainIds.has(event.id)
+  // A merged event shows the metadata of the original event under the playhead.
+  const activeMember = memberAtTime(event, currentTime)
+  const activeMemberIndex = activeMember && event.members ? event.members.indexOf(activeMember) : -1
+  const displayedCategorical = (activeMember ?? event).categorical
   const minConfidence = showsUncertainty ? eventMinConfidence(frames, file.columnMapping, event) : null
 
   const currentFrame = currentIndex >= 0 ? frames[currentIndex] : null
@@ -452,7 +457,16 @@ function LaneDetails({
           {event.edited && <Badge label="Edited" />}
           {event.valid !== null && <Badge label="Validated" />}
         </div>
-        {Object.entries(event.categorical)
+        {event.members && (
+          <div className="event-details__field">
+            <span className="event-details__label">Merged</span>
+            <span className="event-details__value">
+              {activeMemberIndex >= 0 ? `Part ${activeMemberIndex + 1} of ${event.members.length}` : `${event.members.length} events`}
+              {activeMember?.originalKey !== undefined && ` · originally ${activeMember.originalKey}`}
+            </span>
+          </div>
+        )}
+        {Object.entries(displayedCategorical)
           .filter(([, value]) => !isEmptyCategoricalValue(value))
           .map(([column, value]) => (
             <div className="event-details__field" key={column}>

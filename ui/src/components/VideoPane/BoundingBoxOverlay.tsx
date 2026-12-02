@@ -9,6 +9,7 @@ import { computeTypicalStep } from '../../utils/csvImport/genericAnnotationParse
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
 import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
 import { UNCERTAIN_EVENT_COLOR, laneUncertainEventIds } from '../../utils/uncertainty'
+import { memberAtTime } from '../../utils/eventMerge'
 import './BoundingBoxOverlay.css'
 
 interface Rect {
@@ -250,7 +251,8 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
                   {formatTime(behaviourEvent.start)}–{formatTime(behaviourEvent.end)}
                 </span>
               </div>
-              {Object.entries(behaviourEvent.categorical)
+              {/* A merged event: the metadata of the original event under the playhead. */}
+              {Object.entries((memberAtTime(behaviourEvent, currentTime) ?? behaviourEvent).categorical)
                 .filter(([, value]) => !isEmptyCategoricalValue(value))
                 .map(([column, value]) => (
                   <div className="bbox-overlay__card-field" key={column}>

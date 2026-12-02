@@ -55,6 +55,8 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
 - **I/O** (singleton)
   - Centralised file management: load/unload annotation and tracking files, choose
     the bounding-box source, and trigger export.
+- **Merge Events** (singleton) — auto-merges short events, see
+  [Merging events](#merging-events) below. Part of the Validation preset.
 - **Diff Source**, **Diff Resolver**, **Diff Merge** (non-singleton, read-write) —
   see [Diff workflow](#diff-workflow) below.
 
@@ -94,14 +96,32 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
 
 - Event Details lets you inspect and edit an event's data, metadata, and any
   associated plots.
-- Cut, resize, and merge tools in the Timeline retime events; edited events are
-  marked as manually edited.
+- Cut and resize tools in the Timeline retime events; edited events are marked as
+  manually edited.
 - A validation section (accept/reject buttons plus free-form notes) marks events as
   validated for both behaviour and tracking categories.
 - Event Details shows a behaviour event's label as a dropdown of every label used in its
   category; picking a different one relabels the event and marks it as edited. Tracking
   labels are not editable.
 - "Play event" in Event Details plays just the current event and pauses at its end.
+
+### Merging events
+
+- The Merge Events pane auto-merges one behaviour category of a file: events with the
+  same label are combined when at least one of them is no longer than the merge
+  threshold (default 1 s) and they are less than the threshold apart. Short events of
+  other labels in between ("flickers") are absorbed and relabeled. The pane previews
+  the change in event count before applying.
+- A merged event is one event in every view (one bar with divider ticks in the
+  Timeline) but keeps the original events it consists of. Event Details shows the
+  metadata of the original event under the playhead. Validation, notes and label
+  changes apply to every part.
+- Cutting or resizing a merged event trims its parts; parts left with no length are
+  discarded, and a merged event down to one part becomes a plain event again.
+- Re-applying with another threshold starts over from the original events; "Unmerge
+  all" restores them (absorbed flickers get their original label back).
+- JSON export writes a merged event as one event with a `merged_events` list of its
+  original events (`original_key` marks a relabeled flicker).
 
 ### Uncertain events
 

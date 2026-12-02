@@ -174,6 +174,8 @@ interface EventBlock {
   label: string
   color: string
   flagged: boolean
+  /** A merged event (Merge Events pane) — drawn with a double left edge. */
+  merged: boolean
   tooltip: string
   startIndex: number
   endIndex: number
@@ -191,7 +193,7 @@ interface BlockProps {
 }
 
 function Block({ block, left, width, viewportStartIndex, viewportEndIndex }: BlockProps) {
-  const className = block.flagged ? 'data-sheet__block data-sheet__block--flagged' : 'data-sheet__block'
+  const className = `data-sheet__block${block.flagged ? ' data-sheet__block--flagged' : ''}${block.merged ? ' data-sheet__block--merged' : ''}`
 
   const continuesAbove = block.startIndex < viewportStartIndex
   const continuesBelow = block.endIndex > viewportEndIndex
@@ -435,7 +437,8 @@ export function DataSheetPane() {
           // ordinary dynamic categorical metadata with no special meaning to this generic
           // renderer.
           flagged: event.valid === false,
-          tooltip: `${event.key}  ${formatTime(event.start)}–${formatTime(event.end)}${uncertainIds.has(event.id) ? '  · uncertain' : ''}`,
+          tooltip: `${event.key}  ${formatTime(event.start)}–${formatTime(event.end)}${event.members ? `  · merged from ${event.members.length} events` : ''}${uncertainIds.has(event.id) ? '  · uncertain' : ''}`,
+          merged: event.members !== undefined,
           startIndex: range.startIndex,
           endIndex: range.endIndex,
           onClick: () => {
