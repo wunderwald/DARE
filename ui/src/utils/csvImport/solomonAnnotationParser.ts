@@ -80,15 +80,13 @@ function columnMappingFor(column: string): ColumnMapping {
     timeUnit: 'seconds',
     events: emptyEventsColumnMapping(),
     behaviour: { keyColumn: column, categoricalColumns: [], numericalColumns: [] },
-    tracking: null,
   }
 }
 
 /** Descriptive-only — Solomon's real lanes are built per selected column (one call to
  * buildGenericAnnotationsFromTable each), not through one shared mapping, since there's no
  * single "key column" once more than one column is selected. Kept only so `columnMapping`
- * stays non-null for UI consistency (e.g. IOPane's `columnMapping.tracking !== null`
- * check) — never used to re-parse. */
+ * stays non-null for UI consistency — never used to re-parse. */
 export function solomonColumnMapping(): ColumnMapping {
   return {
     format: 'frames',
@@ -96,7 +94,6 @@ export function solomonColumnMapping(): ColumnMapping {
     timeUnit: 'seconds',
     events: emptyEventsColumnMapping(),
     behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
-    tracking: null,
   }
 }
 
@@ -169,5 +166,6 @@ export function parseSolomonAnnotationCsv(text: string, subjectIndex: number, se
     rawHeaders: headers,
     rawRows,
     mapping: solomonColumnMapping(),
+    trackingMapping: null,
   }
 }

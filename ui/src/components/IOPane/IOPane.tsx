@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { ChangeEvent, SVGProps } from 'react'
-import { useTimelineStore } from '../../store/timelineStore'
+import { isTrackingFile, useTimelineStore } from '../../store/timelineStore'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useBoundingBoxStore } from '../../store/boundingBoxStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import { useExportDialogStore } from '../../store/exportDialogStore'
-import type { EventLane } from '../../store/eventDetailsStore'
 import type { FileTags } from '../../types/annotation'
 import { peekCsvHeaders } from '../../utils/csvImport/csvTable'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
@@ -18,6 +17,16 @@ interface FileEntry {
   hasTrackingData: boolean
   categories: string[]
 }
+
+/** One choice in a tracking file's "hover card shows…" dropdown. */
+interface CardSourceOption {
+  value: string
+  label: string
+}
+
+/** The dropdown's value for "the tracking file's own data" — every other value is
+ * `${fileId}:${laneId}` (file ids are UUIDs, so the first ':' always splits correctly). */
+const TRACKING_CARD_VALUE = 'tracking'
 
 function CategoriesIcon(props: SVGProps<SVGSVGElement>) {
   return (
@@ -59,6 +68,7 @@ export function IOPane() {
   const csvFileInputRef = useRef<HTMLInputElement>(null)
   const loopyFileInputRef = useRef<HTMLInputElement>(null)
   const solomonFileInputRef = useRef<HTMLInputElement>(null)
+  const trackingFileInputRef = useRef<HTMLInputElement>(null)
   const videoFileInputRef = useRef<HTMLInputElement>(null)
 
   const fileOrder = useTimelineStore((state) => state.fileOrder)
@@ -68,9 +78,9 @@ export function IOPane() {
   const videoFileName = usePlaybackStore((state) => state.videoFileName)
   const setVideoFile = usePlaybackStore((state) => state.setVideoFile)
   const bboxSourceFileId = useBoundingBoxStore((state) => state.sourceFileId)
-  const bboxLane = useBoundingBoxStore((state) => state.lane)
+  const cardSource = useBoundingBoxStore((state) => state.cardSource)
   const setBboxSource = useBoundingBoxStore((state) => state.setSource)
-  const setBboxLane = useBoundingBoxStore((state) => state.setLane)
+  const setCardSource = useBoundingBoxStore((state) => state.setCardSource)
   const openImportDialog = useImportDialogStore((state) => state.open)
   const openExportDialog = useExportDialogStore((state) => state.open)
 
@@ -89,7 +99,7 @@ export function IOPane() {
     }
     return realFileOrder.map((id) => {
       const file = filesById[id]
-      const hasTrackingData = file.columnMapping.tracking !== null
+      const hasTrackingData = file.trackingEvents !== null
       const isDuplicateName = (nameCounts.get(file.csvFileName) ?? 0) > 1
       return {
         id,
@@ -100,6 +110,30 @@ export function IOPane() {
       }
     })
   }, [fileOrder, filesById])
+
+  // What a bounding box's hover card can show: the tracking file's own data, or the event
+  // at the current time in any behaviour lane of any other loaded (non-diff) file.
+  const cardSourceOptions = useMemo<CardSourceOption[]>(() => {
+    const options: CardSourceOption[] = [{ value: TRACKING_CARD_VALUE, label: 'Tracking' }]
+    for (const entry of files) {
+      const file = filesById[entry.id]
+      if (isTrackingFile(file)) continue
+      for (const lane of Object.keys(file.behaviourLanes)) {
+        options.push({ value: `${entry.id}:${lane}`, label: `${entry.name} · ${laneDisplayLabel(lane)}` })
+      }
+    }
+    return options
+  }, [files, filesById])
+
+  const cardSourceValue = cardSource ? `${cardSource.fileId}:${cardSource.lane}` : TRACKING_CARD_VALUE
+  const handleCardSourceChange = (value: string) => {
+    if (value === TRACKING_CARD_VALUE) {
+      setCardSource(null)
+      return
+    }
+    const separator = value.indexOf(':')
+    setCardSource({ fileId: value.slice(0, separator), lane: value.slice(separator + 1) })
+  }
 
   // The first newly-loaded file with tracking data auto-activates as the bounding-box
   // source, but only if nothing is the source yet — loading more files afterward never
@@ -118,13 +152,20 @@ export function IOPane() {
     } else if (!filesById[bboxSourceFileId]) {
       setBboxSource(null)
     }
-  }, [fileOrder, filesById, bboxSourceFileId, setBboxSource])
+
+    // Same for the hover card's behaviour source: falls back to the tracking data once its
+    // file (or lane) is gone.
+    if (cardSource && !(cardSource.lane in (filesById[cardSource.fileId]?.behaviourLanes ?? {}))) {
+      setCardSource(null)
+    }
+  }, [fileOrder, filesById, bboxSourceFileId, setBboxSource, cardSource, setCardSource])
 
   const handlePickCsv = () => csvFileInputRef.current?.click()
   const handlePickLoopy = () => loopyFileInputRef.current?.click()
   const handlePickSolomon = () => solomonFileInputRef.current?.click()
+  const handlePickTracking = () => trackingFileInputRef.current?.click()
 
-  const openFileForImport = async (file: File, kind: 'csv' | 'loopy' | 'solomon') => {
+  const openFileForImport = async (file: File, kind: 'csv' | 'loopy' | 'solomon' | 'tracking') => {
     try {
       const text = await file.text()
       openImportDialog({ name: file.name, text, headers: peekCsvHeaders(text), kind })
@@ -150,6 +191,12 @@ export function IOPane() {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (file) openFileForImport(file, 'solomon')
+  }
+
+  const handleTrackingChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) openFileForImport(file, 'tracking')
   }
 
   const handleUnloadFile = (fileId: string) => unloadAnnotations(fileId)
@@ -213,6 +260,17 @@ export function IOPane() {
             <input ref={solomonFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleSolomonChange} />
           </div>
           <div className="io-pane__row">
+            <button
+              type="button"
+              onClick={handlePickTracking}
+              disabled={videoUrl === null}
+              title={videoUrl === null ? 'Load a video before importing a CSV' : 'Bounding boxes, one row per sampled frame'}
+            >
+              Open Tracking CSV…
+            </button>
+            <input ref={trackingFileInputRef} type="file" accept=".csv,text/csv" hidden onChange={handleTrackingChange} />
+          </div>
+          <div className="io-pane__row">
             <button type="button" disabled title="Not implemented yet">
               Open Sensor Data…
             </button>
@@ -270,12 +328,15 @@ export function IOPane() {
                         {isBoundingBoxSource && (
                           <select
                             className="io-pane__file-hover-info"
-                            value={bboxLane}
-                            onChange={(event) => setBboxLane(event.target.value as EventLane)}
-                            title="Which category's data to show when hovering a bounding box"
+                            value={cardSourceValue}
+                            onChange={(event) => handleCardSourceChange(event.target.value)}
+                            title="Which data to show when hovering a bounding box"
                           >
-                            <option value="tracking">Tracking</option>
-                            <option value="behaviour">Behaviour</option>
+                            {cardSourceOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
                           </select>
                         )}
                       </div>

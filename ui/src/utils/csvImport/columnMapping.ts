@@ -1,25 +1,22 @@
-import type { ColumnMapping, EventsColumnMapping, ImportFormat } from '../../types/annotation'
+import type { ColumnMapping, EventsColumnMapping, ImportFormat, TrackingColumnMapping } from '../../types/annotation'
 
 export function emptyEventsColumnMapping(): EventsColumnMapping {
   return { startColumn: '', endColumn: '', durationColumn: '' }
 }
 
 /**
- * The column mapping matching the legacy standard schema — exposed to the import dialog as
- * the "DARE AI Frames" factory preset (see importPresets.ts, whose
- * `presetMatchesHeaders` is what decides whether to auto-apply it for a given file), and
- * used directly (bypassing the dialog) by useDevTestData.
- *
- * `unusable`/`unclear`/`is_test`/`test_id`/`test_stratum` appear in BOTH lanes' categorical
- * lists: in the original pipeline these five per-frame flags were part of both the
- * tracking and the behaviour grouping key simultaneously, so reproducing that means one
- * header can carry a role in more than one lane.
+ * The behaviour column mapping matching the legacy standard schema (the old combined
+ * behaviour + tracking CSVs) — exposed to the import dialog as the "DARE AI Frames" factory
+ * preset (see importPresets.ts, whose `presetMatchesHeaders` is what decides whether to
+ * auto-apply it for a given file), and used directly (bypassing the dialog) by
+ * useDevTestData. Tracking columns in such a file are ignored here — they can be imported
+ * separately through the tracking importer (see legacyTrackingColumnMapping below).
  *
  * `state`/`test_id`/`test_stratum` are classified as categorical here even though the
- * original pipeline didn't treat them as event-boundary fields — under the new strict
+ * original pipeline didn't treat them as event-boundary fields — under the strict
  * two-bucket model there's no "categorical but non-splitting" bucket, so loading the same
- * legacy file through this mapping can now produce different (typically more) event
- * boundaries than before, wherever these fields used to vary within what was one event.
+ * legacy file through this mapping can produce different (typically more) event
+ * boundaries than the original pipeline did.
  */
 export function legacyStandardColumnMapping(): ColumnMapping {
   return {
@@ -31,13 +28,6 @@ export function legacyStandardColumnMapping(): ColumnMapping {
       keyColumn: 'behaviour',
       categoricalColumns: ['analysis_class', 'unusable', 'unclear', 'is_test', 'test_id', 'test_stratum'],
       numericalColumns: [],
-    },
-    tracking: {
-      keyColumn: 'category',
-      bboxColumns: ['x0', 'y0', 'x1', 'y1'],
-      noDetectionSentinel: '-1',
-      categoricalColumns: ['state', 'flags', 'unusable', 'unclear', 'is_test', 'test_id', 'test_stratum'],
-      numericalColumns: ['n_traj', 'presence_agreement', 'agreement_median'],
     },
   }
 }
@@ -58,7 +48,6 @@ export function eventsStandardColumnMapping(): ColumnMapping {
       categoricalColumns: ['video_agrees', 'tag_agrees', 'bird_in_frame'],
       numericalColumns: [],
     },
-    tracking: null,
   }
 }
 
@@ -71,7 +60,51 @@ export function emptyColumnMapping(format: ImportFormat = 'frames'): ColumnMappi
     timeUnit: 'seconds',
     events: emptyEventsColumnMapping(),
     behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
-    tracking: null,
+  }
+}
+
+/** The tracking mapping for the AI pipeline's `*_boxes.csv` files (session, frame_idx,
+ * native_frame, time_s, x0..y1, state) — exposed as the "DARE AI Boxes" tracking preset.
+ * `state` is the event key, so every distinct state value ("sam3", "absent", ...) becomes
+ * its own kind of tracking event, and "-1" coordinates mean "no box this frame". */
+export function boxesTrackingColumnMapping(): TrackingColumnMapping {
+  return {
+    timeColumn: 'time_s',
+    timeUnit: 'seconds',
+    keyColumn: 'state',
+    bboxColumns: ['x0', 'y0', 'x1', 'y1'],
+    noDetectionSentinel: '-1',
+    categoricalColumns: [],
+    numericalColumns: [],
+  }
+}
+
+/** The tracking half of the legacy combined schema (see legacyStandardColumnMapping) —
+ * exposed as the "DARE AI Frames (tracking)" preset, so old combined files can still
+ * provide bounding boxes, imported as their own tracking file. `unusable`/`unclear`/
+ * `is_test`/`test_id`/`test_stratum` are categorical in both this and the behaviour
+ * mapping: the original pipeline used these per-frame flags in both grouping keys. */
+export function legacyTrackingColumnMapping(): TrackingColumnMapping {
+  return {
+    timeColumn: 'time_s',
+    timeUnit: 'seconds',
+    keyColumn: 'category',
+    bboxColumns: ['x0', 'y0', 'x1', 'y1'],
+    noDetectionSentinel: '-1',
+    categoricalColumns: ['state', 'flags', 'unusable', 'unclear', 'is_test', 'test_id', 'test_stratum'],
+    numericalColumns: ['n_traj', 'presence_agreement', 'agreement_median'],
+  }
+}
+
+export function emptyTrackingColumnMapping(): TrackingColumnMapping {
+  return {
+    timeColumn: '',
+    timeUnit: 'seconds',
+    keyColumn: '',
+    bboxColumns: ['', '', '', ''],
+    noDetectionSentinel: '-1',
+    categoricalColumns: [],
+    numericalColumns: [],
   }
 }
 
@@ -88,35 +121,45 @@ export function mappingColumns(mapping: ColumnMapping): string[] {
     ].filter((column) => column !== '')
   }
 
-  const columns = [
+  return [
     mapping.timeColumn,
     mapping.behaviour.keyColumn,
     ...mapping.behaviour.categoricalColumns,
     ...mapping.behaviour.numericalColumns,
-  ]
-  if (mapping.tracking) {
-    columns.push(
-      mapping.tracking.keyColumn,
-      ...mapping.tracking.bboxColumns,
-      ...mapping.tracking.categoricalColumns,
-      ...mapping.tracking.numericalColumns,
-    )
-  }
-  return columns.filter((column) => column !== '')
+  ].filter((column) => column !== '')
 }
 
-/** The mapping's referenced columns (deduplicated) that aren't actually present in `headers`
+/** Tracking counterpart of mappingColumns. */
+export function trackingMappingColumns(mapping: TrackingColumnMapping): string[] {
+  return [
+    mapping.timeColumn,
+    mapping.keyColumn,
+    ...mapping.bboxColumns,
+    ...mapping.categoricalColumns,
+    ...mapping.numericalColumns,
+  ].filter((column) => column !== '')
+}
+
+/** The given columns (deduplicated) that aren't actually present in `headers`
  * (case-insensitive) — e.g. a preset built for a different file, or a column renamed/removed
- * since a mapping was saved. Drives the dialog's red "missing" highlighting and import gate. */
-export function missingMappingColumns(mapping: ColumnMapping, headers: string[]): string[] {
+ * since a mapping was saved. Drives the dialogs' red "missing" highlighting and import gate. */
+export function missingColumns(columns: string[], headers: string[]): string[] {
   const normalizedHeaders = new Set(headers.map((header) => header.trim().toLowerCase()))
   const seen = new Set<string>()
   const missing: string[] = []
-  for (const column of mappingColumns(mapping)) {
+  for (const column of columns) {
     const key = column.trim().toLowerCase()
     if (normalizedHeaders.has(key) || seen.has(key)) continue
     seen.add(key)
     missing.push(column)
   }
   return missing
+}
+
+export function missingMappingColumns(mapping: ColumnMapping, headers: string[]): string[] {
+  return missingColumns(mappingColumns(mapping), headers)
+}
+
+export function missingTrackingMappingColumns(mapping: TrackingColumnMapping, headers: string[]): string[] {
+  return missingColumns(trackingMappingColumns(mapping), headers)
 }

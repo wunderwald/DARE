@@ -16,6 +16,9 @@ export interface ParsedGenericAnnotations {
   rawHeaders: string[]
   rawRows: string[][]
   mapping: ColumnMapping
+  /** Non-null only for a tracking file (see trackingAnnotationParser.ts) — `mapping` is then
+   * just an empty placeholder, since a tracking file has no behaviour columns. */
+  trackingMapping: TrackingColumnMapping | null
 }
 
 export function buildColumnIndex(headers: string[]): Map<string, number> {
@@ -35,7 +38,7 @@ export function requireColumnIndex(index: Map<string, number>, columnName: strin
   return i
 }
 
-function parseNumber(raw: string): number | null {
+export function parseNumber(raw: string): number | null {
   const value = raw.trim()
   return value === '' ? null : Number(value)
 }
@@ -46,14 +49,6 @@ function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping
   const behaviourKeyIdx = requireColumnIndex(index, mapping.behaviour.keyColumn)
   const behaviourCatIdx = mapping.behaviour.categoricalColumns.map((c) => requireColumnIndex(index, c))
   const behaviourNumIdx = mapping.behaviour.numericalColumns.map((c) => requireColumnIndex(index, c))
-
-  const tracking = mapping.tracking
-  const trackingKeyIdx = tracking ? requireColumnIndex(index, tracking.keyColumn) : null
-  const bboxIdx = tracking
-    ? (tracking.bboxColumns.map((c) => requireColumnIndex(index, c)) as [number, number, number, number])
-    : null
-  const trackingCatIdx = tracking ? tracking.categoricalColumns.map((c) => requireColumnIndex(index, c)) : []
-  const trackingNumIdx = tracking ? tracking.numericalColumns.map((c) => requireColumnIndex(index, c)) : []
 
   return rows.map((cells, i) => {
     const cell = (idx: number) => cells[idx] ?? ''
@@ -69,31 +64,6 @@ function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping
 
     const behaviourKeyRaw = cell(behaviourKeyIdx).trim()
 
-    let trackingFrame: GenericFrame['tracking'] = null
-    if (tracking && trackingKeyIdx !== null && bboxIdx) {
-      const x0Raw = cell(bboxIdx[0]).trim()
-      const noDetection = x0Raw === '' || (tracking.noDetectionSentinel !== undefined && x0Raw === tracking.noDetectionSentinel)
-      const bbox: [number, number, number, number] | null = noDetection
-        ? null
-        : [Number(cell(bboxIdx[0])), Number(cell(bboxIdx[1])), Number(cell(bboxIdx[2])), Number(cell(bboxIdx[3]))]
-
-      const trackingCategorical: Record<string, string> = {}
-      tracking.categoricalColumns.forEach((name, j) => {
-        trackingCategorical[name] = cell(trackingCatIdx[j]).trim()
-      })
-      const trackingNumerical: Record<string, number | null> = {}
-      tracking.numericalColumns.forEach((name, j) => {
-        trackingNumerical[name] = parseNumber(cell(trackingNumIdx[j]))
-      })
-
-      trackingFrame = {
-        bbox,
-        key: cell(trackingKeyIdx).trim(),
-        categorical: trackingCategorical,
-        numerical: trackingNumerical,
-      }
-    }
-
     return {
       frameIdx: i,
       timeS: parseTimeValue(cell(timeIdx), mapping.timeUnit, frameRate),
@@ -102,7 +72,7 @@ function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping
         categorical: behaviourCategorical,
         numerical: behaviourNumerical,
       },
-      tracking: trackingFrame,
+      tracking: null,
     }
   })
 }
@@ -111,7 +81,7 @@ function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping
  * contiguity-gap detection (see groupContiguousFrames) and the trailing group's end time.
  * Median rather than the first pair's delta (as timelineStore's frameDurationOf uses) so
  * a single irregular gap near the start doesn't skew every later contiguity check. */
-function computeTypicalStep(frames: GenericFrame[]): number {
+export function computeTypicalStep(frames: GenericFrame[]): number {
   if (frames.length < 2) return 0
   const deltas: number[] = []
   for (let i = 1; i < frames.length; i += 1) deltas.push(frames[i].timeS - frames[i - 1].timeS)
@@ -119,7 +89,7 @@ function computeTypicalStep(frames: GenericFrame[]): number {
   return deltas[Math.floor(deltas.length / 2)]
 }
 
-interface FrameGroup {
+export interface FrameGroup {
   frameStart: number
   frameEnd: number
   start: number
@@ -136,7 +106,7 @@ interface FrameGroup {
  * (rows missing from the source file) still ends a group even if the categorical key
  * happens to match on both sides of the gap, same as the original frame_idx check did.
  */
-function groupContiguousFrames(
+export function groupContiguousFrames(
   frames: GenericFrame[],
   typicalStep: number,
   categoricalColumns: string[],
@@ -186,7 +156,7 @@ function groupContiguousFrames(
   return groups
 }
 
-function groupsToEvents(groups: FrameGroup[]): GenericEvent[] {
+export function groupsToEvents(groups: FrameGroup[]): GenericEvent[] {
   return groups.map((group) => ({
     id: crypto.randomUUID(),
     start: group.start,
@@ -213,18 +183,6 @@ function buildBehaviourEvents(frames: GenericFrame[], mapping: LaneColumnMapping
   return groupsToEvents(groups)
 }
 
-function buildTrackingEvents(frames: GenericFrame[], mapping: TrackingColumnMapping, typicalStep: number): GenericEvent[] {
-  const groups = groupContiguousFrames(
-    frames,
-    typicalStep,
-    mapping.categoricalColumns,
-    (frame) => frame.tracking !== null && frame.tracking.bbox !== null,
-    (frame) => frame.tracking!.key,
-    (frame) => frame.tracking!.categorical,
-  )
-  return groupsToEvents(groups)
-}
-
 /** Parses an already-tokenized table (headers + rows) against a user- (or auto-) chosen
  * column mapping into the generic frame/event model, plus the raw rows/headers (kept for
  * raw-passthrough export — see exportAnnotations.ts). Split out from
@@ -242,17 +200,17 @@ export function buildGenericAnnotationsFromTable(
       session: null,
       frames: [],
       behaviourLanes: { [DEFAULT_BEHAVIOUR_LANE_ID]: [] },
-      trackingEvents: mapping.tracking ? [] : null,
+      trackingEvents: null,
       rawHeaders: headers,
       rawRows: rows,
       mapping,
+      trackingMapping: null,
     }
   }
 
   const frames = buildFrames(headers, rows, mapping, frameRate)
   const typicalStep = computeTypicalStep(frames)
   const behaviourEvents = buildBehaviourEvents(frames, mapping.behaviour, typicalStep)
-  const trackingEvents = mapping.tracking ? buildTrackingEvents(frames, mapping.tracking, typicalStep) : null
 
   const sessionIdx = buildColumnIndex(headers).get('session')
   const session = sessionIdx !== undefined ? rows[0][sessionIdx]?.trim() || null : null
@@ -261,10 +219,11 @@ export function buildGenericAnnotationsFromTable(
     session,
     frames,
     behaviourLanes: { [DEFAULT_BEHAVIOUR_LANE_ID]: behaviourEvents },
-    trackingEvents,
+    trackingEvents: null,
     rawHeaders: headers,
     rawRows: rows,
     mapping,
+    trackingMapping: null,
   }
 }
 
@@ -348,6 +307,7 @@ function buildEventsAnnotationsFromTable(
     rawHeaders: headers,
     rawRows: rows,
     mapping,
+    trackingMapping: null,
   }
 }
 

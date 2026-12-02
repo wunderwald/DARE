@@ -5,9 +5,8 @@ import { useTimelineStore } from '../../store/timelineStore'
 import type { GenericEvent, GenericFrame } from '../../store/timelineStore'
 import { useBoundingBoxStore } from '../../store/boundingBoxStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf } from '../../store/timelineSelectors'
-import { DEFAULT_BEHAVIOUR_LANE_ID } from '../../utils/csvImport/genericAnnotationParser'
+import { computeTypicalStep } from '../../utils/csvImport/genericAnnotationParser'
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
-import type { EventLane } from '../../store/eventDetailsStore'
 import './BoundingBoxOverlay.css'
 
 interface Rect {
@@ -26,8 +25,6 @@ interface BoundingBoxOverlayProps {
   videoRef: RefObject<HTMLVideoElement | null>
   stageRef: RefObject<HTMLDivElement | null>
   show: boolean
-  /** Which lane's event data the hover/pin card shows — the box itself is always the tracking bbox. */
-  lane: EventLane
   /** Only used to re-run the rect sync once the <video> element actually mounts. */
   videoUrl: string | null
 }
@@ -57,7 +54,7 @@ const CARD_HEIGHT_ESTIMATE = 190
 const EMPTY_FRAMES: GenericFrame[] = []
 const EMPTY_EVENTS: GenericEvent[] = []
 
-export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }: BoundingBoxOverlayProps) {
+export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: BoundingBoxOverlayProps) {
   const [rect, setRect] = useState<Rect | null>(null)
   const [intrinsicSize, setIntrinsicSize] = useState<IntrinsicSize | null>(null)
   const [isHovering, setIsHovering] = useState(false)
@@ -65,12 +62,16 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
 
   const sourceFileId = useBoundingBoxStore((state) => state.sourceFileId)
   const sourceFile = useTimelineStore((state) => (sourceFileId ? (state.filesById[sourceFileId] ?? null) : null))
+  // What the hover card shows: null = the tracking file's own data, otherwise one behaviour
+  // lane of some other loaded file (tracking and behaviour never share a file).
+  const cardSource = useBoundingBoxStore((state) => state.cardSource)
+  const cardFile = useTimelineStore((state) => (cardSource ? (state.filesById[cardSource.fileId] ?? null) : null))
   const currentTime = usePlaybackStore((state) => state.currentTime)
   const fps = usePlaybackStore((state) => state.fps)
 
   const frames = sourceFile?.frames ?? EMPTY_FRAMES
   const trackingEvents = sourceFile?.trackingEvents ?? null
-  const behaviourEvents = sourceFile?.behaviourLanes[DEFAULT_BEHAVIOUR_LANE_ID] ?? EMPTY_EVENTS
+  const behaviourEvents = (cardSource && cardFile?.behaviourLanes[cardSource.lane]) || EMPTY_EVENTS
 
   // Keeps the overlay's pixel box (and the video's native resolution, for
   // converting bbox coordinates to percentages) in sync with the <video>
@@ -117,11 +118,13 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
 
   const frameIndex = findFrameIndexAtTime(frames, currentTime)
   const frame = frameIndex >= 0 ? frames[frameIndex] : null
-  // Frames are contiguous samples, so a valid frame at the current time is
-  // always within about one frame's duration of it — anything further off
-  // means currentTime has run past the CSV's covered range entirely.
+  // Tracking rows are contiguous samples, but usually sparser than the video's own frames
+  // (e.g. 5 Hz boxes on a 25 fps video) — so a row stays valid until the next sample is
+  // due, i.e. for one sample step, not one video frame. Anything further off means
+  // currentTime has run past the CSV's covered range entirely.
   const frameDuration = frameDurationOf(frames, fps)
-  const hasCurrentFrame = frame !== null && Math.abs(currentTime - frame.timeS) <= frameDuration
+  const sampleStep = useMemo(() => computeTypicalStep(frames), [frames])
+  const hasCurrentFrame = frame !== null && Math.abs(currentTime - frame.timeS) <= Math.max(frameDuration, sampleStep)
   const bbox = hasCurrentFrame ? (frame!.tracking?.bbox ?? null) : null
 
   // pointTolerance: a zero-duration event (e.g. a Loopy row with a blank Stop) is only
@@ -139,8 +142,8 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
     [trackingEvents, sourceFileId],
   )
   const behaviourColors = useMemo(
-    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key), laneHue(`${sourceFileId}:${DEFAULT_BEHAVIOUR_LANE_ID}`)),
-    [behaviourEvents, sourceFileId],
+    () => buildKeyColorMap(behaviourEvents.map((candidate) => candidate.key), laneHue(`${cardSource?.fileId}:${cardSource?.lane}`)),
+    [behaviourEvents, cardSource],
   )
 
   if (!show || !sourceFile || frames.length === 0 || !rect || !intrinsicSize) return null
@@ -148,7 +151,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
   if (!bbox || !event || !frame) {
     return (
       <div className="bbox-overlay" style={rect}>
-        <div className="bbox-overlay__badge">No detection</div>
+        <div className="bbox-overlay__badge">{event ? `No detection (${event.key})` : 'No detection'}</div>
       </div>
     )
   }
@@ -192,7 +195,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
 
       {showCard && (
         <div className="bbox-overlay__card" style={{ left: cardLeft, top: cardTop, width: CARD_WIDTH }}>
-          {lane === 'tracking' ? (
+          {cardSource === null ? (
             <>
               <div className="bbox-overlay__card-row">
                 <span className="bbox-overlay__card-chip" style={{ background: trackingKeyColor }} />
@@ -252,7 +255,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, lane, videoUrl }:
             </>
           ) : (
             <div className="bbox-overlay__card-row">
-              <span>No behaviour tagged</span>
+              <span>No event at this time</span>
             </div>
           )}
         </div>

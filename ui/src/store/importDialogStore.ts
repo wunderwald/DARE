@@ -4,7 +4,7 @@ export interface PendingImportFile {
   name: string
   text: string
   headers: string[]
-  kind: 'csv' | 'loopy' | 'solomon'
+  kind: 'csv' | 'loopy' | 'solomon' | 'tracking'
 }
 
 /** Cross-tree signal connecting the I/O pane (inside a dockview panel, pane-width

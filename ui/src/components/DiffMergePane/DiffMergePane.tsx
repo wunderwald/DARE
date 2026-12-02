@@ -1,5 +1,5 @@
 import type { IDockviewPanelProps } from 'dockview-react'
-import { deriveMergedLaneId, isComputedFile, isResolveLaneId, useTimelineStore } from '../../store/timelineStore'
+import { deriveMergedLaneId, isComputedFile, isResolveLaneId, isTrackingFile, useTimelineStore } from '../../store/timelineStore'
 import { useDiffMergeStore } from '../../store/diffMergeStore'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
@@ -48,8 +48,9 @@ export function DiffMergePane({ api }: IDockviewPanelProps<PaneParams>) {
 
   const resolveEvents = selectedResolveFile && selectedResolveLane ? (selectedResolveFile.behaviourLanes[selectedResolveLane] ?? []) : []
 
-  // Only real imported files — never another diff/resolve file — are sensible merge targets.
-  const dataFileIds = fileOrder.filter((id) => !isComputedFile(filesById[id]))
+  // Only real imported behaviour files — never another diff/resolve file, nor a tracking file
+  // (no behaviour lanes to merge into) — are sensible merge targets.
+  const dataFileIds = fileOrder.filter((id) => !isComputedFile(filesById[id]) && !isTrackingFile(filesById[id]))
 
   // The diff's own original base (file, category) is the obvious default merge target, when
   // it's still loaded and still has that lane — purely a default, fully overridable below.

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { resizeEventEdge, setEventNote, setEventValidation, splitEventAt } from './timelineEdits'
 import { frameDurationOf } from './timelineSelectors'
 import { usePlaybackStore } from './playbackStore'
-import type { ColumnMapping, EventLane, FileTags, GenericEvent, GenericFrame } from '../types/annotation'
+import type { ColumnMapping, EventLane, FileTags, GenericEvent, GenericFrame, TrackingColumnMapping } from '../types/annotation'
 
 /** One (file, category) pair that contributed to a diff result — see computeDiff.ts. */
 export interface DiffSourceDescriptor {
@@ -73,10 +73,16 @@ export function deriveMergedLaneId(resolveLaneId: string): string {
     : `${MERGED_LANE_PREFIX}${resolveLaneId}`
 }
 
+/** True for a tracking file — bounding boxes plus one tracking lane, never any behaviour
+ * lanes (tracking and behaviour data are always imported from separate files, see
+ * trackingAnnotationParser.ts). */
+export function isTrackingFile(file: LoadedFile): boolean {
+  return file.tags.format === 'tracking'
+}
+
 /** A computed (diff or resolve) file's own placeholder column mapping — never used to
  * re-parse (neither kind of file comes from a column mapping at all), kept only so
- * `columnMapping` stays non-null for UI consistency (e.g. IOPane's
- * `columnMapping.tracking !== null` check correctly reads false). */
+ * `columnMapping` stays non-null for UI consistency. */
 function computedFileColumnMapping(): ColumnMapping {
   return {
     format: 'frames',
@@ -84,7 +90,6 @@ function computedFileColumnMapping(): ColumnMapping {
     timeUnit: 'seconds',
     events: { startColumn: '', endColumn: '', durationColumn: '' },
     behaviour: { keyColumn: '', categoricalColumns: [], numericalColumns: [] },
-    tracking: null,
   }
 }
 
@@ -98,6 +103,7 @@ interface LoadedAnnotations {
   rawHeaders: string[]
   rawRows: string[][]
   mapping: ColumnMapping
+  trackingMapping: TrackingColumnMapping | null
 }
 
 /** One loaded annotation file's worth of state. Keyed in the store by a generated `id`
@@ -114,12 +120,16 @@ export interface LoadedFile {
   tags: FileTags
   frames: GenericFrame[]
   /** Keyed by lane id — exactly one entry (DEFAULT_BEHAVIOUR_LANE_ID = 'behaviour') for
-   * plain CSV and Solomon Coder imports, one entry per distinct category for Loopy, or for a
+   * plain CSV imports, one per selected column for Solomon Coder, one entry per distinct
+   * category for Loopy, empty for a tracking file, or for a
    * computed diff file one `diff_<category>` lane plus (once at least one of its events has
    * been resolved) its sibling `resolve_<category>` lane — see deriveResolveLaneId. */
   behaviourLanes: Record<string, GenericEvent[]>
-  /** null when this file declared it has no tracking data. */
+  /** Non-null only for a tracking file (see isTrackingFile) — every other file has none. */
   trackingEvents: GenericEvent[] | null
+  /** The column roles a tracking file was imported with (e.g. which numerical columns to
+   * plot in Event Details) — null for every non-tracking file. */
+  trackingMapping: TrackingColumnMapping | null
   /** Present only on a file created by "Create Diff Events" — see DiffInfo. */
   diffInfo?: DiffInfo
 }
@@ -262,6 +272,7 @@ export const useTimelineStore = create<TimelineState>((set) => ({
           frames: data.frames,
           behaviourLanes: data.behaviourLanes,
           trackingEvents: data.trackingEvents,
+          trackingMapping: data.trackingMapping,
         },
       },
     }))
@@ -285,6 +296,7 @@ export const useTimelineStore = create<TimelineState>((set) => ({
           frames: [],
           behaviourLanes: { [laneId]: events },
           trackingEvents: null,
+          trackingMapping: null,
           diffInfo,
         },
       },

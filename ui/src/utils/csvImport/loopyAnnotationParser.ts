@@ -18,9 +18,8 @@ export interface LoopyLaneSummary {
 
 /** A descriptive-only mapping — Loopy events are built directly from fixed column roles in
  * parseLoopyAnnotationCsv below, not through buildGenericAnnotationsFromTable, so this
- * exists purely so `columnMapping` in the store/UI stays non-null and consistent in shape
- * (e.g. IOPane's `columnMapping.tracking !== null` check correctly reads false). It is
- * never used to re-parse. */
+ * exists purely so `columnMapping` in the store/UI stays non-null and consistent in shape.
+ * It is never used to re-parse. */
 function loopyColumnMapping(): ColumnMapping {
   return {
     format: 'frames',
@@ -28,7 +27,6 @@ function loopyColumnMapping(): ColumnMapping {
     timeUnit: 'seconds',
     events: emptyEventsColumnMapping(),
     behaviour: { keyColumn: 'Value', categoricalColumns: [...LOOPY_CATEGORICAL_FIELDS], numericalColumns: [] },
-    tracking: null,
   }
 }
 
@@ -110,6 +108,7 @@ export function parseLoopyAnnotationCsv(text: string): ParsedGenericAnnotations 
     rawHeaders: headers,
     rawRows: rows,
     mapping: loopyColumnMapping(),
+    trackingMapping: null,
   }
 }
 

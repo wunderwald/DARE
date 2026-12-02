@@ -1,22 +1,27 @@
 import { create } from 'zustand'
-import type { EventLane } from './eventDetailsStore'
+import type { EventDetailsSelection } from './eventDetailsStore'
 
 /**
- * Which loaded file's data feeds the bounding-box overlay in VideoPane, and which of
- * that file's categories shows up in the hover card — set from the Files section of the
- * I/O pane (VideoPane itself just reads this, it no longer owns the toggle). At most one
- * file can be the source at a time, hence a single id rather than a set.
+ * Which loaded tracking file feeds the bounding-box overlay in VideoPane, and what the
+ * box's hover card shows — set from the Files section of the I/O pane (VideoPane itself
+ * just reads this). At most one tracking file can be the source at a time, hence a single
+ * id rather than a set.
+ *
+ * Tracking and behaviour data always come from separate files, so the hover card's
+ * behaviour option names its own (file, lane) pair rather than reusing the tracking file.
  */
 interface BoundingBoxState {
   sourceFileId: string | null
-  lane: EventLane
+  /** null: the source tracking file's own tracking event/metadata. Otherwise the event at
+   * the current time in this behaviour file's lane. */
+  cardSource: EventDetailsSelection | null
   setSource: (fileId: string | null) => void
-  setLane: (lane: EventLane) => void
+  setCardSource: (cardSource: EventDetailsSelection | null) => void
 }
 
 export const useBoundingBoxStore = create<BoundingBoxState>((set) => ({
   sourceFileId: null,
-  lane: 'tracking',
+  cardSource: null,
   setSource: (fileId) => set({ sourceFileId: fileId }),
-  setLane: (lane) => set({ lane }),
+  setCardSource: (cardSource) => set({ cardSource }),
 }))

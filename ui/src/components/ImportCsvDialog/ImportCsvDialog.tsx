@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
 import type { PendingImportFile } from '../../store/importDialogStore'
-import type { ColumnMapping, ImportFormat, ProvenanceTag, TimeUnit, TrackingColumnMapping } from '../../types/annotation'
+import type { ColumnMapping, ImportFormat, ProvenanceTag, TimeUnit } from '../../types/annotation'
 import { emptyColumnMapping, missingMappingColumns } from '../../utils/csvImport/columnMapping'
 import { importCsv } from '../../utils/csvImport/loadCsv'
 import { DEFAULT_BEHAVIOUR_LANE_ID, parseGenericAnnotationCsv } from '../../utils/csvImport/genericAnnotationParser'
@@ -60,11 +60,9 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
   }
 
   // Switching format resets the mapping to a blank one for that format — frames- and
-  // events-only fields (time column vs. start/end/duration, tracking) don't carry over
+  // events-only fields (time column vs. start/end/duration) don't carry over
   // meaningfully across the switch, so starting clean avoids stale half-applied state.
   const setFormat = (format: ImportFormat) => setMapping(emptyColumnMapping(format))
-
-  const tracking = mapping.tracking
 
   const setTimeColumn = (value: string) => setMapping((m) => ({ ...m, timeColumn: value }))
   const setTimeUnit = (value: TimeUnit) => setMapping((m) => ({ ...m, timeUnit: value }))
@@ -81,39 +79,9 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
   const removeBehaviourNumerical = (c: string) =>
     setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, numericalColumns: m.behaviour.numericalColumns.filter((x) => x !== c) } }))
 
-  const setTrackingEnabled = (enabled: boolean) =>
-    setMapping((m) => ({
-      ...m,
-      tracking: enabled
-        ? (m.tracking ?? ({ keyColumn: '', bboxColumns: ['', '', '', ''], categoricalColumns: [], numericalColumns: [] } as TrackingColumnMapping))
-        : null,
-    }))
-  const setTrackingKey = (value: string) => setMapping((m) => (m.tracking ? { ...m, tracking: { ...m.tracking, keyColumn: value } } : m))
-  const setTrackingCoord = (index: 0 | 1 | 2 | 3, value: string) =>
-    setMapping((m) => {
-      if (!m.tracking) return m
-      const bboxColumns = [...m.tracking.bboxColumns] as [string, string, string, string]
-      bboxColumns[index] = value
-      return { ...m, tracking: { ...m.tracking, bboxColumns } }
-    })
-  const addTrackingCategorical = (c: string) =>
-    setMapping((m) => (m.tracking ? { ...m, tracking: { ...m.tracking, categoricalColumns: [...m.tracking.categoricalColumns, c] } } : m))
-  const removeTrackingCategorical = (c: string) =>
-    setMapping((m) =>
-      m.tracking ? { ...m, tracking: { ...m.tracking, categoricalColumns: m.tracking.categoricalColumns.filter((x) => x !== c) } } : m,
-    )
-  const addTrackingNumerical = (c: string) =>
-    setMapping((m) => (m.tracking ? { ...m, tracking: { ...m.tracking, numericalColumns: [...m.tracking.numericalColumns, c] } } : m))
-  const removeTrackingNumerical = (c: string) =>
-    setMapping((m) =>
-      m.tracking ? { ...m, tracking: { ...m.tracking, numericalColumns: m.tracking.numericalColumns.filter((x) => x !== c) } } : m,
-    )
-
   // Options offered to each tag list: every header except the time column and whichever
-  // columns are already doing structural duty (this lane's own key, tracking's own
-  // coordinates) or already tagged on the OTHER list for the SAME lane — a column can't be
-  // both categorical and numerical for one lane, but the same header can still be metadata
-  // for both lanes at once (e.g. the legacy schema's unusable/unclear/is_test columns).
+  // columns are already doing structural duty (the key) or already tagged on the OTHER
+  // list — a column can't be both categorical and numerical.
   // 'events' format has no numerical metadata (see the Behaviour section below) and no time
   // column of its own — start/end/duration take that structural role instead.
   const behaviourCategoricalOptions =
@@ -123,13 +91,6 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
         )
       : headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.numericalColumns.includes(h))
   const behaviourNumericalOptions = headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.categoricalColumns.includes(h))
-  const trackingCategoricalOptions = tracking
-    ? headers.filter((h) => h !== mapping.timeColumn && h !== tracking.keyColumn && !tracking.bboxColumns.includes(h) && !tracking.numericalColumns.includes(h))
-    : []
-  const trackingNumericalOptions = tracking
-    ? headers.filter((h) => h !== mapping.timeColumn && h !== tracking.keyColumn && !tracking.bboxColumns.includes(h) && !tracking.categoricalColumns.includes(h))
-    : []
-
   // Columns the current mapping references (a preset's or hand-picked) that this file's
   // header row doesn't actually have — e.g. a preset built for a different file. Drives the
   // red highlighting on every dropdown/tag below and gates Import until they're all fixed.
@@ -163,7 +124,7 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
       ? mapping.events.startColumn !== '' &&
         (mapping.events.endColumn !== '' || mapping.events.durationColumn !== '') &&
         mapping.behaviour.keyColumn !== ''
-      : mapping.timeColumn !== '' && mapping.behaviour.keyColumn !== '' && (!tracking || (tracking.keyColumn !== '' && tracking.bboxColumns.every((c) => c !== '')))
+      : mapping.timeColumn !== '' && mapping.behaviour.keyColumn !== ''
   const canImport = fieldsComplete && missingColumns.length === 0 && parsed !== null
 
   const handleConfirm = () => {
@@ -302,60 +263,6 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
               />
             )}
           </section>
-
-          {mapping.format !== 'events' && (
-            <section className="import-dialog__section">
-              <h3 className="import-dialog__section-title">Tracking</h3>
-              <label className="import-dialog__checkbox-row">
-                <input type="checkbox" checked={tracking !== null} onChange={(e) => setTrackingEnabled(e.target.checked)} />
-                This file has tracking data
-              </label>
-
-              {tracking && (
-                <>
-                  <div className="import-dialog__field-row">
-                    <label>Key column</label>
-                    <ColumnSelect headers={headers} value={tracking.keyColumn} onChange={setTrackingKey} isMissing={isMissing} />
-                  </div>
-
-                  <div className="import-dialog__field-row">
-                    <label>Coordinates (x0, y0, x1, y1)</label>
-                    <div className="import-dialog__coords">
-                      {([0, 1, 2, 3] as const).map((index) => (
-                        <ColumnSelect
-                          key={index}
-                          headers={headers}
-                          value={tracking.bboxColumns[index]}
-                          onChange={(value) => setTrackingCoord(index, value)}
-                          isMissing={isMissing}
-                          placeholder="…"
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  <TagList
-                    label="Categorical metadata"
-                    help={CATEGORICAL_HELP}
-                    tags={tracking.categoricalColumns}
-                    options={trackingCategoricalOptions}
-                    isMissing={isMissing}
-                    onAdd={addTrackingCategorical}
-                    onRemove={removeTrackingCategorical}
-                  />
-                  <TagList
-                    label="Numerical metadata"
-                    help={NUMERICAL_HELP}
-                    tags={tracking.numericalColumns}
-                    options={trackingNumericalOptions}
-                    isMissing={isMissing}
-                    onAdd={addTrackingNumerical}
-                    onRemove={removeTrackingNumerical}
-                  />
-                </>
-              )}
-            </section>
-          )}
 
           <div className="import-dialog__summary">
             <div className="import-dialog__summary-row">

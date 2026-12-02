@@ -292,7 +292,7 @@ function LaneDetails({
   const duration = videoDuration > 0 ? videoDuration : csvExtent
 
   const numericalColumns =
-    (lane === 'tracking' ? file.columnMapping.tracking?.numericalColumns : file.columnMapping.behaviour.numericalColumns) ?? []
+    (lane === 'tracking' ? file.trackingMapping?.numericalColumns : file.columnMapping.behaviour.numericalColumns) ?? []
 
   const handleStartEditingRange = () => {
     setStartInput(formatTime(event.start))

@@ -86,6 +86,7 @@ function ImportSolomonDialogContent({ pendingFile }: { pendingFile: PendingImpor
       rawHeaders: headers,
       rawRows: rows,
       mapping: solomonColumnMapping(),
+      trackingMapping: null,
     }
   }, [hasTimeColumn, subjectFrames, columnEventsBySubject, selectedSubject, selectedColumnList, headers, rows])
 

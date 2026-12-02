@@ -9,23 +9,28 @@ export interface LaneColumnMapping {
   numericalColumns: string[]
 }
 
-export interface TrackingColumnMapping extends LaneColumnMapping {
-  /** x0, y0, x1, y1 header names, in that order. */
-  bboxColumns: [string, string, string, string]
-  /** An extra "no detection this frame" convention beyond a blank cell — the legacy
-   * standard mapping sets this to '-1' to reproduce the original pipeline's sentinel
-   * exactly; mappings built from the import dialog leave it unset (blank-cell-only). */
-  noDetectionSentinel?: string
-}
-
 /** How to interpret the raw text in the time column. 'frames' needs the video's frame rate
  * to convert to seconds — see parseTimeValue in utils/csvImport/timeConversion.ts. */
 export type TimeUnit = 'seconds' | 'milliseconds' | 'timecode' | 'frames'
 
+/** Column roles of a tracking file — always its own file, separate from any behaviour/event
+ * data (see utils/csvImport/trackingAnnotationParser.ts). One row per sampled frame, one
+ * bounding box per row. Every row with a non-blank key belongs to a tracking event,
+ * including rows with no bounding box (e.g. `state` = "absent"), so stretches without a
+ * visible box still show up as events of their own. */
+export interface TrackingColumnMapping extends LaneColumnMapping {
+  timeColumn: string
+  timeUnit: TimeUnit
+  /** x0, y0, x1, y1 header names, in that order. */
+  bboxColumns: [string, string, string, string]
+  /** An extra "no detection this frame" convention beyond a blank cell — e.g. '-1', the
+   * AI pipeline's sentinel for "no box". Unset means blank-cell-only. */
+  noDetectionSentinel?: string
+}
+
 /** 'frames': one row per video frame/timestamp, contiguous same-key rows grouped into
  * events (the original importer). 'events': one row per event already — start/end (or
- * start/duration) read directly off that row, no grouping involved. Never carries tracking
- * data, since there's no per-frame row to hang a bounding box off of. */
+ * start/duration) read directly off that row, no grouping involved. */
 export type ImportFormat = 'frames' | 'events'
 
 export interface EventsColumnMapping {
@@ -43,8 +48,6 @@ export interface ColumnMapping {
   /** 'events' format only. */
   events: EventsColumnMapping
   behaviour: LaneColumnMapping
-  /** null means the file declared it has no tracking data — always null for 'events'. */
-  tracking: TrackingColumnMapping | null
 }
 
 export interface LaneFrameMetadata {
@@ -59,11 +62,11 @@ export interface LaneFrameMetadata {
  * row `rawRows[i]` stored alongside it in the store (see exportAnnotations.ts, which
  * depends on this for raw-passthrough export).
  *
- * Invariant: `tracking` is non-null on EVERY frame when the file's ColumnMapping.tracking
- * is non-null (the file has a tracking lane), and null on EVERY frame when it's null (the
- * file has none) — never null on some frames and present on others within one file.
- * Per-frame "no detection" is signaled by `tracking.bbox === null`, not by `tracking`
- * itself being null.
+ * Invariant: `tracking` is non-null on EVERY frame of a tracking file (tags.format
+ * 'tracking', see trackingAnnotationParser.ts) and null on EVERY frame of any other file —
+ * tracking and behaviour data never share a file. A tracking file's frames carry an empty
+ * `behaviour` ({ key: null, ... }). Per-frame "no detection" is signaled by
+ * `tracking.bbox === null`, not by `tracking` itself being null.
  */
 export interface GenericFrame {
   frameIdx: number
@@ -107,7 +110,7 @@ export interface GenericEvent {
   diffResolved?: boolean
 }
 
-export type ImportFormatTag = 'csv' | 'loopy' | 'solomon' | 'diff'
+export type ImportFormatTag = 'csv' | 'loopy' | 'solomon' | 'tracking' | 'diff'
 export type ProvenanceTag = 'human-made' | 'ai-generated'
 
 export interface FileTags {

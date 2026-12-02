@@ -64,10 +64,9 @@ export function VideoPane() {
   const scrubberRef = useRef<HTMLDivElement>(null)
   const isScrubbing = useRef(false)
 
-  // Owned by the I/O pane's Files section now — VideoPane just reads which file (if any)
-  // is the active bounding-box source and which of its categories to show.
+  // Owned by the I/O pane's Files section now — VideoPane just reads whether a tracking
+  // file is the active bounding-box source (the overlay reads the rest from the store).
   const showBoundingBoxes = useBoundingBoxStore((state) => state.sourceFileId !== null)
-  const boundingBoxLane = useBoundingBoxStore((state) => state.lane)
 
   const videoUrl = usePlaybackStore((state) => state.videoUrl)
   const isPlaying = usePlaybackStore((state) => state.isPlaying)
@@ -200,7 +199,6 @@ export function VideoPane() {
           videoRef={videoRef}
           stageRef={stageRef}
           show={showBoundingBoxes}
-          lane={boundingBoxLane}
           videoUrl={videoUrl}
         />
       </div>

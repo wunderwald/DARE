@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { SVGProps } from 'react'
-import { DIFF_LANE_PREFIX, useTimelineStore } from '../../store/timelineStore'
+import { DIFF_LANE_PREFIX, isTrackingFile, useTimelineStore } from '../../store/timelineStore'
 import type { DiffInfo, DiffSourceDescriptor } from '../../store/timelineStore'
 import { buildDiffEvents, commonCategoricalFields } from '../../utils/diff/computeDiff'
 import type { DiffSourceSelection } from '../../utils/diff/computeDiff'
@@ -160,6 +160,8 @@ export function DiffSourcePane() {
   }
 
   const diffFileIds = fileOrder.filter((id) => filesById[id].diffInfo !== undefined)
+  // Tracking files have no behaviour lanes, so there's nothing in them to diff.
+  const sourceFileIds = fileOrder.filter((id) => !isTrackingFile(filesById[id]))
 
   return (
     <div className="diff-source-pane">
@@ -185,7 +187,7 @@ export function DiffSourcePane() {
                     <option value="" disabled>
                       Select file…
                     </option>
-                    {fileOrder.map((fileId) => (
+                    {sourceFileIds.map((fileId) => (
                       <option key={fileId} value={fileId}>
                         {filesById[fileId].csvFileName}
                       </option>

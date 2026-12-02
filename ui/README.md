@@ -28,9 +28,9 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
   - Playback through the HTML `<video>` element.
   - Buttons and keyboard shortcuts for play/pause (`Space`), ±1 frame (`←`/`→`), and
     ±10s (`Shift`+`←`/`→`).
-  - Bounding box overlay showing object-tracking boxes and metadata on hover/click,
-    with a dropdown to pick which data category (e.g. tracking or behaviour) feeds
-    the overlay.
+  - Bounding box overlay showing object-tracking boxes from a loaded tracking file,
+    with metadata on hover/click and a dropdown to pick what the hover card shows
+    (the tracking data, or any loaded behaviour file and category).
 - **Timeline** and **Data Sheet** (non-singleton, read-write / read-only)
   - File picker to load event data from CSV.
   - Events visualised in lanes (Timeline) or columns (Data Sheet).
@@ -53,8 +53,8 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
   - Free-text notes stored per layout, included in layout JSON import/export and
     `localStorage` persistence. Never affects exported annotation data.
 - **I/O** (singleton)
-  - Centralised file management: load/unload annotation files, manage tracking data
-    and bounding-box visibility, and trigger export.
+  - Centralised file management: load/unload annotation and tracking files, choose
+    the bounding-box source, and trigger export.
 - **Diff Source**, **Diff Resolver**, **Diff Merge** (non-singleton, read-write) —
   see [Diff workflow](#diff-workflow) below.
 
@@ -71,15 +71,18 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
 
 - A generalised data model supports annotation data loaded from the AI-generated CSV
   format, Solomon Coder, and Loopy.
-- A generic CSV importer uses a preset system — the current AI-CSV layout is one
-  preset, and the importer can be adapted to future formats by adding presets.
+- A generic CSV importer for behaviour/event data uses a preset system ("DARE AI
+  Frames", "DARE AI Events"), and can be adapted to future formats by adding presets.
+- Tracking data (bounding boxes) is always imported from its own file through the
+  tracking importer ("Open Tracking CSV…"), with presets for the AI pipeline's
+  `*_boxes.csv` files ("DARE AI Boxes") and the tracking columns of legacy combined
+  files ("DARE AI Frames (tracking)"). A tracking file becomes its own loaded file with
+  one Tracking category. Consecutive rows with the same key (e.g. `state`) become one
+  tracking event, including stretches without a box (e.g. `absent`).
 - Solomon Coder and Loopy each have their own importer with a dedicated import
   configuration dialogue.
-- Events fall into categories (e.g. Behaviour, Tracking), extensible to more; tracking
-  events are grouped by confidence (and flags like `is_test`/`unusable`), behaviour
-  events are coloured by analysis class.
-- Bounding boxes are shown as a toggleable overlay on the video, coloured by
-  confidence, with event data on hover/click.
+- Bounding boxes are shown as a toggleable overlay on the video, with event data on
+  hover/click.
 
 ### Event editing and validation
 
@@ -150,7 +153,7 @@ DARE/
         ├── panes/              # Pane registry + layout persistence (single source of truth for pane types)
         ├── store/              # Zustand stores: timeline data, playback, diff/resolver/export state
         ├── utils/
-        │   ├── csvImport/      # Generic + Solomon/Loopy importers, column mapping, time conversion
+        │   ├── csvImport/      # Generic, tracking, Solomon and Loopy importers, column mapping, time conversion
         │   └── diff/           # Diff computation and resolve-merge logic
         ├── types/              # Shared TypeScript types (annotation data model)
         ├── hooks/              # Cross-cutting hooks (transport shortcuts, audio decoding, dev test data)

@@ -3,6 +3,7 @@ import { DockviewLayout } from './components/DockviewLayout/DockviewLayout'
 import { TitleBar } from './components/TitleBar/TitleBar'
 import { ImportCsvDialog } from './components/ImportCsvDialog/ImportCsvDialog'
 import { ImportSolomonDialog } from './components/ImportCsvDialog/ImportSolomonDialog'
+import { ImportTrackingDialog } from './components/ImportCsvDialog/ImportTrackingDialog'
 import { ImportLoopyDialog } from './components/ImportLoopyDialog/ImportLoopyDialog'
 import { ExportJsonDialog } from './components/ExportJsonDialog/ExportJsonDialog'
 import { useTransportShortcuts } from './hooks/useTransportShortcuts'
@@ -23,6 +24,7 @@ function App() {
       <ImportCsvDialog />
       <ImportSolomonDialog />
       <ImportLoopyDialog />
+      <ImportTrackingDialog />
       <ExportJsonDialog />
     </div>
   )
