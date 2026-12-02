@@ -7,6 +7,7 @@ import { useBoundingBoxStore } from '../../store/boundingBoxStore'
 import { findActiveEvent, findFrameIndexAtTime, frameDurationOf } from '../../store/timelineSelectors'
 import { computeTypicalStep } from '../../utils/csvImport/genericAnnotationParser'
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
+import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
 import './BoundingBoxOverlay.css'
 
 interface Rect {
@@ -213,11 +214,11 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
                 </span>
               </div>
               {Object.entries(frame.tracking?.categorical ?? {})
-                .filter(([, value]) => value !== '')
+                .filter(([, value]) => !isEmptyCategoricalValue(value))
                 .map(([column, value]) => (
                   <div className="bbox-overlay__card-field" key={column}>
                     <span>{column}</span>
-                    <span>{value}</span>
+                    <span>{formatCategoricalValue(value)}</span>
                   </div>
                 ))}
               {Object.entries(frame.tracking?.numerical ?? {}).map(([column, value]) => (
@@ -245,11 +246,11 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
                 </span>
               </div>
               {Object.entries(behaviourEvent.categorical)
-                .filter(([, value]) => value !== '')
+                .filter(([, value]) => !isEmptyCategoricalValue(value))
                 .map(([column, value]) => (
                   <div className="bbox-overlay__card-field" key={column}>
                     <span>{column}</span>
-                    <span>{value}</span>
+                    <span>{formatCategoricalValue(value)}</span>
                   </div>
                 ))}
             </>

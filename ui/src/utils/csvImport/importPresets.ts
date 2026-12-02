@@ -3,6 +3,7 @@ import {
   boxesTrackingColumnMapping,
   eventsStandardColumnMapping,
   legacyStandardColumnMapping,
+  stepsStandardColumnMapping,
   legacyTrackingColumnMapping,
   missingMappingColumns,
   missingTrackingMappingColumns,
@@ -22,6 +23,7 @@ export interface TrackingImportPreset {
 export const FACTORY_PRESETS: ImportPreset[] = [
   { name: 'DARE AI Frames', mapping: legacyStandardColumnMapping() },
   { name: 'DARE AI Events', mapping: eventsStandardColumnMapping() },
+  { name: 'DARE AI Steps', mapping: stepsStandardColumnMapping() },
 ]
 
 /** Built-in presets offered in the tracking import dialog. Order matters for auto-matching

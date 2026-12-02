@@ -1,5 +1,6 @@
 import type { DiffOpinion, GenericEvent } from '../../types/annotation'
 import type { LoadedFile } from '../../store/timelineStore'
+import { categoricalValueKey, splittingColumns } from '../categoricalValue'
 
 /** One (file, category) pair picked as a row in the Diff Source pane — `category` is a
  * behaviour lane id (see `LoadedFile.behaviourLanes`), never 'tracking'. */
@@ -8,8 +9,9 @@ export interface DiffSourceSelection {
   category: string
 }
 
-/** The categorical fields common to every selected source's column mapping — what the Diff
- * Source pane's "compared fields" checklist offers beyond the always-compared name/duration. */
+/** The categorical fields (plain and list) common to every selected source's column
+ * mapping — what the Diff Source pane's "compared fields" checklist offers beyond the
+ * always-compared name/duration. */
 export function commonCategoricalFields(
   selections: DiffSourceSelection[],
   filesById: Record<string, LoadedFile>,
@@ -17,7 +19,7 @@ export function commonCategoricalFields(
   if (selections.length === 0) return []
   const [first, ...rest] = selections.map((selection) => {
     const file = filesById[selection.fileId]
-    return new Set(file?.columnMapping.behaviour.categoricalColumns ?? [])
+    return new Set(file ? splittingColumns(file.columnMapping.behaviour) : [])
   })
   return [...first].filter((field) => rest.every((fields) => fields.has(field)))
 }
@@ -174,11 +176,14 @@ export function buildDiffEvents(options: BuildDiffOptions): GenericEvent[] {
       }
 
       for (const field of selectedFields) {
-        const values = participants.map((p) => p.event.categorical[field] ?? '')
+        // List values compare (and become opinions) as their joined text, e.g.
+        // "feral;kin;yolo" — see DiffResolverPane's commit, which splits a resolved list
+        // value back into items.
+        const values = participants.map((p) => categoricalValueKey(p.event.categorical[field]))
         if (new Set(values).size > 1) {
           reasons.push(field)
-          for (const p of participants) {
-            opinions.push(toOpinion(field, p.role, p.selection, p.event.categorical[field] ?? '', p.event, filesById))
+          for (const [i, p] of participants.entries()) {
+            opinions.push(toOpinion(field, p.role, p.selection, values[i], p.event, filesById))
           }
         }
       }

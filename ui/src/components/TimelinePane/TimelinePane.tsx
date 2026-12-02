@@ -10,6 +10,7 @@ import type { EventLane } from '../../store/eventDetailsStore'
 import { buildKeyColorMap, keyColor, laneHue } from './eventColors'
 import { laneDisplayLabel } from './laneLabels'
 import { assignEventStackRows, stackDepthOf } from '../../utils/eventStacking'
+import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
 import './TimelinePane.css'
 
 // Must match the CSS's previous fixed .timeline-pane__track/.timeline-pane__lane-label
@@ -46,8 +47,8 @@ function formatTick(seconds: number): string {
 function eventTooltip(event: GenericEvent): string {
   const range = `${formatTick(event.start)}–${formatTick(event.end)}`
   const metadata = Object.entries(event.categorical)
-    .filter(([, value]) => value !== '')
-    .map(([column, value]) => `${column}: ${value}`)
+    .filter(([, value]) => !isEmptyCategoricalValue(value))
+    .map(([column, value]) => `${column}: ${formatCategoricalValue(value)}`)
     .join(', ')
   return `${event.key}  ${range}${metadata ? `  (${metadata})` : ''}`
 }

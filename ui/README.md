@@ -72,7 +72,13 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
 - A generalised data model supports annotation data loaded from the AI-generated CSV
   format, Solomon Coder, and Loopy.
 - A generic CSV importer for behaviour/event data uses a preset system ("DARE AI
-  Frames", "DARE AI Events"), and can be adapted to future formats by adding presets.
+  Frames", "DARE AI Events", "DARE AI Steps"), and can be adapted to future formats by
+  adding presets. "DARE AI Steps" merges the fixed-length steps of `*_steps.csv` files
+  into events.
+- Metadata columns are categorical (constant within an event, a change splits it),
+  list (semicolon-separated values like `sources` = `feral;kin;yolo`, stored and exported
+  as arrays; a change in the list splits the event) or numerical (varies within an event,
+  plotted over time).
 - Tracking data (bounding boxes) is always imported from its own file through the
   tracking importer ("Open Tracking CSV…"), with presets for the AI pipeline's
   `*_boxes.csv` files ("DARE AI Boxes") and the tracking columns of legacy combined

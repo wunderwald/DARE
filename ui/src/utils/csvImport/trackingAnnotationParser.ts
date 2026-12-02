@@ -3,7 +3,9 @@ import { parseCsvTable } from './csvTable'
 import { emptyColumnMapping } from './columnMapping'
 import { parseTimeValue } from './timeConversion'
 import type { ParsedGenericAnnotations } from './genericAnnotationParser'
+import { splittingColumns } from '../categoricalValue'
 import {
+  buildCategoricalReader,
   buildColumnIndex,
   computeTypicalStep,
   groupContiguousFrames,
@@ -17,7 +19,7 @@ function buildTrackingFrames(headers: string[], rows: string[][], mapping: Track
   const timeIdx = requireColumnIndex(index, mapping.timeColumn)
   const keyIdx = requireColumnIndex(index, mapping.keyColumn)
   const bboxIdx = mapping.bboxColumns.map((c) => requireColumnIndex(index, c)) as [number, number, number, number]
-  const catIdx = mapping.categoricalColumns.map((c) => requireColumnIndex(index, c))
+  const readCategorical = buildCategoricalReader(index, mapping)
   const numIdx = mapping.numericalColumns.map((c) => requireColumnIndex(index, c))
 
   return rows.map((cells, i) => {
@@ -29,10 +31,7 @@ function buildTrackingFrames(headers: string[], rows: string[][], mapping: Track
       ? null
       : [Number(x0Raw), Number(cell(bboxIdx[1])), Number(cell(bboxIdx[2])), Number(cell(bboxIdx[3]))]
 
-    const categorical: Record<string, string> = {}
-    mapping.categoricalColumns.forEach((name, j) => {
-      categorical[name] = cell(catIdx[j])
-    })
+    const categorical = readCategorical(cells)
     const numerical: Record<string, number | null> = {}
     mapping.numericalColumns.forEach((name, j) => {
       numerical[name] = parseNumber(cell(numIdx[j]))
@@ -65,7 +64,7 @@ export function parseTrackingCsv(text: string, mapping: TrackingColumnMapping, f
   const groups = groupContiguousFrames(
     frames,
     typicalStep,
-    mapping.categoricalColumns,
+    splittingColumns(mapping),
     (frame) => frame.tracking !== null && frame.tracking.key !== '',
     (frame) => frame.tracking!.key,
     (frame) => frame.tracking!.categorical,

@@ -1,4 +1,5 @@
-import type { ColumnMapping, GenericEvent, GenericFrame, LaneColumnMapping, TrackingColumnMapping } from '../../types/annotation'
+import type { CategoricalValue, ColumnMapping, GenericEvent, GenericFrame, LaneColumnMapping, TrackingColumnMapping } from '../../types/annotation'
+import { categoricalValueKey, parseListCell, splittingColumns } from '../categoricalValue'
 import { parseCsvTable } from './csvTable'
 import { parseTimeValue } from './timeConversion'
 
@@ -43,20 +44,34 @@ export function parseNumber(raw: string): number | null {
   return value === '' ? null : Number(value)
 }
 
+/** Reads one row's categorical metadata for a lane: plain categorical columns as trimmed
+ * text, list columns (LaneColumnMapping.listColumns) as their parsed item arrays. Column
+ * indices are resolved once up front — call the returned function once per row. */
+export function buildCategoricalReader(
+  index: Map<string, number>,
+  mapping: LaneColumnMapping,
+): (cells: string[]) => Record<string, CategoricalValue> {
+  const plain = mapping.categoricalColumns.map((name) => [name, requireColumnIndex(index, name)] as const)
+  const lists = (mapping.listColumns ?? []).map((name) => [name, requireColumnIndex(index, name)] as const)
+  return (cells) => {
+    const categorical: Record<string, CategoricalValue> = {}
+    for (const [name, idx] of plain) categorical[name] = (cells[idx] ?? '').trim()
+    for (const [name, idx] of lists) categorical[name] = parseListCell(cells[idx] ?? '')
+    return categorical
+  }
+}
+
 function buildFrames(headers: string[], rows: string[][], mapping: ColumnMapping, frameRate: number): GenericFrame[] {
   const index = buildColumnIndex(headers)
   const timeIdx = requireColumnIndex(index, mapping.timeColumn)
   const behaviourKeyIdx = requireColumnIndex(index, mapping.behaviour.keyColumn)
-  const behaviourCatIdx = mapping.behaviour.categoricalColumns.map((c) => requireColumnIndex(index, c))
+  const readCategorical = buildCategoricalReader(index, mapping.behaviour)
   const behaviourNumIdx = mapping.behaviour.numericalColumns.map((c) => requireColumnIndex(index, c))
 
   return rows.map((cells, i) => {
     const cell = (idx: number) => cells[idx] ?? ''
 
-    const behaviourCategorical: Record<string, string> = {}
-    mapping.behaviour.categoricalColumns.forEach((name, j) => {
-      behaviourCategorical[name] = cell(behaviourCatIdx[j]).trim()
-    })
+    const behaviourCategorical = readCategorical(cells)
     const behaviourNumerical: Record<string, number | null> = {}
     mapping.behaviour.numericalColumns.forEach((name, j) => {
       behaviourNumerical[name] = parseNumber(cell(behaviourNumIdx[j]))
@@ -95,7 +110,7 @@ export interface FrameGroup {
   start: number
   end: number
   key: string
-  categorical: Record<string, string>
+  categorical: Record<string, CategoricalValue>
 }
 
 /**
@@ -112,11 +127,11 @@ export function groupContiguousFrames(
   categoricalColumns: string[],
   presentOf: (frame: GenericFrame) => boolean,
   keyValueOf: (frame: GenericFrame) => string,
-  categoricalOf: (frame: GenericFrame) => Record<string, string>,
+  categoricalOf: (frame: GenericFrame) => Record<string, CategoricalValue>,
 ): FrameGroup[] {
   const groupKeyString = (frame: GenericFrame): string => {
     const categorical = categoricalOf(frame)
-    return [keyValueOf(frame), ...categoricalColumns.map((column) => categorical[column])].join('\u0001')
+    return [keyValueOf(frame), ...categoricalColumns.map((column) => categoricalValueKey(categorical[column]))].join('\u0001')
   }
 
   const groups: FrameGroup[] = []
@@ -175,7 +190,7 @@ function buildBehaviourEvents(frames: GenericFrame[], mapping: LaneColumnMapping
   const groups = groupContiguousFrames(
     frames,
     typicalStep,
-    mapping.categoricalColumns,
+    splittingColumns(mapping),
     (frame) => frame.behaviour.key !== null,
     (frame) => frame.behaviour.key!,
     (frame) => frame.behaviour.categorical,
@@ -236,7 +251,7 @@ function buildEventsFromTable(headers: string[], rows: string[][], mapping: Colu
   const endIdx = mapping.events.endColumn !== '' ? requireColumnIndex(index, mapping.events.endColumn) : null
   const durationIdx = mapping.events.durationColumn !== '' ? requireColumnIndex(index, mapping.events.durationColumn) : null
   const keyIdx = requireColumnIndex(index, mapping.behaviour.keyColumn)
-  const catIdx = mapping.behaviour.categoricalColumns.map((c) => requireColumnIndex(index, c))
+  const readCategorical = buildCategoricalReader(index, mapping.behaviour)
 
   const events: GenericEvent[] = []
   for (const cells of rows) {
@@ -254,10 +269,7 @@ function buildEventsFromTable(headers: string[], rows: string[][], mapping: Colu
           ? start + parseTimeValue(durationRaw, mapping.timeUnit, frameRate)
           : start
 
-    const categorical: Record<string, string> = {}
-    mapping.behaviour.categoricalColumns.forEach((name, j) => {
-      categorical[name] = cell(catIdx[j]).trim()
-    })
+    const categorical = readCategorical(cells)
 
     events.push({
       id: crypto.randomUUID(),

@@ -12,6 +12,7 @@ import { TagList } from './TagList'
 import './ImportCsvDialog.css'
 
 const CATEGORICAL_HELP = 'Stays the same for a whole event. When its value changes, the event splits into two.'
+const LIST_HELP = 'Semicolon-separated lists, e.g. "feral;kin;yolo". Stays the same for a whole event. When the list changes, the event splits into two.'
 const NUMERICAL_HELP = 'Can change frame by frame within one event. Shown as a small graph over time, does not split events.'
 
 const TIME_UNIT_OPTIONS: { value: TimeUnit; label: string }[] = [
@@ -74,6 +75,10 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
     setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, categoricalColumns: [...m.behaviour.categoricalColumns, c] } }))
   const removeBehaviourCategorical = (c: string) =>
     setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, categoricalColumns: m.behaviour.categoricalColumns.filter((x) => x !== c) } }))
+  const addBehaviourList = (c: string) =>
+    setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, listColumns: [...(m.behaviour.listColumns ?? []), c] } }))
+  const removeBehaviourList = (c: string) =>
+    setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, listColumns: (m.behaviour.listColumns ?? []).filter((x) => x !== c) } }))
   const addBehaviourNumerical = (c: string) =>
     setMapping((m) => ({ ...m, behaviour: { ...m.behaviour, numericalColumns: [...m.behaviour.numericalColumns, c] } }))
   const removeBehaviourNumerical = (c: string) =>
@@ -81,16 +86,20 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
 
   // Options offered to each tag list: every header except the time column and whichever
   // columns are already doing structural duty (the key) or already tagged on the OTHER
-  // list — a column can't be both categorical and numerical.
+  // lists — a column can only be in one of categorical, list or numerical.
   // 'events' format has no numerical metadata (see the Behaviour section below) and no time
   // column of its own — start/end/duration take that structural role instead.
-  const behaviourCategoricalOptions =
+  const behaviourListColumns = mapping.behaviour.listColumns ?? []
+  const structuralColumns =
     mapping.format === 'events'
-      ? headers.filter(
-          (h) => h !== mapping.events.startColumn && h !== mapping.events.endColumn && h !== mapping.events.durationColumn && h !== mapping.behaviour.keyColumn,
-        )
-      : headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.numericalColumns.includes(h))
-  const behaviourNumericalOptions = headers.filter((h) => h !== mapping.timeColumn && h !== mapping.behaviour.keyColumn && !mapping.behaviour.categoricalColumns.includes(h))
+      ? [mapping.events.startColumn, mapping.events.endColumn, mapping.events.durationColumn, mapping.behaviour.keyColumn]
+      : [mapping.timeColumn, mapping.behaviour.keyColumn]
+  const optionsExcluding = (...taken: string[][]) =>
+    headers.filter((h) => !structuralColumns.includes(h) && !taken.some((columns) => columns.includes(h)))
+  const behaviourCategoricalOptions = optionsExcluding(behaviourListColumns, mapping.behaviour.numericalColumns)
+  const behaviourListOptions = optionsExcluding(mapping.behaviour.categoricalColumns, mapping.behaviour.numericalColumns)
+  const behaviourNumericalOptions = optionsExcluding(mapping.behaviour.categoricalColumns, behaviourListColumns)
+
   // Columns the current mapping references (a preset's or hand-picked) that this file's
   // header row doesn't actually have — e.g. a preset built for a different file. Drives the
   // red highlighting on every dropdown/tag below and gates Import until they're all fixed.
@@ -250,6 +259,15 @@ function ImportCsvDialogContent({ pendingFile }: { pendingFile: PendingImportFil
               isMissing={isMissing}
               onAdd={addBehaviourCategorical}
               onRemove={removeBehaviourCategorical}
+            />
+            <TagList
+              label="List metadata"
+              help={LIST_HELP}
+              tags={behaviourListColumns}
+              options={behaviourListOptions}
+              isMissing={isMissing}
+              onAdd={addBehaviourList}
+              onRemove={removeBehaviourList}
             />
             {mapping.format !== 'events' && (
               <TagList

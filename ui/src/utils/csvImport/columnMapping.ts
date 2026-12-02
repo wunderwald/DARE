@@ -8,8 +8,7 @@ export function emptyEventsColumnMapping(): EventsColumnMapping {
  * The behaviour column mapping matching the legacy standard schema (the old combined
  * behaviour + tracking CSVs) — exposed to the import dialog as the "DARE AI Frames" factory
  * preset (see importPresets.ts, whose `presetMatchesHeaders` is what decides whether to
- * auto-apply it for a given file), and used directly (bypassing the dialog) by
- * useDevTestData. Tracking columns in such a file are ignored here — they can be imported
+ * auto-apply it for a given file). Tracking columns in such a file are ignored here — they can be imported
  * separately through the tracking importer (see legacyTrackingColumnMapping below).
  *
  * `state`/`test_id`/`test_stratum` are classified as categorical here even though the
@@ -47,6 +46,28 @@ export function eventsStandardColumnMapping(): ColumnMapping {
       keyColumn: 'label',
       categoricalColumns: ['video_agrees', 'tag_agrees', 'bird_in_frame'],
       numericalColumns: [],
+    },
+  }
+}
+
+/** The column mapping for the AI pipeline's `*_steps.csv` files: one row per fixed-length
+ * step (start_s/end_s, 0.2 s apart), exposed as the "DARE AI Steps" factory preset. Read as
+ * 'frames' format on `start_s` so consecutive steps with the same label and metadata merge
+ * into one event — reading each row as its own event would give hundreds of 0.2 s events.
+ * `sources` is a list column ("feral;kin;yolo"), so a change in which models agree splits
+ * the event; `confidence` varies step by step, so it's numerical (plotted, never splits).
+ * `n_sources` is left out: it's just the length of `sources`. */
+export function stepsStandardColumnMapping(): ColumnMapping {
+  return {
+    format: 'frames',
+    timeColumn: 'start_s',
+    timeUnit: 'seconds',
+    events: emptyEventsColumnMapping(),
+    behaviour: {
+      keyColumn: 'label',
+      categoricalColumns: ['truth', 'acc_tag'],
+      listColumns: ['sources'],
+      numericalColumns: ['confidence'],
     },
   }
 }
@@ -118,6 +139,7 @@ export function mappingColumns(mapping: ColumnMapping): string[] {
       mapping.events.durationColumn,
       mapping.behaviour.keyColumn,
       ...mapping.behaviour.categoricalColumns,
+      ...(mapping.behaviour.listColumns ?? []),
     ].filter((column) => column !== '')
   }
 
@@ -125,6 +147,7 @@ export function mappingColumns(mapping: ColumnMapping): string[] {
     mapping.timeColumn,
     mapping.behaviour.keyColumn,
     ...mapping.behaviour.categoricalColumns,
+    ...(mapping.behaviour.listColumns ?? []),
     ...mapping.behaviour.numericalColumns,
   ].filter((column) => column !== '')
 }
@@ -136,6 +159,7 @@ export function trackingMappingColumns(mapping: TrackingColumnMapping): string[]
     mapping.keyColumn,
     ...mapping.bboxColumns,
     ...mapping.categoricalColumns,
+    ...(mapping.listColumns ?? []),
     ...mapping.numericalColumns,
   ].filter((column) => column !== '')
 }

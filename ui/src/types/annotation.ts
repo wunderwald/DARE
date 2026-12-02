@@ -6,8 +6,17 @@ export type { EventLane } from '../store/eventDetailsStore'
 export interface LaneColumnMapping {
   keyColumn: string
   categoricalColumns: string[]
+  /** Categorical columns whose cells are semicolon-separated lists (e.g. `sources` =
+   * "feral;kin;yolo") — stored as string arrays, and like any categorical column a change
+   * in the list splits the event. Kept apart from categoricalColumns (never in both).
+   * Optional: absent means none. */
+  listColumns?: string[]
   numericalColumns: string[]
 }
+
+/** One categorical value: plain text, or for a list column (see
+ * LaneColumnMapping.listColumns) the cell's trimmed, non-empty list items in file order. */
+export type CategoricalValue = string | string[]
 
 /** How to interpret the raw text in the time column. 'frames' needs the video's frame rate
  * to convert to seconds — see parseTimeValue in utils/csvImport/timeConversion.ts. */
@@ -51,7 +60,7 @@ export interface ColumnMapping {
 }
 
 export interface LaneFrameMetadata {
-  categorical: Record<string, string>
+  categorical: Record<string, CategoricalValue>
   numerical: Record<string, number | null>
 }
 
@@ -93,7 +102,7 @@ export interface GenericEvent {
   key: string
   /** Snapshot from the event's first frame — constant across the whole event by
    * definition (a change in any of these values is what causes a split). */
-  categorical: Record<string, string>
+  categorical: Record<string, CategoricalValue>
   edited: boolean
   valid: boolean | null
   validationNote: string
@@ -134,5 +143,5 @@ export interface DiffOpinion {
   /** The full underlying source event this opinion came from — lets Event Details show
    * what each source actually annotated, not just the one field being diffed. Null only
    * for a `missing` reason's absent-reference entries, where there's no event to show. */
-  sourceEvent: { key: string; start: number; end: number; categorical: Record<string, string> } | null
+  sourceEvent: { key: string; start: number; end: number; categorical: Record<string, CategoricalValue> } | null
 }

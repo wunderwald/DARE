@@ -11,6 +11,7 @@ import type { EventLane } from '../../store/eventDetailsStore'
 import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
+import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
 import './EventDetailsPane.css'
 
 const GRAPH_WINDOW_SIZE = 1000
@@ -323,11 +324,11 @@ function LaneDetails({
           {event.valid !== null && <Badge label="Validated" />}
         </div>
         {Object.entries(event.categorical)
-          .filter(([, value]) => value !== '')
+          .filter(([, value]) => !isEmptyCategoricalValue(value))
           .map(([column, value]) => (
             <div className="event-details__field" key={column}>
               <span className="event-details__label">{column}</span>
-              <span className="event-details__value">{value}</span>
+              <span className="event-details__value">{formatCategoricalValue(value)}</span>
             </div>
           ))}
         <div className="event-details__field">

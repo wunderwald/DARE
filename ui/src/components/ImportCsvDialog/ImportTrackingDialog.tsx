@@ -13,6 +13,7 @@ import './ImportCsvDialog.css'
 
 const KEY_HELP = 'Rows with the same value in a row become one tracking event, including rows without a bounding box (e.g. "absent").'
 const CATEGORICAL_HELP = 'Stays the same for a whole event. When its value changes, the event splits into two.'
+const LIST_HELP = 'Semicolon-separated lists, e.g. "feral;kin;yolo". Stays the same for a whole event. When the list changes, the event splits into two.'
 const NUMERICAL_HELP = 'Can change frame by frame within one event. Shown as a small graph over time, does not split events.'
 
 const TIME_UNIT_OPTIONS: { value: TimeUnit; label: string }[] = [
@@ -66,14 +67,19 @@ function ImportTrackingDialogContent({ pendingFile }: { pendingFile: PendingImpo
   const setSentinel = (value: string) => setMapping((m) => ({ ...m, noDetectionSentinel: value === '' ? undefined : value }))
   const addCategorical = (c: string) => setMapping((m) => ({ ...m, categoricalColumns: [...m.categoricalColumns, c] }))
   const removeCategorical = (c: string) => setMapping((m) => ({ ...m, categoricalColumns: m.categoricalColumns.filter((x) => x !== c) }))
+  const addList = (c: string) => setMapping((m) => ({ ...m, listColumns: [...(m.listColumns ?? []), c] }))
+  const removeList = (c: string) => setMapping((m) => ({ ...m, listColumns: (m.listColumns ?? []).filter((x) => x !== c) }))
   const addNumerical = (c: string) => setMapping((m) => ({ ...m, numericalColumns: [...m.numericalColumns, c] }))
   const removeNumerical = (c: string) => setMapping((m) => ({ ...m, numericalColumns: m.numericalColumns.filter((x) => x !== c) }))
 
   // Every header except those already doing structural duty (time, key, coordinates) or
-  // already tagged on the other list.
+  // already tagged on one of the other lists.
   const structural = new Set([mapping.timeColumn, mapping.keyColumn, ...mapping.bboxColumns])
-  const categoricalOptions = headers.filter((h) => !structural.has(h) && !mapping.numericalColumns.includes(h))
-  const numericalOptions = headers.filter((h) => !structural.has(h) && !mapping.categoricalColumns.includes(h))
+  const listColumns = mapping.listColumns ?? []
+  const optionsExcluding = (...taken: string[][]) => headers.filter((h) => !structural.has(h) && !taken.some((columns) => columns.includes(h)))
+  const categoricalOptions = optionsExcluding(listColumns, mapping.numericalColumns)
+  const listOptions = optionsExcluding(mapping.categoricalColumns, mapping.numericalColumns)
+  const numericalOptions = optionsExcluding(mapping.categoricalColumns, listColumns)
 
   const missingColumns = useMemo(() => missingTrackingMappingColumns(mapping, headers), [mapping, headers])
   const missingColumnSet = useMemo(() => new Set(missingColumns.map((c) => c.trim().toLowerCase())), [missingColumns])
@@ -206,6 +212,15 @@ function ImportTrackingDialogContent({ pendingFile }: { pendingFile: PendingImpo
               isMissing={isMissing}
               onAdd={addCategorical}
               onRemove={removeCategorical}
+            />
+            <TagList
+              label="List metadata"
+              help={LIST_HELP}
+              tags={listColumns}
+              options={listOptions}
+              isMissing={isMissing}
+              onAdd={addList}
+              onRemove={removeList}
             />
             <TagList
               label="Numerical metadata"

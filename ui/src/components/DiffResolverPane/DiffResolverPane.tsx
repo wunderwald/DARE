@@ -7,6 +7,7 @@ import { useDiffResolverStore } from '../../store/diffResolverStore'
 import type { DiffOpinion } from '../../types/annotation'
 import { laneDisplayLabel } from '../TimelinePane/laneLabels'
 import type { PaneParams } from '../PaneTab/PaneTab'
+import { parseListCell } from '../../utils/categoricalValue'
 import { scoreOptions } from './resolveScoring'
 import { buildSourceColorMap, sourceKey } from './resolverColors'
 import { computeTimelineWindow, DiffEventTimeline } from './DiffEventTimeline'
@@ -397,7 +398,10 @@ export function DiffResolverPane({ api }: IDockviewPanelProps<PaneParams>) {
 
     const resolvedCategorical = { ...baseOpinion.sourceEvent.categorical }
     for (const [reason, value] of Object.entries(resolvedFieldValues)) {
-      if (reason !== 'name') resolvedCategorical[reason] = value
+      if (reason === 'name') continue
+      // A list field's opinions are its joined text (see computeDiff.ts) — split it back
+      // into items so the resolved event keeps the same shape as its source events.
+      resolvedCategorical[reason] = Array.isArray(resolvedCategorical[reason]) ? parseListCell(value) : value
     }
 
     const resolveEvent: GenericEvent = {
