@@ -46,6 +46,21 @@ function Badge({ label, tone = 'default' }: { label: string; tone?: 'default' | 
   return <span className={`event-details__badge event-details__badge--${tone}`}>{label}</span>
 }
 
+/** The event nearest to `time`: one containing it, otherwise the one whose start or end is
+ * closest. Used to land on an uncertain event when switching to the "Uncertain" mode. */
+function findClosestEvent(events: GenericEvent[], time: number): GenericEvent | null {
+  let best: GenericEvent | null = null
+  let bestDistance = Infinity
+  for (const candidate of events) {
+    const distance = time < candidate.start ? candidate.start - time : time > candidate.end ? time - candidate.end : 0
+    if (distance < bestDistance) {
+      best = candidate
+      bestDistance = distance
+    }
+  }
+  return best
+}
+
 /** The event right before/after `referenceTime` by start time — `referenceTime` is the
  * active event's own start (not raw `currentTime`) whenever one is active, so Next/Previous
  * step to the adjacent event rather than back to the start of the one already showing. */
@@ -95,10 +110,9 @@ function EventNavButtons({
 }
 
 /** Review controls for UNCERTAIN events (confidence below the file's threshold, see
- * utils/uncertainty.ts): jump to the previous/next uncertain event that hasn't been reviewed
- * yet (no accept/reject verdict), with the review progress across all uncertain events as
- * label and bar. Validating the current event takes it out of the cycle, so "Next" always
- * leads to remaining work. Same seek-the-playhead pattern as EventNavButtons above. */
+ * utils/uncertainty.ts): jump to the previous/next uncertain event, reviewed or not, with
+ * the current position and the review progress (events with an accept/reject verdict) as
+ * label and bar. Same seek-the-playhead pattern as EventNavButtons above. */
 function UncertainNavButtons({
   uncertainEvents,
   currentTime,
@@ -112,16 +126,18 @@ function UncertainNavButtons({
 }) {
   const unreviewed = uncertainEvents.filter((candidate) => candidate.valid === null)
   const referenceTime = activeEvent?.start ?? currentTime
-  const previous = findAdjacentEvent(unreviewed, referenceTime, -1)
-  const next = findAdjacentEvent(unreviewed, referenceTime, 1)
+  // Every uncertain event, reviewed or not — the label and bar show the review progress.
+  const previous = findAdjacentEvent(uncertainEvents, referenceTime, -1)
+  const next = findAdjacentEvent(uncertainEvents, referenceTime, 1)
 
   const total = uncertainEvents.length
   const reviewed = total - unreviewed.length
   const progress = total > 0 ? (reviewed / total) * 100 : 100
-  const label =
-    total === 0
-      ? 'No uncertain events'
-      : `Uncertain event ${reviewed} of ${total}${reviewed === total ? ' ✓' : ''}`
+  // Position of the event at the playhead among ALL uncertain events (time order) — stable
+  // while reviewing, unlike a position among the unreviewed ones. Progress follows it.
+  const activeIndex = activeEvent ? uncertainEvents.findIndex((candidate) => candidate.id === activeEvent.id) : -1
+  const position = activeIndex >= 0 ? `Uncertain event ${activeIndex + 1} of ${total}` : `${total} uncertain events`
+  const label = total === 0 ? 'No uncertain events' : `${position} · ${reviewed === total ? 'all reviewed ✓' : `${reviewed} reviewed`}`
 
   return (
     <div className="event-details__nav event-details__nav--uncertain">
@@ -129,7 +145,7 @@ function UncertainNavButtons({
         type="button"
         onClick={() => previous && controller?.seek(previous.start)}
         disabled={!previous}
-        title="Previous unreviewed uncertain event"
+        title="Previous uncertain event"
       >
         ‹ Prev
       </button>
@@ -138,7 +154,7 @@ function UncertainNavButtons({
         type="button"
         onClick={() => next && controller?.seek(next.start)}
         disabled={!next}
-        title="Next unreviewed uncertain event"
+        title="Next uncertain event"
       >
         Next ›
       </button>
@@ -342,6 +358,10 @@ function LaneDetails({
   const [editingRange, setEditingRange] = useState(false)
   const [startInput, setStartInput] = useState('')
   const [endInput, setEndInput] = useState('')
+  const [editingLabel, setEditingLabel] = useState(false)
+  // Which events Prev/Next cycle through: all of them (default), or only the uncertain ones
+  // not reviewed yet — the latter only offered when the file has confidence settings.
+  const [navMode, setNavMode] = useState<'all' | 'uncertain'>('all')
 
   // Cancel any in-progress range edit as soon as the active event changes
   // underneath it (a different event, or none) — done during render (React's
@@ -351,6 +371,7 @@ function LaneDetails({
   if (editingForEventId !== event?.id) {
     setEditingForEventId(event?.id)
     if (editingRange) setEditingRange(false)
+    if (editingLabel) setEditingLabel(false)
   }
 
   // All hooks must run before the early returns below, so the window/series
@@ -369,11 +390,61 @@ function LaneDetails({
     )
   }
 
+  // Plays just the active event, then pauses at its end (see the effect above). While
+  // anything is playing the button pauses instead.
+  const handlePlayEvent = () => {
+    if (!controller) return
+    if (isPlaying) {
+      playStopRef.current = null
+      controller.pause()
+      return
+    }
+    if (!event) return
+    playStopRef.current = { start: event.start, end: event.end }
+    controller.seek(event.start)
+    controller.play()
+  }
+
+  // Switching to "Uncertain" jumps to the nearest uncertain event — unless the playhead is
+  // already on one.
+  const handleUncertainMode = () => {
+    setNavMode('uncertain')
+    if (event && uncertainIds.has(event.id)) return
+    const target = findClosestEvent(uncertainEvents, currentTime)
+    if (target) controller?.seek(target.start)
+  }
+
+  const effectiveNavMode = showsUncertainty ? navMode : 'all'
   const navButtons = (
     <>
-      <EventNavButtons events={events} currentTime={currentTime} activeEvent={event} controller={controller} />
       {showsUncertainty && (
+        <div className="event-details__toolbar">
+          <div className="event-details__mode" role="group" aria-label="Cycle through">
+            <button
+              type="button"
+              className={effectiveNavMode === 'all' ? 'event-details__mode-btn event-details__mode-btn--active' : 'event-details__mode-btn'}
+              onClick={() => setNavMode('all')}
+              title="Prev/Next go through all events"
+            >
+              All events
+            </button>
+            <button
+              type="button"
+              className={
+                effectiveNavMode === 'uncertain' ? 'event-details__mode-btn event-details__mode-btn--active' : 'event-details__mode-btn'
+              }
+              onClick={handleUncertainMode}
+              title="Prev/Next go through the uncertain events"
+            >
+              Uncertain
+            </button>
+          </div>
+        </div>
+      )}
+      {effectiveNavMode === 'uncertain' ? (
         <UncertainNavButtons uncertainEvents={uncertainEvents} currentTime={currentTime} activeEvent={event} controller={controller} />
+      ) : (
+        <EventNavButtons events={events} currentTime={currentTime} activeEvent={event} controller={controller} />
       )}
     </>
   )
@@ -407,18 +478,6 @@ function LaneDetails({
     setEditingRange(false)
   }
 
-  const handlePlayEvent = () => {
-    if (!controller) return
-    if (isPlaying) {
-      playStopRef.current = null
-      controller.pause()
-      return
-    }
-    playStopRef.current = { start: event.start, end: event.end }
-    controller.seek(event.start)
-    controller.play()
-  }
-
   const isUncertain = uncertainIds.has(event.id)
   // A merged event shows the metadata of the original event under the playhead.
   const activeMember = memberAtTime(event, currentTime)
@@ -433,14 +492,22 @@ function LaneDetails({
     <div className="event-details__content">
       {navButtons}
       <div className="event-details__group">
-        <div className="event-details__group-title">Event</div>
+        <div className="event-details__group-title">Event data</div>
         <div className="event-details__row">
           <span className="event-details__chip" style={{ background: isUncertain ? UNCERTAIN_EVENT_COLOR : keyColor(colors, event.key) }} />
-          {canRelabel ? (
+          {canRelabel && editingLabel ? (
+            // Picking a label saves it right away (and marks the event edited); clicking
+            // away or Escape closes the dropdown without a change.
             <select
               className="event-details__label-select"
               value={event.key}
-              onChange={(e) => setEventKey(fileId, lane, event.id, e.target.value)}
+              autoFocus
+              onChange={(e) => {
+                setEventKey(fileId, lane, event.id, e.target.value)
+                setEditingLabel(false)
+              }}
+              onBlur={() => setEditingLabel(false)}
+              onKeyDown={(e) => e.key === 'Escape' && setEditingLabel(false)}
               title="Change this event's label — marks it as edited"
               aria-label="Event label"
             >
@@ -451,12 +518,33 @@ function LaneDetails({
               ))}
             </select>
           ) : (
-            <span className="event-details__value">{event.key}</span>
+            <span className="event-details__range-display">
+              <span className="event-details__value">{event.key}</span>
+              {canRelabel && (
+                <button type="button" className="event-details__pen-button" onClick={() => setEditingLabel(true)} title="Edit label">
+                  <PenIcon />
+                </button>
+              )}
+            </span>
           )}
-          {isUncertain && <Badge label="Uncertain" tone="uncertain" />}
-          {event.edited && <Badge label="Edited" />}
-          {event.valid !== null && <Badge label="Validated" />}
         </div>
+        {(isUncertain || event.members || event.edited || event.valid !== null) && (
+          <div className="event-details__badges">
+            {isUncertain && <Badge label="Uncertain" tone="uncertain" />}
+            {event.members && <Badge label={`Merged ×${event.members.length}`} />}
+            {event.edited && <Badge label="Edited" />}
+            {event.valid !== null && <Badge label="Validated" />}
+          </div>
+        )}
+        <button
+          type="button"
+          className="event-details__play-btn"
+          onClick={handlePlayEvent}
+          disabled={!controller}
+          title="Play only this event, then pause at its end"
+        >
+          {isPlaying ? '⏸ Pause' : '▶ Play event'}
+        </button>
         {event.members && (
           <div className="event-details__field">
             <span className="event-details__label">Merged</span>
@@ -513,11 +601,6 @@ function LaneDetails({
             </span>
           </div>
         )}
-        <div className="event-details__actions">
-          <button type="button" onClick={handlePlayEvent} disabled={!controller} title="Play only this event, then pause at its end">
-            {isPlaying ? '⏸ Pause' : '▶ Play event'}
-          </button>
-        </div>
       </div>
 
       {lane === 'tracking' && (

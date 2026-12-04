@@ -99,10 +99,12 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
   manually edited.
 - A validation section (accept/reject buttons plus free-form notes) marks events as
   validated for both behaviour and tracking categories.
-- Event Details shows a behaviour event's label as a dropdown of every label used in its
-  category; picking a different one relabels the event and marks it as edited. Tracking
-  labels are not editable.
-- "Play event" in Event Details plays just the current event and pauses at its end.
+- In Event Details, the pen next to a behaviour event's label opens a dropdown of every
+  label used in its category; picking a different one relabels the event and marks it as
+  edited. Tracking labels are not editable.
+- Event Details' Prev/Next cycle through all events by default; for files with a
+  confidence column, a switch limits them to uncertain events. "Play
+  event" plays just the current event and pauses at its end, in either mode.
 
 ### Merging events
 
@@ -132,9 +134,10 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
 - Uncertain events are drawn in red in the Timeline, Data Sheet, Event Details and the
   bounding-box hover card. Red is reserved for this: other event colours never use red
   hues.
-- Event Details has previous/next buttons that cycle through the uncertain events not yet
-  reviewed (no accept/reject verdict), with a progress label and bar ("Uncertain event 12 of 284", counting reviewed
-  events), and shows each event's lowest confidence. JSON export adds `min_confidence` and
+- In Event Details, the "Uncertain" switch makes Prev/Next cycle through the uncertain
+  events (reviewed ones included), jumping to the nearest one when switched on. The label shows the current event's position among all uncertain events
+  and the review progress ("Uncertain event 12 of 284 · 30 reviewed"), with a progress
+  bar. Each event's lowest confidence is shown. JSON export adds `min_confidence` and
   `uncertain` to events of files with a confidence column.
 
 ### Export

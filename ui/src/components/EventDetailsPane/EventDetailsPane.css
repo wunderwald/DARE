@@ -175,6 +175,14 @@
   word-break: break-word;
 }
 
+/* The event's tags (Uncertain, Merged, Edited, Validated), on their own line under the label. */
+.event-details__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
 .event-details__badge {
   font-size: 10px;
   padding: 2px 6px;
@@ -200,7 +208,6 @@
 
 .event-details__nav--uncertain {
   position: relative;
-  border-bottom-color: hsla(0, 78%, 52%, 0.35);
 }
 
 /* Review progress: share of uncertain events that already have a verdict. Green, not red —
@@ -215,10 +222,6 @@
   pointer-events: none;
 }
 
-.event-details__nav--uncertain .event-details__nav-label {
-  color: hsl(0, 85%, 72%);
-}
-
 .event-details__label-select {
   min-width: 0;
   max-width: 60%;
@@ -230,13 +233,43 @@
   font-size: 13px;
 }
 
-.event-details__actions {
+.event-details__toolbar {
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px 0;
 }
 
-.event-details__actions button {
+/* All events / Uncertain: which events Prev/Next cycle through. */
+.event-details__mode {
+  display: inline-flex;
+  background: #2a2a2a;
+  border-radius: 4px;
+  padding: 2px;
+}
+
+.event-details__mode-btn {
+  background: none;
+  border: none;
+  border-radius: 3px;
+  color: #a8a8a8;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.event-details__mode-btn:hover:not(.event-details__mode-btn--active) {
+  color: #e8e8e8;
+}
+
+.event-details__mode-btn--active {
+  background: #444;
+  color: #fff;
+}
+
+.event-details__play-btn {
+  margin-bottom: 10px;
   background: #2a2a2a;
   border: none;
   border-radius: 4px;
@@ -246,11 +279,11 @@
   cursor: pointer;
 }
 
-.event-details__actions button:hover:not(:disabled) {
+.event-details__play-btn:hover:not(:disabled) {
   background: #383838;
 }
 
-.event-details__actions button:disabled {
+.event-details__play-btn:disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -306,30 +339,32 @@
 .event-details__validation-btn {
   flex: 1 1 auto;
   background: transparent;
+  border: 1px solid #e8e8e8;
   border-radius: 4px;
+  color: #e8e8e8;
   padding: 6px 10px;
   font-size: 12px;
   cursor: pointer;
 }
 
-.event-details__validation-btn--valid {
-  border: 1px solid #1aa260;
-  color: #1aa260;
+/* Plain white by default; green/red only on the outline — 1px on hover, 2px (border plus an
+   inset ring, so the layout doesn't shift) once selected. No fill, no colored text. */
+.event-details__validation-btn--valid:hover,
+.event-details__validation-btn--valid.event-details__validation-btn--selected {
+  border-color: #1aa260;
+}
+
+.event-details__validation-btn--invalid:hover,
+.event-details__validation-btn--invalid.event-details__validation-btn--selected {
+  border-color: #d93025;
 }
 
 .event-details__validation-btn--valid.event-details__validation-btn--selected {
-  background: #1aa260;
-  color: #ffffff;
-}
-
-.event-details__validation-btn--invalid {
-  border: 1px solid #d93025;
-  color: #d93025;
+  box-shadow: inset 0 0 0 1px #1aa260;
 }
 
 .event-details__validation-btn--invalid.event-details__validation-btn--selected {
-  background: #d93025;
-  color: #ffffff;
+  box-shadow: inset 0 0 0 1px #d93025;
 }
 
 .event-details__validation-note {
