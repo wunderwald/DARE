@@ -10,6 +10,7 @@ import { buildKeyColorMap, keyColor, laneHue } from '../TimelinePane/eventColors
 import { formatCategoricalValue, isEmptyCategoricalValue } from '../../utils/categoricalValue'
 import { UNCERTAIN_EVENT_COLOR, laneUncertainEventIds } from '../../utils/uncertainty'
 import { memberAtTime } from '../../utils/eventMerge'
+import { interpolatedBox } from '../../utils/boxInterpolation'
 import './BoundingBoxOverlay.css'
 
 interface Rect {
@@ -64,6 +65,7 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
   const [isPinned, setIsPinned] = useState(false)
 
   const sourceFileId = useBoundingBoxStore((state) => state.sourceFileId)
+  const interpolate = useBoundingBoxStore((state) => state.interpolate)
   const sourceFile = useTimelineStore((state) => (sourceFileId ? (state.filesById[sourceFileId] ?? null) : null))
   // What the hover card shows: null = the tracking file's own data, otherwise one behaviour
   // lane of some other loaded file (tracking and behaviour never share a file).
@@ -128,7 +130,14 @@ export function BoundingBoxOverlay({ videoRef, stageRef, show, videoUrl }: Bound
   const frameDuration = frameDurationOf(frames, fps)
   const sampleStep = useMemo(() => computeTypicalStep(frames), [frames])
   const hasCurrentFrame = frame !== null && Math.abs(currentTime - frame.timeS) <= Math.max(frameDuration, sampleStep)
-  const bbox = hasCurrentFrame ? (frame!.tracking?.bbox ?? null) : null
+  // Interpolated between this sample and the next when switched on; a centre jump of more
+  // than half the video width counts as a different detection, not movement.
+  const maxJump = intrinsicSize ? intrinsicSize.width / 2 : Infinity
+  const bbox = !hasCurrentFrame
+    ? null
+    : interpolate
+      ? interpolatedBox(frames, frameIndex, currentTime, sampleStep, maxJump)
+      : (frame!.tracking?.bbox ?? null)
 
   // pointTolerance: a zero-duration event (e.g. a Loopy row with a blank Stop) is only
   // ever an exact floating-point equality match for currentTime otherwise.

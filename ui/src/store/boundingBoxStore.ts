@@ -16,13 +16,19 @@ interface BoundingBoxState {
    * removed): the source tracking file's own tracking event/metadata. Otherwise the event at
    * the current time in this behaviour file's lane; the overlay still supports that. */
   cardSource: EventDetailsSelection | null
+  /** Smooth box movement between tracking samples (see utils/boxInterpolation.ts) instead
+   * of holding each sample until the next one. Switched in the I/O pane. */
+  interpolate: boolean
   setSource: (fileId: string | null) => void
+  setInterpolate: (interpolate: boolean) => void
   setCardSource: (cardSource: EventDetailsSelection | null) => void
 }
 
 export const useBoundingBoxStore = create<BoundingBoxState>((set) => ({
   sourceFileId: null,
   cardSource: null,
+  interpolate: true,
   setSource: (fileId) => set({ sourceFileId: fileId }),
+  setInterpolate: (interpolate) => set({ interpolate }),
   setCardSource: (cardSource) => set({ cardSource }),
 }))

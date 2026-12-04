@@ -69,6 +69,8 @@ export function IOPane() {
   const setVideoFile = usePlaybackStore((state) => state.setVideoFile)
   const bboxSourceFileId = useBoundingBoxStore((state) => state.sourceFileId)
   const setBboxSource = useBoundingBoxStore((state) => state.setSource)
+  const interpolateBoxes = useBoundingBoxStore((state) => state.interpolate)
+  const setInterpolateBoxes = useBoundingBoxStore((state) => state.setInterpolate)
   const openImportDialog = useImportDialogStore((state) => state.open)
   const openExportDialog = useExportDialogStore((state) => state.open)
 
@@ -283,6 +285,13 @@ export function IOPane() {
                         >
                           Show bounding boxes
                         </button>
+                        {isBoundingBoxSource && (
+                          <label className="io-pane__switch" title="Move the box smoothly between tracking samples">
+                            <input type="checkbox" checked={interpolateBoxes} onChange={(e) => setInterpolateBoxes(e.target.checked)} />
+                            <span className="io-pane__switch-track" aria-hidden />
+                            Interpolate motion
+                          </label>
+                        )}
                       </div>
                     )}
                   </div>

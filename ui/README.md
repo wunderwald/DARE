@@ -89,7 +89,10 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
 - Solomon Coder and Loopy each have their own importer with a dedicated import
   configuration dialogue.
 - Bounding boxes are shown as a toggleable overlay on the video, with event data on
-  hover/click.
+  hover/click. "Interpolate motion" (on by default, switch in the I/O pane) moves the box
+  linearly between tracking samples instead of holding each sample until the next one;
+  it never slides into or out of a stretch without a box, across a gap in the data, or
+  across a jump of more than half the video width.
 
 ### Event editing and validation
 
