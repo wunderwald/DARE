@@ -8,6 +8,16 @@ DARE Validator is a browser-based video annotation toolkit for coding animal beh
 Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
 [zustand](https://zustand-demo.pmnd.rs/).
 
+## Tutorials
+
+There are tutorial PDFs for specific use cases available in `/tutorials`:
+
+- Validating AI-Generated Annotations ([PDF](/tutorials/DARE_Validation_Flow.pdf))
+- more tba...
+
+
+
+
 ## Online
 
 The latest release runs at <https://wunderwald.github.io/DARE/>.
