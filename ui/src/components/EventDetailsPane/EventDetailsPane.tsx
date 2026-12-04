@@ -417,6 +417,9 @@ function LaneDetails({
   const effectiveNavMode = showsUncertainty ? navMode : 'all'
   const navButtons = (
     <>
+      <div className="event-details__section-head">
+        <div className="event-details__group-title">Event data</div>
+      </div>
       {showsUncertainty && (
         <div className="event-details__toolbar">
           <div className="event-details__mode" role="group" aria-label="Cycle through">
@@ -492,7 +495,6 @@ function LaneDetails({
     <div className="event-details__content">
       {navButtons}
       <div className="event-details__group">
-        <div className="event-details__group-title">Event data</div>
         <div className="event-details__row">
           <span className="event-details__chip" style={{ background: isUncertain ? UNCERTAIN_EVENT_COLOR : keyColor(colors, event.key) }} />
           {canRelabel && editingLabel ? (
@@ -738,30 +740,39 @@ export function EventDetailsPane({ api }: IDockviewPanelProps<PaneParams>) {
 
   return (
     <div className="event-details-pane">
-      <div className="event-details-pane__file-picker">
-        <select
-          value={selectedFileId}
-          onChange={(e) => setSelection(api.id, { fileId: e.target.value, lane: selectedLane })}
-        >
-          {fileOrder.map((fileId) => (
-            <option key={fileId} value={fileId}>
-              {filesById[fileId].csvFileName}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="event-details-pane__tabs">
-        {tabLanes.map((tabLane) => (
-          <button
-            key={tabLane}
-            type="button"
-            className={selectedLane === tabLane ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
-            onClick={() => setSelection(api.id, { fileId: selectedFileId, lane: tabLane })}
+      {/* Source: the file, plus its category on the same row — a plain badge when the file
+          has just one (nothing to choose), clickable tabs when it has several (e.g. Loopy). */}
+      <div className="event-details-pane__source">
+        <div className="event-details__group-title">Source</div>
+        <div className="event-details-pane__source-row">
+          <select
+            value={selectedFileId}
+            onChange={(e) => setSelection(api.id, { fileId: e.target.value, lane: selectedLane })}
+            aria-label="File"
           >
-            {laneDisplayLabel(tabLane)}
-          </button>
-        ))}
+            {fileOrder.map((fileId) => (
+              <option key={fileId} value={fileId}>
+                {filesById[fileId].csvFileName}
+              </option>
+            ))}
+          </select>
+          {tabLanes.length === 1 ? (
+            <span className="event-details-pane__category-badge">{laneDisplayLabel(tabLanes[0])}</span>
+          ) : (
+            <div className="event-details-pane__tabs" role="group" aria-label="Category">
+              {tabLanes.map((tabLane) => (
+                <button
+                  key={tabLane}
+                  type="button"
+                  className={selectedLane === tabLane ? 'event-details-pane__tab event-details-pane__tab--active' : 'event-details-pane__tab'}
+                  onClick={() => setSelection(api.id, { fileId: selectedFileId, lane: tabLane })}
+                >
+                  {laneDisplayLabel(tabLane)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {selectedFile.diffInfo !== undefined && isDiffLaneId(selectedLane) ? (

@@ -13,13 +13,21 @@
 
 /* First level of the two-level file+lane selector — which loaded file's own lanes the
    tab row below shows. A dropdown (not tabs) since file names can run long. */
-.event-details-pane__file-picker {
-  padding: 8px 10px 0;
+.event-details-pane__source {
   flex: 0 0 auto;
+  padding: 10px 10px;
+  border-bottom: 1px solid #141414;
 }
 
-.event-details-pane__file-picker select {
-  width: 100%;
+.event-details-pane__source-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.event-details-pane__source-row select {
+  flex: 1 1 auto;
+  min-width: 0;
   background: #2a2a2a;
   border: 1px solid #333;
   border-radius: 4px;
@@ -28,14 +36,24 @@
   font-size: 12px;
 }
 
-/* Side-scrollable on its own — a file with many categories (e.g. a Loopy import) just
-   scrolls this row horizontally rather than widening the whole pane. */
+/* A file's only category — a plain label, not a control (no hover, no pointer). */
+.event-details-pane__category-badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  background: #3a5a8a;
+  border-radius: 4px;
+  color: #ffffff;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* Several categories (e.g. a Loopy import): clickable tabs, side-scrollable on their own so
+   many categories scroll this group rather than widening the pane. */
 .event-details-pane__tabs {
   display: flex;
   gap: 2px;
-  padding: 8px 10px;
-  border-bottom: 1px solid #141414;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -52,18 +70,14 @@
   cursor: pointer;
 }
 
-.event-details-pane__tab:hover:not(:disabled) {
+.event-details-pane__tab:hover:not(.event-details-pane__tab--active) {
   background: #383838;
-}
-
-.event-details-pane__tab:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .event-details-pane__tab--active {
   background: #3a5a8a;
   color: #ffffff;
+  cursor: default;
 }
 
 .event-details__placeholder {
@@ -231,6 +245,15 @@
   color: #e8e8e8;
   padding: 3px 6px;
   font-size: 13px;
+}
+
+/* "Event data" heading above the cycle selector — same inset as the toolbar below it. */
+.event-details__section-head {
+  padding: 10px 14px 0;
+}
+
+.event-details__section-head .event-details__group-title {
+  margin-bottom: 0;
 }
 
 .event-details__toolbar {
