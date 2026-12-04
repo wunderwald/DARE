@@ -126,7 +126,7 @@ function parseProbability(value, name) {
 // ---------------------------------------------------------------------------
 
 // The same categorical columns the app's own "legacy standard" mapping folds into the
-// behaviour lane's event-grouping key (see ui/src/utils/csvImport/columnMapping.ts's
+// behaviour lane's event-grouping key (see src/utils/csvImport/columnMapping.ts's
 // legacyStandardColumnMapping) — a change in any of these, even with an unchanged
 // `behaviour` label, ends the current event in the UI, so it must here too.
 const BEHAVIOUR_CATEGORICAL_COLUMNS = ['analysis_class', 'unusable', 'unclear', 'is_test', 'test_id', 'test_stratum']
