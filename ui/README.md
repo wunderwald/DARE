@@ -29,8 +29,7 @@ Built with React 19, TypeScript, Vite, [dockview](https://dockview.dev/) and
   - Buttons and keyboard shortcuts for play/pause (`Space`), ±1 frame (`←`/`→`), and
     ±10s (`Shift`+`←`/`→`).
   - Bounding box overlay showing object-tracking boxes from a loaded tracking file,
-    with metadata on hover/click and a dropdown to pick what the hover card shows
-    (the tracking data, or any loaded behaviour file and category).
+    with the tracking event and its metadata on hover/click.
 - **Timeline** and **Data Sheet** (non-singleton, read-write / read-only)
   - File picker to load event data from CSV.
   - Events visualised in lanes (Timeline) or columns (Data Sheet).

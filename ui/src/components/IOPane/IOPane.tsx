@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { ChangeEvent, SVGProps } from 'react'
-import { isTrackingFile, useTimelineStore } from '../../store/timelineStore'
+import { useTimelineStore } from '../../store/timelineStore'
 import { usePlaybackStore } from '../../store/playbackStore'
 import { useBoundingBoxStore } from '../../store/boundingBoxStore'
 import { useImportDialogStore } from '../../store/importDialogStore'
@@ -17,16 +17,6 @@ interface FileEntry {
   hasTrackingData: boolean
   categories: string[]
 }
-
-/** One choice in a tracking file's "hover card shows…" dropdown. */
-interface CardSourceOption {
-  value: string
-  label: string
-}
-
-/** The dropdown's value for "the tracking file's own data" — every other value is
- * `${fileId}:${laneId}` (file ids are UUIDs, so the first ':' always splits correctly). */
-const TRACKING_CARD_VALUE = 'tracking'
 
 function CategoriesIcon(props: SVGProps<SVGSVGElement>) {
   return (
@@ -78,9 +68,7 @@ export function IOPane() {
   const videoFileName = usePlaybackStore((state) => state.videoFileName)
   const setVideoFile = usePlaybackStore((state) => state.setVideoFile)
   const bboxSourceFileId = useBoundingBoxStore((state) => state.sourceFileId)
-  const cardSource = useBoundingBoxStore((state) => state.cardSource)
   const setBboxSource = useBoundingBoxStore((state) => state.setSource)
-  const setCardSource = useBoundingBoxStore((state) => state.setCardSource)
   const openImportDialog = useImportDialogStore((state) => state.open)
   const openExportDialog = useExportDialogStore((state) => state.open)
 
@@ -111,30 +99,6 @@ export function IOPane() {
     })
   }, [fileOrder, filesById])
 
-  // What a bounding box's hover card can show: the tracking file's own data, or the event
-  // at the current time in any behaviour lane of any other loaded (non-diff) file.
-  const cardSourceOptions = useMemo<CardSourceOption[]>(() => {
-    const options: CardSourceOption[] = [{ value: TRACKING_CARD_VALUE, label: 'Tracking' }]
-    for (const entry of files) {
-      const file = filesById[entry.id]
-      if (isTrackingFile(file)) continue
-      for (const lane of Object.keys(file.behaviourLanes)) {
-        options.push({ value: `${entry.id}:${lane}`, label: `${entry.name} · ${laneDisplayLabel(lane)}` })
-      }
-    }
-    return options
-  }, [files, filesById])
-
-  const cardSourceValue = cardSource ? `${cardSource.fileId}:${cardSource.lane}` : TRACKING_CARD_VALUE
-  const handleCardSourceChange = (value: string) => {
-    if (value === TRACKING_CARD_VALUE) {
-      setCardSource(null)
-      return
-    }
-    const separator = value.indexOf(':')
-    setCardSource({ fileId: value.slice(0, separator), lane: value.slice(separator + 1) })
-  }
-
   // The first newly-loaded file with tracking data auto-activates as the bounding-box
   // source, but only if nothing is the source yet — loading more files afterward never
   // changes an already-set source. Unloading the active source's file clears it back to
@@ -152,13 +116,7 @@ export function IOPane() {
     } else if (!filesById[bboxSourceFileId]) {
       setBboxSource(null)
     }
-
-    // Same for the hover card's behaviour source: falls back to the tracking data once its
-    // file (or lane) is gone.
-    if (cardSource && !(cardSource.lane in (filesById[cardSource.fileId]?.behaviourLanes ?? {}))) {
-      setCardSource(null)
-    }
-  }, [fileOrder, filesById, bboxSourceFileId, setBboxSource, cardSource, setCardSource])
+  }, [fileOrder, filesById, bboxSourceFileId, setBboxSource])
 
   const handlePickCsv = () => csvFileInputRef.current?.click()
   const handlePickLoopy = () => loopyFileInputRef.current?.click()
@@ -325,20 +283,6 @@ export function IOPane() {
                         >
                           Show bounding boxes
                         </button>
-                        {isBoundingBoxSource && (
-                          <select
-                            className="io-pane__file-hover-info"
-                            value={cardSourceValue}
-                            onChange={(event) => handleCardSourceChange(event.target.value)}
-                            title="Which data to show when hovering a bounding box"
-                          >
-                            {cardSourceOptions.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
-                        )}
                       </div>
                     )}
                   </div>

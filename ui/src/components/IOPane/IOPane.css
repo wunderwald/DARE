@@ -204,6 +204,15 @@ button.io-pane__file-bbox-toggle--active {
   color: #141414;
 }
 
-button.io-pane__file-bbox-toggle--active:hover {
-  background: #e4e4e4;
+/* Hover: a white outline instead of a fill change, in both states. Offset outward so it
+   still shows around the white active fill. The higher specificity overrides the generic
+   .io-pane__file-group button:hover fill. */
+.io-pane__file-group button.io-pane__file-bbox-toggle:hover:not(:disabled) {
+  background: #2a2a2a;
+  outline: 1px solid #fff;
+  outline-offset: 1px;
+}
+
+.io-pane__file-group button.io-pane__file-bbox-toggle--active:hover:not(:disabled) {
+  background: #fff;
 }

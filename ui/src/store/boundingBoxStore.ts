@@ -12,8 +12,9 @@ import type { EventDetailsSelection } from './eventDetailsStore'
  */
 interface BoundingBoxState {
   sourceFileId: string | null
-  /** null: the source tracking file's own tracking event/metadata. Otherwise the event at
-   * the current time in this behaviour file's lane. */
+  /** null (the default, and currently the only option — the I/O pane's picker for this was
+   * removed): the source tracking file's own tracking event/metadata. Otherwise the event at
+   * the current time in this behaviour file's lane; the overlay still supports that. */
   cardSource: EventDetailsSelection | null
   setSource: (fileId: string | null) => void
   setCardSource: (cardSource: EventDetailsSelection | null) => void
