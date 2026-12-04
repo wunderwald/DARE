@@ -10,7 +10,9 @@ export function PaneHeaderActions({ group, containerApi, location }: IDockviewHe
   }
 
   const handlePopout = () => {
-    void containerApi.addPopoutGroup(group)
+    // dockview's default is '/popout.html' at the domain root — wrong when the app is served
+    // from a sub-path (GitHub Pages: '/<repo>/'), so it's resolved against the base path.
+    void containerApi.addPopoutGroup(group, { popoutUrl: `${import.meta.env.BASE_URL}popout.html` })
   }
 
   return (

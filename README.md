@@ -6,7 +6,13 @@ code@moritzwunderwald.de
 A browser-based tool for reviewing, validating, correcting and merging AI-generated and
 human-made video annotations of animal behaviour.
 
-## Running a release
+## Online
+
+The latest release runs at <https://wunderwald.github.io/dare/>.
+Videos and annotation files are still loaded from your own computer and are never
+uploaded.
+
+## Running a release locally
 
 1. Download the `dare-validator-<version>.zip` file from the
    [Releases](../../releases) page and unzip it.

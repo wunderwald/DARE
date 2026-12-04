@@ -1,0 +1,60 @@
+# Builds the DARE Validator UI and deploys it to GitHub Pages, at
+# https://<owner>.github.io/<repo>/ — on every version tag (v1.0.0, ...), so the live site
+# always matches the latest release, or manually via "Run workflow" in the Actions tab.
+#
+# One-time setup on GitHub:
+#   1. Settings → Pages → Source: "GitHub Actions".
+#   2. Settings → Environments → github-pages → Deployment branches and tags: add a tag rule
+#      `v*` (by default only the default branch may deploy, which blocks tag-triggered runs).
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one deployment at a time; a newer run replaces one still in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Pages serves the site under /<repo>/, so every asset URL needs that prefix. Taken
+      # from the repo's current name (case-sensitive) rather than hardcoded, so a rename
+      # doesn't break the site.
+      - name: Build
+        run: npm run build -- --base=/${{ github.event.repository.name }}/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ui/dist
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
