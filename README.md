@@ -8,7 +8,7 @@ human-made video annotations of animal behaviour.
 
 ## Online
 
-The latest release runs at <https://wunderwald.github.io/dare/>.
+The latest release runs at <https://wunderwald.github.io/DARE/>.
 Videos and annotation files are still loaded from your own computer and are never
 uploaded.
 
